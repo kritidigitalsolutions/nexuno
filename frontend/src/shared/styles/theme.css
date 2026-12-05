@@ -1,0 +1,108 @@
+@font-face {
+  font-family: "Mona Sans";
+  src: url("../../../public/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #050b14;
+  --background-end: #09223a;
+  --surface: #111e30;
+  --surface-deep: #0b1625;
+  --border: #253852;
+  --text: #ececec;
+  --muted: #a4b2c4;
+  --primary: #087bc9;
+  --blue-light: #65bcff;
+  --accent: #f57908;
+  --green: #6fe0b1;
+  --amber: #ffc071;
+  --sidebar: #091320;
+  --topbar: #08111c;
+  --raised: #142238;
+  --table-head: #0e1929;
+  --subtle: #c6d2e0;
+  --hover: #1a3047;
+  --control-border: #35516d;
+  --nav-selected: #0a2b49;
+  --nav-selected-edge: #274463;
+  --tint: #112c45;
+  --tint-strong: #173551;
+  --tint-text: #9ad9ff;
+  --tint-border: #3d6284;
+  --accent-text: #ff9c43;
+  --gridline: #31445b;
+  --switch-off: #485e74;
+  --success-fill: #142a2b;
+  --success-edge: #356451;
+  --warning-fill: #39281e;
+  --warning-edge: #9b633a;
+  --danger-fill: #35252e;
+  --danger-edge: #76484d;
+  --danger-text: #ffafa5;
+  --motion: 210ms ease;
+  --radius: 12px;
+  font-family: "Mona Sans", "Segoe UI", system-ui, sans-serif;
+  background: var(--background);
+  color: var(--text);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f4f7fc;
+  --background-end: #e9f2fc;
+  --surface: #ffffff;
+  --surface-deep: #f2f6fb;
+  --border: #cedbeb;
+  --text: #13243a;
+  --muted: #50627a;
+  --blue-light: #075b97;
+  --accent: #ac4700;
+  --green: #13674f;
+  --amber: #805006;
+  --sidebar: #fbfdff;
+  --topbar: #fbfdff;
+  --raised: #eaf2fb;
+  --table-head: #edf3fa;
+  --subtle: #344b65;
+  --hover: #e3edf8;
+  --control-border: #a2b6ce;
+  --nav-selected: #dceefe;
+  --nav-selected-edge: #a4c8e6;
+  --tint: #e5f2fc;
+  --tint-strong: #d5eafd;
+  --tint-text: #164f79;
+  --tint-border: #97b9d7;
+  --accent-text: #994100;
+  --gridline: #c3d2e3;
+  --switch-off: #647b94;
+  --success-fill: #e4f5ec;
+  --success-edge: #a2cdb9;
+  --warning-fill: #fff1de;
+  --warning-edge: #e2ba88;
+  --danger-fill: #fdecef;
+  --danger-edge: #e4b1b6;
+  --danger-text: #922d3b;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, select { font: inherit; }
+button, select { cursor: pointer; }
+button { color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue-light); outline-offset: 3px; }
+h1, h2, p { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+:where(.shell, .sidebar, .topbar, .panel, .nav-item, .sidebar-bottom, .button, .icon-button,
+  .upload-control input, .upload-control select, .upload-control textarea, .op-switch-row,
+  .status, .op-badge, th, td, .asset-field, .dropzone, .source-tabs button, .op-segments button,
+  .op-notice, .op-profile, .op-checkout span, .theme-switch) {
+  transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion: 0s; }
+}

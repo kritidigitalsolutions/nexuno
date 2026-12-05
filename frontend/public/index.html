@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#050b14" />
+    <meta name="description" content="The Bhiyu Universum OTT content and analytics workspace." />
+    <script>
+      try {
+        if (localStorage.getItem('bhiyu-admin-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="theme-color"]').content = '#f4f7fc';
+        }
+      } catch {}
+    </script>
+    <title>Bhiyu Universum Studio</title>
+  </head>
+  <body>
+    <noscript>Enable JavaScript to use Bhiyu Universum Studio.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
