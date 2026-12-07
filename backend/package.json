@@ -1,0 +1,20 @@
+{
+  "name": "bhiyu-backend",
+  "version": "1.0.0",
+  "description": "Bhiyu Universum OTT backend API service (Fastify + MongoDB/Mongoose)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seeds/runSeed.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.0",
+    "@fastify/helmet": "^13.0.0",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.0",
+    "mongoose": "^8.9.5"
+  }
+}

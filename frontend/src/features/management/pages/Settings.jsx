@@ -1,5 +1,5 @@
 import { isDemo } from 'shared/api/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Header, Segments, RecordForm } from '../components/AdminUi';
 import { streamingQuality, preferenceLanguages } from '../managementModel';
 
@@ -27,6 +27,7 @@ const settingsSections = {
 export default function Settings({ data, commit }) {
   const [section, setSection] = useState('Playback');
   const [settings, setSettings] = useState(data.settings);
+  useEffect(() => { setSettings(data.settings); }, [data.settings]);
   return <>
     <Header title="Settings" description={isDemo ? 'Set default playback, notification, and appearance preferences for the demo app.' : 'Set default playback, notification, and appearance preferences for the viewer app.'} />
     <Segments label="Settings sections" options={Object.keys(settingsSections)} value={section} onChange={setSection} />

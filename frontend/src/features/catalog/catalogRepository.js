@@ -1,5 +1,5 @@
 import { ApiError, isDemo, request } from 'shared/api/client';
-import { readDemoTitles, saveDemoTitle } from './data/demoCatalog';
+import { deleteDemoTitle, readDemoTitles, saveDemoTitle } from './data/demoCatalog';
 
 const titlesPath = '/admin/titles';
 const mediaPath = '/admin/media';
@@ -53,6 +53,22 @@ export async function saveTitle(title, original, current) {
   } catch (error) {
     if (error instanceof ApiError && [409, 412].includes(error.status)) {
       throw new ApiError('This title changed on the backend. Reload the catalog before saving.', error.status, 'CONTENT_CONFLICT');
+    }
+    throw error;
+  }
+}
+
+export async function deleteTitle(title) {
+  if (!title?.id) throw new Error('This title has no catalog ID.');
+  if (isDemo) return deleteDemoTitle(title);
+  try {
+    await request(titlesPath + '/' + encodeURIComponent(title.id), {
+      method: 'DELETE',
+      headers: title.etag ? { 'If-Match': title.etag } : undefined,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && [409, 412].includes(error.status)) {
+      throw new Error('This title changed on the backend. Reload the catalog before deleting.');
     }
     throw error;
   }

@@ -1,4 +1,12 @@
 const icons = {
+  image: 'M3 4h18v16H3z M3 17l5-5 4 4 3-3 6 6 M15.5 8.5h.01',
+  document: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
+  bookmark: 'M6 4h12v17l-6-4-6 4z',
+  download: 'M12 3v12 M8 11l4 4 4-4 M4 16v5h16v-5',
+  megaphone: 'M3 10v5h4l11 4V6L7 10H3z M7 15l2 5 M22 9v7',
+  push: 'M9 20h6 M12 17v3 M5 5h14v12H5z M9 8l3 2 3-2 M12 10v3',
+  maximize: 'M8 3H3v5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5',
+  minimize: 'M3 8h5V3 M21 8h-5V3 M16 21v-5h5 M3 16h5v5',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   film: 'M4 3h16v18H4z M8 3v18 M16 3v18 M4 9h4 M4 15h4 M16 9h4 M16 15h4',
   people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4 M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -11,6 +19,8 @@ const icons = {
   close: 'm6 6 12 12 M18 6 6 18',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   edit: 'm15 5 4 4 M4 20l4-1L20 7l-4-4L4 15z',
+  eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0z',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7',
   calendar: 'M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5',
   trend: 'm3 17 6-6 4 4 7-8 M15 7h5v5',
   tag: 'M3 4h8l10 10-7 7L3 10z M7 8h.01',
@@ -23,6 +33,11 @@ const icons = {
   settings: 'M4 7h16 M4 12h16 M4 17h16 M8 4v6 M16 9v6 M10 14v6',
   profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
   theme: 'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14z',
+  check: 'M20 6 9 17l-5-5',
+  star: 'm12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.9L12 16.4l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9Z',
+  logout: 'M10 4H5v16h5 M10 12h11 M17 8l4 4-4 4',
+  arrowLeft: 'M19 12H5 M12 19l-7-7 7-7',
+  arrowRight: 'M5 12h14 M12 5l7 7-7 7',
 };
 
 export default function Icon({ name, size = 18 }) {

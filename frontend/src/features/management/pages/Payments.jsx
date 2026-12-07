@@ -1,5 +1,5 @@
 import { isDemo } from 'shared/api/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Header, StatBar, RecordForm, PanelHead, RecordTable, stateColumn, Field, counts } from '../components/AdminUi';
 import { money, dateLabel } from 'shared/lib/formatters';
 
@@ -8,6 +8,7 @@ export default function Payments({ data, commit }) {
   const [filter, setFilter] = useState('All');
   const [setup, setSetup] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => { setGateway(data.gateway); }, [data.gateway]);
   const fields = [
     ['provider', 'Payment provider', ['Razorpay', 'Cashfree', 'Stripe', 'PayU', 'Other'], true],
     ['merchant', 'Public merchant reference', 'text', false, { placeholder: 'Public ID or internal label' }],

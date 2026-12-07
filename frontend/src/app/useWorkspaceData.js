@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isDemo } from 'shared/api/client';
-import { getInitialTitles, listTitles, saveTitle } from 'features/catalog/catalogRepository';
+import { deleteTitle, getInitialTitles, listTitles, saveTitle } from 'features/catalog/catalogRepository';
 import { applyManagementRecord, getInitialManagement, loadManagement, saveManagementRecord } from 'features/management/managementRepository';
 import { getInitialProfile, loadProfile, saveProfile } from 'features/preferences/profileRepository';
 
@@ -45,6 +45,10 @@ export function useWorkspaceData() {
     async updateTitle(title, original) {
       const updated = await saveTitle(title, original, titles);
       setTitles(updated);
+    },
+    async removeTitle(title) {
+      const updated = await deleteTitle(title);
+      setTitles(current => isDemo ? updated : current.filter(item => item.id !== title.id));
     },
     async updateAdmin(group, record) {
       const result = await saveManagementRecord(group, record);

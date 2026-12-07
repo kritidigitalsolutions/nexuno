@@ -1,0 +1,426 @@
+{
+  "info": {
+    "_postman_id": "b4c9e210-7c1d-4e92-a311-9c2d5e8a4f01",
+    "name": "Bhiyu Universum — App APIs (Terms, FAQ, Help & Support)",
+    "description": "Public consumer-app APIs for Bhiyu Universum: Terms & Conditions, FAQs, and Help & Support.\n\nDefault baseUrl: http://localhost:8080/api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api",
+      "type": "string",
+      "description": "Backend base URL including /api prefix"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Response is JSON', function () {",
+          "  pm.response.to.be.json;",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Health",
+      "description": "Service and database health check.",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Service is ok', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Checks API server health and MongoDB connection status."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"ok\",\n  \"service\": \"bhiyu-backend\",\n  \"database\": \"connected\",\n  \"timestamp\": \"2026-12-07T06:18:00.000Z\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Terms & Conditions",
+      "description": "Terms & Conditions screen endpoint for the mobile/web app.",
+      "item": [
+        {
+          "name": "Get Terms & Conditions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns Terms & Conditions items and contact info', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.title).to.eql('Terms & Conditions');",
+                  "  pm.expect(json.data.items).to.be.an('array').with.lengthOf(8);",
+                  "  pm.expect(json.data.contactEmail).to.eql('support@bhiyuuniversum.com');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/app/terms-and-conditions",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "terms-and-conditions"]
+            },
+            "description": "Returns published Terms & Conditions: intro, numbered items (1-8), contactEmail, footer, and full body text."
+          },
+          "response": [
+            {
+              "name": "200 OK — Terms & Conditions",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{baseUrl}}/app/terms-and-conditions",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["app", "terms-and-conditions"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"title\": \"Terms & Conditions\",\n    \"intro\": \"By accessing or using Bhiyu Universum, you agree to the following terms:\",\n    \"items\": [\n      {\n        \"order\": 1,\n        \"title\": \"Account\",\n        \"text\": \"Provide accurate information and keep your login credentials secure.\"\n      },\n      {\n        \"order\": 2,\n        \"title\": \"Subscription\",\n        \"text\": \"Paid content requires an active subscription. Applicable charges and renewal terms will be displayed before payment.\"\n      },\n      {\n        \"order\": 3,\n        \"title\": \"Content Usage\",\n        \"text\": \"Movies, series and other content are for personal viewing only. Unauthorized copying or distribution is prohibited.\"\n      },\n      {\n        \"order\": 4,\n        \"title\": \"User Conduct\",\n        \"text\": \"Do not misuse, hack or disrupt the platform.\"\n      },\n      {\n        \"order\": 5,\n        \"title\": \"Privacy\",\n        \"text\": \"Your personal information will be handled according to our Privacy Policy.\"\n      },\n      {\n        \"order\": 6,\n        \"title\": \"Service Availability\",\n        \"text\": \"Content availability and streaming services may change due to technical or licensing requirements.\"\n      },\n      {\n        \"order\": 7,\n        \"title\": \"Account Termination\",\n        \"text\": \"Accounts violating these terms may be suspended or terminated.\"\n      },\n      {\n        \"order\": 8,\n        \"title\": \"Updates\",\n        \"text\": \"Bhiyu Universum LLP may update these terms when required.\"\n      }\n    ],\n    \"contactEmail\": \"support@bhiyuuniversum.com\",\n    \"footer\": \"By continuing to use Bhiyu Universum, you acknowledge and accept these Terms & Conditions.\",\n    \"body\": \"By accessing or using Bhiyu Universum, you agree to the following terms:\\n\\n1. Account: Provide accurate information and keep your login credentials secure.\\n\\n...\",\n    \"version\": \"1.0\",\n    \"effectiveDate\": \"2026-12-01\",\n    \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. FAQ",
+      "description": "Frequently Asked Questions endpoints.",
+      "item": [
+        {
+          "name": "List All FAQs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns published FAQs list', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.be.an('array').and.not.be.empty;",
+                  "  pm.expect(json.total).to.eql(json.data.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/app/faqs",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "faqs"],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "Subscription & Payments",
+                  "description": "Optional: Subscription & Payments | Playback Problem | Account & Login | Other",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "subscription",
+                  "description": "Optional keyword search in question or answer",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns all published FAQs ordered for the accordion list on the Help & Support screen."
+          },
+          "response": [
+            {
+              "name": "200 OK — FAQs",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{baseUrl}}/app/faqs",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["app", "faqs"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": \"675401a1b2c3d4e5f6000001\",\n      \"order\": 1,\n      \"question\": \"How do I change my subscription?\",\n      \"answer\": \"Go to My Space > Subscription and choose the plan you want. Your new plan starts from the next billing cycle.\",\n      \"category\": \"Subscription & Payments\",\n      \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n    },\n    {\n      \"id\": \"675401a1b2c3d4e5f6000002\",\n      \"order\": 2,\n      \"question\": \"How do I download content?\",\n      \"answer\": \"When your plan and a title support downloads, tap the download icon on the title page and find it in Your Downloads.\",\n      \"category\": \"Playback Problem\",\n      \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n    }\n  ],\n  \"total\": 6\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search FAQs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns matching FAQs', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.be.an('array').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/app/faqs?search=subscription",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "faqs"],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "subscription"
+                }
+              ]
+            },
+            "description": "Filters published FAQs by keyword in question or answer."
+          },
+          "response": []
+        },
+        {
+          "name": "Filter FAQs by Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('All items match requested category', function () {",
+                  "  const json = pm.response.json();",
+                  "  json.data.forEach(item => pm.expect(item.category).to.eql('Account & Login'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/app/faqs?category=Account%20%26%20Login",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "faqs"],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "Account & Login"
+                }
+              ]
+            },
+            "description": "Filters published FAQs by category."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04. Help & Support",
+      "description": "Help & Support screen payload and Contact Support ticket submission.",
+      "item": [
+        {
+          "name": "Get Help & Support Screen Data",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns Help & Support banner, issue types, and FAQs', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.heading).to.eql('How can we help you?');",
+                  "  pm.expect(json.data.actionLabel).to.eql('Contact Support');",
+                  "  pm.expect(json.data.issueTypes).to.be.an('array').and.not.be.empty;",
+                  "  pm.expect(json.data.faqs).to.be.an('array').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/app/help-support",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "help-support"],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "Playback Problem",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "password",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Single endpoint for the Help & Support screen: returns the top card text ('How can we help you?'), supportEmail, issueTypes dropdown options, and published FAQs."
+          },
+          "response": [
+            {
+              "name": "200 OK — Help & Support Screen",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{baseUrl}}/app/help-support",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["app", "help-support"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"heading\": \"How can we help you?\",\n    \"subtitle\": \"Find answers to common questions or contact our support team\",\n    \"actionLabel\": \"Contact Support\",\n    \"supportEmail\": \"support@bhiyuuniversum.com\",\n    \"issueTypes\": [\n      \"Subscription & Payments\",\n      \"Playback Problem\",\n      \"Account & Login\",\n      \"Other\"\n    ],\n    \"faqs\": [\n      {\n        \"id\": \"675401a1b2c3d4e5f6000001\",\n        \"order\": 1,\n        \"question\": \"How do I change my subscription?\",\n        \"answer\": \"Go to My Space > Subscription and choose the plan you want. Your new plan starts from the next billing cycle.\",\n        \"category\": \"Subscription & Payments\",\n        \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Submit Contact Support Ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Creates support ticket with Open status', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.have.property('id');",
+                  "  pm.expect(json.data.state).to.eql('Open');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Playback stops midway\",\n  \"email\": \"user@example.com\",\n  \"type\": \"Playback Problem\",\n  \"message\": \"Video buffering every few minutes on mobile app.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/help-support",
+              "host": ["{{baseUrl}}"],
+              "path": ["app", "help-support"]
+            },
+            "description": "Called when a user taps 'Contact Support' and submits a help request."
+          },
+          "response": [
+            {
+              "name": "201 Created — Support Ticket Submitted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subject\": \"Playback stops midway\",\n  \"email\": \"user@example.com\",\n  \"type\": \"Playback Problem\",\n  \"message\": \"Video buffering every few minutes on mobile app.\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/app/help-support",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["app", "help-support"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Your support request has been submitted.\",\n  \"data\": {\n    \"id\": \"675402b1b2c3d4e5f6000010\",\n    \"subject\": \"Playback stops midway\",\n    \"email\": \"user@example.com\",\n    \"type\": \"Playback Problem\",\n    \"message\": \"Video buffering every few minutes on mobile app.\",\n    \"state\": \"Open\",\n    \"createdAt\": \"2026-12-07T06:20:00.000Z\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

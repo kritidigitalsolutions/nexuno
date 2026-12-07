@@ -1,0 +1,57 @@
+.categories-page { min-width: 0; container-type: inline-size; }
+.categories-page .op-heading { align-items: center; gap: 10px 16px; margin-bottom: 16px; }
+.categories-page .op-heading p:empty { display: none; }
+.categories-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+.categories-toolbar .op-search { width: min(100%, 245px); min-width: 0; }
+.categories-toolbar .op-search input { width: 100%; min-width: 0; }
+.categories-toolbar .search, .categories-toolbar .select { min-height: 38px; }
+.categories-count { margin-inline-start: auto; font-size: .81rem; color: var(--subtle); white-space: nowrap; }
+.categories-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; }
+.categories-table thead th { background: var(--surface-deep); color: var(--subtle); }
+.categories-table :is(th, td) { vertical-align: middle; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.categories-table th:is(:first-child, :nth-child(3)), .categories-order, .categories-published { text-align: center; }
+.categories-table thead th:first-child { width: 75px; }
+.categories-table thead th:nth-child(3) { width: 21%; }
+.categories-table thead th:nth-child(4) { width: 18%; }
+.categories-table thead th:last-child { width: 108px; }
+.categories-table thead th:last-child, .categories-action { text-align: end; }
+.categories-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.categories-table thead th { border-block: 1px solid var(--border); }
+.categories-table tbody tr:hover { background: var(--hover); }
+.categories-order span {
+  display: inline-grid; place-items: center; min-width: 26px; min-height: 25px; padding-inline: 4px;
+  border-radius: 6px; background: var(--surface-deep); color: var(--subtle); font-variant-numeric: tabular-nums;
+}
+.categories-table .categories-name { text-align: start; background: transparent; text-transform: none; letter-spacing: normal; color: var(--text); overflow-wrap: anywhere; }
+.categories-name strong, .categories-name small { display: block; }
+.categories-name strong { font-size: .88rem; font-weight: 720; }
+.categories-name small { margin-top: 2px; font-size: .74rem; font-weight: 500; color: var(--subtle); }
+.categories-published { font-variant-numeric: tabular-nums; }
+.categories-status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+  border-radius: 6px; background: var(--surface-deep); color: var(--subtle); font-size: .74rem; font-weight: 640;
+}
+.categories-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.categories-status[data-visible='true'] { color: var(--green); background: var(--success-fill); }
+.categories-action button { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.categories-mobile-label { display: none; }
+.categories-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; border-top: 1px solid var(--border); text-align: center; }
+.categories-empty p { color: var(--subtle); font-size: .82rem; }
+@container (max-width: 560px) {
+  .categories-toolbar { padding: 10px 12px; }
+  .categories-toolbar .op-search { flex: 1 1 140px; width: auto; }
+  .categories-count { flex-basis: 100%; margin: 2px 0 0; }
+  .categories-table, .categories-table tbody { display: block; }
+  .categories-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .categories-table tbody tr {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px 8px;
+    padding: 11px 12px; border-top: 1px solid var(--border);
+  }
+  .categories-table :is(th, td) { padding: 0; border: 0; }
+  .categories-order { grid-column: 1; grid-row: 1; }
+  .categories-name { grid-column: 2; grid-row: 1; }
+  .categories-action { grid-column: 3; grid-row: 1; }
+  .categories-state { grid-column: 2; grid-row: 2; }
+  .categories-published { grid-column: 3; grid-row: 2; text-align: end; font-size: .75rem; color: var(--subtle); }
+  .categories-mobile-label { display: inline; }
+}

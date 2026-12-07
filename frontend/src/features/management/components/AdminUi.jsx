@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import Icon from 'shared/ui/Icon';
+import { StatusBadge as SharedStatusBadge } from 'shared/ui/Badge';
 
 export const counts = (items, value) => items.filter(item => item.state === value).length;
 
-const activeColors = ['Active', 'Visible', 'Published', 'Paid', 'Resolved'];
-const cautionColors = ['Open', 'Pending', 'In progress'];
-const blockedColors = ['Suspended', 'Failed', 'Expired', 'Canceled'];
-
 export function StateBadge({ state }) {
-  const tone = activeColors.includes(state) ? 'success' : cautionColors.includes(state) ? 'warning' : blockedColors.includes(state) ? 'danger' : 'neutral';
-  return <span className={`op-badge ${tone}`}><i />{state}</span>;
+  return <SharedStatusBadge status={state} />;
 }
 
 export function PanelHead({ title, description, children }) {
@@ -20,7 +17,7 @@ export function PanelHead({ title, description, children }) {
 export function Header({ title, description, action, onAction }) {
   return <div className="page-heading op-heading">
     <div><h1>{title}</h1><p>{description}</p></div>
-    {action && <button type="button" className="button primary" onClick={onAction}><span aria-hidden="true">＋</span>{action}</button>}
+    {action && <button type="button" className="button primary" onClick={onAction}><Icon name="plus" size={16} />{action}</button>}
   </div>;
 }
 
@@ -93,7 +90,7 @@ export function useDraft() {
 }
 
 export function displayName(user) {
-  return user ? <div className="op-person"><span className="op-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('')}</span>
+  return user ? <div className="op-person"><span className="op-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
     <div><strong>{user.name}</strong><small>{user.email}</small></div></div> : 'Unknown user';
 }
 
@@ -101,10 +98,23 @@ export const stateColumn = ['Status', row => <StateBadge state={row.state} />];
 export const nameColumn = ['Name', row => <strong>{row.name}</strong>];
 export const matches = (word, values) => values.filter(Boolean).some(value => String(value).toLowerCase().includes(word.trim().toLowerCase()));
 
+export function SearchField({ label = 'Search records', value, onChange, placeholder = 'Search…' }) {
+  return <label className="search op-search">
+    <Icon name="search" />
+    <input aria-label={label} type="search" placeholder={placeholder} value={value} onChange={event => onChange(event.target.value)} />
+    {value && <button type="button" className="search-clear" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => onChange('')}><Icon name="close" size={14} /></button>}
+  </label>;
+}
+
 export function Filters({ query, onSearch, filter, onFilter, states }) {
   return <div className="op-filters">
-    <Field label="Search records" type="search" value={query} onChange={onSearch} placeholder="Search…" />
-    <Field label="Filter status" type={['All', ...states]} value={filter} onChange={onFilter} />
+    <SearchField value={query} onChange={onSearch} />
+    <label className="select op-select">
+      <select aria-label="Filter status" value={filter} onChange={event => onFilter(event.target.value)}>
+        {['All', ...states].map(state => <option key={state}>{state}</option>)}
+      </select>
+      <Icon name="chevron" size={14} />
+    </label>
   </div>;
 }
 

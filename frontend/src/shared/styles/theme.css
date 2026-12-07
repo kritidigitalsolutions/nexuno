@@ -42,6 +42,12 @@
   --danger-fill: #35252e;
   --danger-edge: #76484d;
   --danger-text: #ffafa5;
+  --brand-solid: #0b7cc8;
+  --brand-solid-hover: #096db1;
+  --brand-accent: #f57908;
+  --topbar-glass: rgba(8, 17, 28, 0.86);
+  --shadow-card: none;
+  --row-hover: rgba(101, 188, 255, 0.06);
   --motion: 210ms ease;
   --radius: 12px;
   font-family: "Mona Sans", "Segoe UI", system-ui, sans-serif;
@@ -85,6 +91,110 @@
   --danger-fill: #fdecef;
   --danger-edge: #e4b1b6;
   --danger-text: #922d3b;
+  --brand-solid: #0874bf;
+  --brand-solid-hover: #0763a4;
+  --topbar-glass: rgba(251, 253, 255, 0.88);
+  --shadow-card: none;
+  --row-hover: rgba(8, 123, 201, 0.05);
+}
+
+/* Bhiyu: neutral workspace with a focused orange brand accent. */
+:root, :root[data-theme='light'] {
+  color-scheme: light;
+  --accent: #d97945;
+  --brand-accent: #d97945;
+  --motion: 180ms cubic-bezier(.2, .7, .2, 1);
+  --radius: 12px;
+  --shadow-card: none;
+  --background: #f3f4f6;
+  --background-end: #f3f4f6;
+  --surface: #ffffff;
+  --surface-deep: #f7f8fa;
+  --border: #e8ebef;
+  --text: #202733;
+  --muted: #737d8b;
+  --primary: #273343;
+  --blue-light: #c76a38;
+  --sidebar: #ffffff;
+  --topbar: #ffffff;
+  --raised: #f1f3f6;
+  --table-head: #f8f9fb;
+  --subtle: #515d6d;
+  --hover: #eef1f5;
+  --control-border: #c8cfd8;
+  --nav-selected: #f8eee8;
+  --nav-selected-edge: #f8eee8;
+  --tint: #f2f4f7;
+  --tint-strong: #e5e9ef;
+  --tint-text: #465568;
+  --tint-border: #d9dfe7;
+  --accent-text: #a64e23;
+  --gridline: #e7ebf0;
+  --chart-bar: #aebbc9;
+  --chart-bar-active: #d97945;
+  --chart-line: #d97945;
+  --switch-off: #9da6b1;
+  --brand-solid: #273343;
+  --brand-solid-hover: #141e2b;
+  --row-hover: #f7f9fb;
+  --green: #26735c;
+  --amber: #98631c;
+  --success-fill: #eaf5ef;
+  --success-edge: #c5e2d2;
+  --warning-fill: #fbf2df;
+  --warning-edge: #ead7a9;
+  --danger-fill: #faebed;
+  --danger-edge: #eccbd0;
+  --danger-text: #ae4051;
+}
+
+:root:not([data-theme='light']) {
+  color-scheme: dark;
+  --accent: #d97945;
+  --brand-accent: #d97945;
+  --motion: 180ms cubic-bezier(.2, .7, .2, 1);
+  --radius: 12px;
+  --shadow-card: none;
+  --background: #15191f;
+  --background-end: #15191f;
+  --surface: #1e242d;
+  --surface-deep: #191e26;
+  --border: #303844;
+  --text: #edf0f5;
+  --muted: #96a2b2;
+  --primary: #e4e9f1;
+  --blue-light: #e99a6d;
+  --sidebar: #1b2129;
+  --topbar: #1b2129;
+  --raised: #28303b;
+  --table-head: #222a35;
+  --subtle: #bcc5d1;
+  --hover: #2b3441;
+  --control-border: #4b586b;
+  --nav-selected: #3b302b;
+  --nav-selected-edge: #3b302b;
+  --tint: #293341;
+  --tint-strong: #354255;
+  --tint-text: #c1ccdc;
+  --tint-border: #425169;
+  --accent-text: #eca478;
+  --gridline: #323c49;
+  --chart-bar: #65788f;
+  --chart-bar-active: #e99a6d;
+  --chart-line: #e99a6d;
+  --switch-off: #566477;
+  --brand-solid: #e5eaf2;
+  --brand-solid-hover: #ffffff;
+  --row-hover: #252e3a;
+  --green: #83c9a9;
+  --amber: #e2bb76;
+  --success-fill: #203b33;
+  --success-edge: #345548;
+  --warning-fill: #3e3526;
+  --warning-edge: #605037;
+  --danger-fill: #432d35;
+  --danger-edge: #66404c;
+  --danger-text: #e6a0ae;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -96,11 +206,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 h1, h2, p { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-:where(.shell, .sidebar, .topbar, .panel, .nav-item, .sidebar-bottom, .button, .icon-button,
+:where(.shell, .sidebar, .topbar, .panel, .nav-item, .button, .icon-button,
   .upload-control input, .upload-control select, .upload-control textarea, .op-switch-row,
   .status, .op-badge, th, td, .asset-field, .dropzone, .source-tabs button, .op-segments button,
   .op-notice, .op-profile, .op-checkout span, .theme-switch) {
-  transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion);
+  transition: background-color var(--motion), color var(--motion), border-color var(--motion);
 }
 
 @media (prefers-reduced-motion: reduce) {

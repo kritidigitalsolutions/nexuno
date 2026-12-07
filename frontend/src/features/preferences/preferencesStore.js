@@ -16,9 +16,9 @@ export function storeProfile(profile) {
 
 export function readTheme() {
   try {
-    return localStorage.getItem('bhiyu-admin-theme') === 'light' ? 'light' : 'dark';
+    return localStorage.getItem('bhiyu-admin-theme') === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 

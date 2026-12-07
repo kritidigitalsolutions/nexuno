@@ -3,7 +3,8 @@ import App from './App';
 import { request } from 'shared/api/client';
 import { managementFixtures } from 'features/management/data/managementFixtures';
 import { initialContent } from 'features/catalog/catalogModel';
-import { saveTitle } from 'features/catalog/catalogRepository';
+import { deleteTitle, saveTitle } from 'features/catalog/catalogRepository';
+import { loadReport } from 'features/reporting/reportingRepository';
 
 jest.mock('shared/api/client', () => ({
   isDemo: false, request: jest.fn(),
@@ -26,7 +27,7 @@ beforeEach(() => {
 test('renders HTTP data and uses feature repositories for title and category saves', async () => {
   render(<App />);
   expect(await screen.findByText('Backend film')).toBeInTheDocument();
-  expect(await screen.findByText('14K')).toBeInTheDocument();
+  expect(await within(await screen.findByRole('region', { name: 'Viewing activity' })).findByText('14K hours')).toBeInTheDocument();
   expect(screen.queryByText('Demo workspace')).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Edit Backend film' }));
@@ -65,4 +66,39 @@ test('uploads local title assets before sending the catalog payload', async () =
   expect(upload.body.get('file')).toBe(file);
   expect(request).toHaveBeenNthCalledWith(2, '/admin/titles', expect.objectContaining({ method: 'POST' }));
   expect(saved.assets.poster).toEqual({ id: 'media-id', name: file.name, kind: 'url', url });
+});
+
+test('uses explicit reporting windows and never labels an unconfirmed response as all time', async () => {
+  const signal = new AbortController().signal;
+  request.mockResolvedValue({ labels: [], values: [] });
+  await loadReport('Day', signal);
+  expect(request).toHaveBeenLastCalledWith('/admin/analytics?days=1', { signal });
+  await loadReport('Year', signal);
+  expect(request).toHaveBeenLastCalledWith('/admin/analytics?days=365', { signal });
+  await expect(loadReport('All', signal)).rejects.toThrow(/did not confirm an all-time range/);
+  expect(request).toHaveBeenLastCalledWith('/admin/analytics?range=all', { signal });
+  request.mockResolvedValue({ labels: [], values: [], range: 'all' });
+  await expect(loadReport('All', signal)).resolves.toMatchObject({ range: 'all' });
+});
+
+test('shows backend analytics in the dashboard and keeps catalog visible if a report fails', async () => {
+  render(<App />);
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('button', { name: 'Analytics' }));
+  const performance = within(await screen.findByRole('region', { name: 'Performance' }));
+  expect(await performance.findByText('Nov 30')).toBeInTheDocument();
+  expect(screen.queryByText('Workspace data')).not.toBeInTheDocument();
+  expect(screen.queryByText('Demo data')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Reporting period' }), { target: { value: 'All' } });
+  expect(await performance.findByRole('alert')).toHaveTextContent(/load performance/);
+  expect(performance.queryByText('Nov 30')).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Catalog mix' })).toBeInTheDocument();
+});
+
+test('requires the backend to acknowledge deletion and sends the title version', async () => {
+  const title = { id: 'title/one', etag: '"v2"' };
+  request.mockRejectedValueOnce(new Error('Deletion unavailable'));
+  await expect(deleteTitle(title)).rejects.toThrow('Deletion unavailable');
+  request.mockResolvedValueOnce(undefined);
+  await expect(deleteTitle(title)).resolves.toBeUndefined();
+  expect(request).toHaveBeenLastCalledWith('/admin/titles/title%2Fone', { method: 'DELETE', headers: { 'If-Match': '"v2"' } });
 });

@@ -10,7 +10,9 @@ test('validates a release, slot requirements, and future scheduling', () => {
   expect(validateContent(initialContent({ name: 'Draft title' }), 'Draft')).toBeNull();
   const content = demoContent();
   expect(validateContent(content, 'Published')).toBeNull();
-  expect(validateContent({ ...content, assets: { ...content.assets, banner: null } }, 'Published')[0]).toBe('Artwork');
+  for (const slot of ['poster', 'thumbnail']) {
+    expect(validateContent({ ...content, assets: { ...content.assets, [slot]: null } }, 'Published')[0]).toBe('Artwork');
+  }
   expect(validateContent(content, 'Scheduled')[0]).toBe('Distribution');
   expect(validateContent({ ...content, publishAt: '2030-01-01T10:00:00Z' }, 'Scheduled', Date.parse('2029-01-01'))).toBeNull();
 });

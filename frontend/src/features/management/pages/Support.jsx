@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useDraft, Header, Segments, RecordForm, PanelHead, StateBadge, RecordTable, stateColumn, Field } from '../components/AdminUi';
+import { useDraft, Header, Segments, RecordForm, PanelHead, StateBadge, RecordTable, stateColumn, Filters, SearchField, matches } from '../components/AdminUi';
 import { issueTypes } from '../managementModel';
 
 export default function Support({ data, commit }) {
   const [section, setSection] = useState('Support requests');
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const editor = useDraft();
   const [error, setError] = useState('');
@@ -16,6 +17,11 @@ export default function Support({ data, commit }) {
     ['type', 'Issue type', issueTypes, true], ['state', 'Request status', ['Open', 'In progress', 'Resolved'], true],
     ['message', 'Request details', 'textarea', true], ['reply', 'Internal reply draft', 'textarea'],
   ];
+  const visibleFaqs = data.faqs.filter(faq => !query.trim() || matches(query, [faq.name, faq.answer, faq.type]));
+  const visibleTickets = data.tickets.filter(ticket =>
+    (filter === 'All' || ticket.state === filter) &&
+    (!query.trim() || matches(query, [ticket.name, ticket.email, ticket.type, ticket.message]))
+  );
   function open(record) { setError(''); editor.open(record); }
   async function save(values) {
     if (!values.name.trim() || !(isFaq ? values.answer.trim() : values.message.trim())) {
@@ -30,18 +36,20 @@ export default function Support({ data, commit }) {
         ? { name: '', answer: '', type: issueTypes[0], state: 'Draft' }
         : { name: '', email: '', type: issueTypes[0], state: 'Open', message: '', reply: '' })} />
     <Segments label="Support sections" options={['Support requests', 'FAQs']} value={section}
-      onChange={value => { setSection(value); setFilter('All'); editor.close(); setError(''); }} />
+      onChange={value => { setSection(value); setFilter('All'); setQuery(''); editor.close(); setError(''); }} />
     {error && <p className="editor-feedback" role="alert">{error}</p>}
     {editor.draft && <RecordForm title={isFaq ? 'Edit FAQ' : 'Edit support request'} values={editor.draft} fields={fields} onChange={editor.change}
       onClose={() => { editor.close(); setError(''); }} onSubmit={save} />}
     {isFaq ? <section className="panel op-section">
-      <PanelHead title="Frequently asked questions" description="Expand a question to preview its answer." />
-      {data.faqs.map(faq => <div className="op-faq" key={faq.id}>
+      <PanelHead title="Frequently asked questions" description="Expand a question to preview its answer.">
+        <SearchField label="Search FAQs" value={query} onChange={setQuery} placeholder="Search FAQs…" />
+      </PanelHead>
+      {visibleFaqs.length ? visibleFaqs.map(faq => <div className="op-faq" key={faq.id}>
         <details><summary>{faq.name}</summary><p>{faq.answer}</p></details>
         <StateBadge state={faq.state} /><button type="button" className="button secondary op-small" aria-label={`Edit ${faq.name}`} onClick={() => open(faq)}>Edit</button>
-      </div>)}
-    </section> : <RecordTable title="Support inbox" rows={data.tickets.filter(ticket => filter === 'All' || ticket.state === filter)}
+      </div>) : <div className="empty">No FAQs match your search.</div>}
+    </section> : <RecordTable title="Support inbox" rows={visibleTickets}
       columns={[['Subject', row => <strong>{row.name}</strong>], ['Requester', row => row.email], ['Issue type', row => row.type], stateColumn]}
-      filters={<Field label="Request status" type={['All', 'Open', 'In progress', 'Resolved']} value={filter} onChange={setFilter} />} onEdit={open} />}
+      filters={<Filters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} states={['Open', 'In progress', 'Resolved']} />} onEdit={open} />}
   </>;
 }

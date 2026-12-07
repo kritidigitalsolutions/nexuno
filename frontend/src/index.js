@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import './shared/styles/theme.css';
 import './shared/styles/ui.css';
 import App from './app/App';
+import './shared/styles/refresh.css';
+import './shared/styles/dropdowns.css';
 import reportWebVitals from './app/reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
