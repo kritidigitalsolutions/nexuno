@@ -1,6 +1,6 @@
 # Bhiyu Universum — App API Documentation
 
-Simple, focused REST APIs for the mobile/web app covering **Terms & Conditions**, **FAQs**, and **Help & Support**.
+Simple, focused REST APIs for the Studio Panel and the mobile/web app covering **admin and user authentication**, **Terms & Conditions**, **FAQs**, and **Help & Support**.
 
 - **Base URL (Local):** `http://localhost:8080/api`
 - **Postman Collection:** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
@@ -22,6 +22,17 @@ Simple, focused REST APIs for the mobile/web app covering **Terms & Conditions**
 | FAQ | `GET /api/app/faqs` | Published FAQs list (`?category=` and `?search=` optional) |
 | Help & Support | `GET /api/app/help-support` | Complete screen payload: banner text, `supportEmail`, `issueTypes`, and `faqs` |
 | Contact Support | `POST /api/app/help-support` | Submit a support request (`subject`, `email`, `type`, `message`) |
+| Studio sign in | `POST /api/admin/auth/login` | Admin email + password → Bearer token + HttpOnly cookie |
+| Studio session | `GET /api/admin/auth/me` | Signed-in admin |
+| Studio sign out | `POST /api/admin/auth/logout` | End the admin session |
+| Profile → Admin sign-in | `PUT /api/admin/auth/credentials` | Change admin email/password |
+| Login / Sign Up → Send OTP | `POST /api/app/auth/otp/send` | 4-digit code by mobile or email |
+| Resend Code | `POST /api/app/auth/otp/resend` | New code for the same request |
+| Verify & Continue | `POST /api/app/auth/otp/verify` | Log in or create the account → Bearer token |
+| Continue with Google | `POST /api/app/auth/google` | Google ID token → Bearer token |
+| Set up your profile | `GET /api/app/auth/profile-options`, `POST /api/app/auth/profile-setup` | Avatars/profile types; create the first profile |
+| Account | `GET /api/app/auth/me` | Account ID, name, email, mobile, profiles |
+| Sign out | `POST /api/app/auth/logout` | End the app session |
 
 ---
 
@@ -120,3 +131,113 @@ Response (`201 Created`):
   }
 }
 ```
+
+---
+
+## Authentication
+
+Errors use the same shape everywhere: `{ "success": false, "message": "...", "code": "...", "details": { ... } }`. `429` responses also send a `Retry-After` header.
+
+### Admin (Studio Panel)
+
+`POST /api/admin/auth/login`
+```json
+{ "email": "admin@gmail.com", "password": "123456" }
+```
+Response `200` (also sets `bhiyu_admin_session` HttpOnly cookie, 8 hours):
+```json
+{
+  "success": true,
+  "message": "Signed in to Bhiyu Studio.",
+  "data": {
+    "token": "kQ7bX2mN9pR4sT1vW6yZ3aC8dF5gH0jL2nP7qS4uV9x",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-12-08T20:00:00.000Z",
+    "admin": { "id": "…", "name": "Bhiyu Studio", "email": "admin@gmail.com", "role": "super_admin", "status": "active", "lastLoginAt": "…", "createdAt": "…" }
+  }
+}
+```
+Protected admin routes accept `Authorization: Bearer <token>` or the cookie. Five wrong passwords lock the account for 15 minutes (`429 ADMIN_LOCKED`).
+
+`PUT /api/admin/auth/credentials` (signed in)
+```json
+{ "email": "admin@gmail.com", "currentPassword": "123456", "newPassword": "new-password", "confirmPassword": "new-password" }
+```
+Leave `newPassword` empty to change only the email. A password change signs out the admin's other sessions.
+
+### App user
+
+Flow: **Send OTP → Verify → (if `profileSetupRequired`) Set up profile**.
+
+`POST /api/app/auth/otp/send`
+```json
+{ "channel": "mobile", "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "fullName": "Anaya Sharma" }
+```
+- `channel`: `mobile` | `email` (send `email` instead of `mobile`)
+- `purpose`: `login` | `signup` (`fullName` required for sign up)
+- Login for an unknown account → `404 ACCOUNT_NOT_FOUND`; sign up for a registered one → `409 ACCOUNT_EXISTS`
+
+Response `200`:
+```json
+{
+  "success": true,
+  "message": "We've sent a 4-digit verification code to +91 9876543210.",
+  "data": {
+    "requestId": "8b0e…",
+    "channel": "mobile",
+    "purpose": "signup",
+    "destination": "+91 9876543210",
+    "otpLength": 4,
+    "expiresInSeconds": 300,
+    "resendAfterSeconds": 30,
+    "resendsRemaining": 3,
+    "devOtp": "4821"
+  }
+}
+```
+`devOtp` appears only outside production.
+
+`POST /api/app/auth/otp/resend` → `{ "requestId": "8b0e…" }` (30-second cooldown, 3 resends).
+
+`POST /api/app/auth/otp/verify` → `{ "requestId": "8b0e…", "otp": "4821" }`
+
+Response `201` on sign up, `200` on login:
+```json
+{
+  "success": true,
+  "message": "Your account has been created.",
+  "data": {
+    "token": "Zt3Lw8Qe1Ry6Ui4Op9As2Df7Gh5Jk0Lz3Xc8Vb1Nm6M",
+    "tokenType": "Bearer",
+    "expiresAt": "2027-01-07T10:00:00.000Z",
+    "isNewUser": true,
+    "profileSetupRequired": true,
+    "user": {
+      "id": "…",
+      "accountId": "BHY-102486",
+      "fullName": "Anaya Sharma",
+      "email": null,
+      "countryCode": "+91",
+      "mobile": "9876543210",
+      "country": "India",
+      "emailVerified": false,
+      "mobileVerified": true,
+      "authProviders": ["mobile"],
+      "status": "active",
+      "profileSetupRequired": true,
+      "profiles": [],
+      "createdAt": "…",
+      "lastLoginAt": "…"
+    }
+  }
+}
+```
+Wrong code → `400 OTP_INVALID` (`details.attemptsRemaining`), expired → `400 OTP_EXPIRED`, 5 wrong tries → `429 OTP_TOO_MANY_ATTEMPTS`.
+
+`POST /api/app/auth/google` → `{ "idToken": "<Google Sign-In ID token>" }`. Same response as verify. Requires `GOOGLE_CLIENT_IDS`; otherwise `503 GOOGLE_SIGNIN_NOT_CONFIGURED`.
+
+`POST /api/app/auth/profile-setup` (Bearer)
+```json
+{ "avatar": "avatar-1", "name": "Anaya", "profileType": "Personal" }
+```
+`avatar`: `avatar-1` … `avatar-6` (see `GET /api/app/auth/profile-options`), `profileType`: `Personal` | `Kids`. Returns the updated user (`201`). Only once per account (`409 PROFILE_ALREADY_SETUP`).

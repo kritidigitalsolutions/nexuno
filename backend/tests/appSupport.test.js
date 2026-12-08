@@ -233,14 +233,15 @@ test('GET and POST /api/app/help-support serve Help & Support screen data and cr
 test('doc/postman.json is valid and every request succeeds against the app', async t => {
   const collection = JSON.parse(readFileSync(postmanPath, 'utf8'));
   assert.equal(collection.info.schema, 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
-  assert.equal(collection.item.length, 4);
+  const supportFolders = collection.item.filter(folder => !/Auth/.test(folder.name));
+  assert.equal(supportFolders.length, 4);
 
   const models = createInMemoryModels();
   const app = await buildApp({ appSupportService: createAppSupportService(models) });
   t.after(() => app.close());
 
   let requestCount = 0;
-  for (const folder of collection.item) {
+  for (const folder of supportFolders) {
     for (const entry of folder.item) {
       requestCount += 1;
       for (const example of entry.response || []) {

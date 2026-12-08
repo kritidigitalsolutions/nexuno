@@ -4,6 +4,8 @@ import { seedAppSupportData } from './seeds/seed.js';
 import { createAppSupportService } from './services/appSupportService.js';
 import { createLocalSupportStore } from './storage/localSupportStore.js';
 import { buildApp } from './app.js';
+import { createAuthServices } from './auth/index.js';
+import { createMemoryAuthStore, createMongoAuthStore } from './storage/authStore.js';
 
 function maskMongoUri(uri) {
   return String(uri).replace(/\/\/([^:@]+):([^@]+)@/, '//$1:***@');
@@ -21,6 +23,7 @@ async function startServer() {
   let storageMode = 'mongodb';
   let seedTargets;
   let appSupportService;
+  let authStore;
 
   try {
     await connectDatabase(config.mongodbUri);
@@ -38,6 +41,7 @@ async function startServer() {
     storageMode = 'local-file';
     seedTargets = localStore;
     appSupportService = createAppSupportService(localStore);
+    authStore = createMemoryAuthStore({ filePath: config.authDataPath });
     console.warn(
       `MongoDB unavailable at ${maskMongoUri(config.mongodbUri)} — using local file store (${localStore.filePath}) for development.`
     );
@@ -50,9 +54,21 @@ async function startServer() {
     }
   }
 
+  const authServices = createAuthServices({
+    store: authStore ?? createMongoAuthStore(),
+    config,
+  });
+  const bootstrap = await authServices.admin.ensureBootstrapAdmin(config.bootstrapAdmin);
+  if (bootstrap.created) {
+    console.log(`Created the first Studio admin (${bootstrap.email}). Change its password from Profile → Admin sign-in.`);
+  } else if (!config.bootstrapAdmin.email && config.nodeEnv === 'production') {
+    console.warn('No ADMIN_EMAIL/ADMIN_PASSWORD set; skipped creating a first Studio admin.');
+  }
+
   const app = await buildApp({
     config,
     appSupportService,
+    authServices,
     getDbStatus: () => (storageMode === 'local-file' ? 'local-file' : getDatabaseStatus()),
     logger: config.nodeEnv !== 'test',
   });

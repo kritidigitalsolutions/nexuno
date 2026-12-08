@@ -19,6 +19,11 @@ function parseCorsOrigin(rawOrigin) {
   return origins.length > 0 ? origins : true;
 }
 
+function hoursToMs(value, fallbackHours) {
+  const hours = Number(value);
+  return (Number.isFinite(hours) && hours > 0 ? hours : fallbackHours) * 60 * 60 * 1000;
+}
+
 /**
  * Loads normalized runtime configuration from environment variables with optional overrides.
  */
@@ -30,9 +35,11 @@ export function loadConfig(overrides = {}) {
   }
 
   const envMongoUri = (process.env.MONGODB_URI || '').trim();
+  const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
+  const isProduction = nodeEnv === 'production';
 
   return {
-    nodeEnv: overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development',
+    nodeEnv,
     port,
     host: overrides.host ?? process.env.HOST ?? '0.0.0.0',
     mongodbUri: overrides.mongodbUri ?? (envMongoUri || 'mongodb://127.0.0.1:27017/bhiyu_universum'),
@@ -43,5 +50,25 @@ export function loadConfig(overrides = {}) {
       (process.env.LOCAL_DB_FALLBACK ?? (process.env.NODE_ENV === 'production' ? 'false' : 'true')).toLowerCase() !==
         'false',
     localDataPath: overrides.localDataPath ?? path.resolve(__dirname, '../../.data/app-support.json'),
+    authDataPath: overrides.authDataPath ?? path.resolve(__dirname, '../../.data/auth.json'),
+
+    // Auth
+    adminSessionTtlMs: hoursToMs(overrides.adminSessionHours ?? process.env.ADMIN_SESSION_HOURS, 8),
+    userSessionTtlMs: hoursToMs(overrides.userSessionHours ?? process.env.USER_SESSION_HOURS, 24 * 30),
+    cookieSecure: overrides.cookieSecure ?? isProduction,
+    googleClientIds: (overrides.googleClientIds ?? process.env.GOOGLE_CLIENT_IDS ?? '')
+      .toString()
+      .split(',')
+      .map(id => id.trim())
+      .filter(Boolean),
+    // Return the OTP in API responses (never in production) so the flow can be tested without SMS/email.
+    exposeDevOtp: !isProduction && (overrides.exposeDevOtp ?? (process.env.OTP_DEV_MODE ?? 'true').toLowerCase() !== 'false'),
+    // First Studio admin, created only when no admin exists. Outside production it falls back to the
+    // same local demo login the Studio Panel uses; production requires ADMIN_EMAIL and ADMIN_PASSWORD.
+    bootstrapAdmin: {
+      email: overrides.adminEmail ?? (process.env.ADMIN_EMAIL || (isProduction ? '' : 'admin@gmail.com')),
+      password: overrides.adminPassword ?? (process.env.ADMIN_PASSWORD || (isProduction ? '' : '123456')),
+      name: process.env.ADMIN_NAME || 'Bhiyu Studio',
+    },
   };
 }
