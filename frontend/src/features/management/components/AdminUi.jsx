@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import Select from 'shared/ui/Select';
+import { SummaryCard, SummaryGrid } from 'shared/ui/SummaryCard';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from 'shared/ui/Icon';
 import { StatusBadge as SharedStatusBadge } from 'shared/ui/Badge';
 
@@ -8,9 +11,9 @@ export function StateBadge({ state }) {
   return <SharedStatusBadge status={state} />;
 }
 
-export function PanelHead({ title, description, children }) {
+export function PanelHead({ title, description, titleRef, children }) {
   return <div className="section-header op-panel-head">
-    <div><h2>{title}</h2>{description && <p>{description}</p>}</div>{children}
+    <div><h2 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h2>{description && <p>{description}</p>}</div>{children}
   </div>;
 }
 
@@ -21,33 +24,74 @@ export function Header({ title, description, action, onAction }) {
   </div>;
 }
 
-export function RecordForm({ title, values, fields, onChange, onSubmit, onClose, submitText = 'Save changes', children }) {
+export const RecordSaveError = createContext(null);
+
+export function RecordForm({ title, values, fields, onChange, onSubmit, onClose, error, submitText = 'Save changes', submitTone = 'primary', variant = 'modal', dialogClassName, scrollLabel, description, readOnly = false, children }) {
   const formTitle = useRef(null);
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const descriptionId = useId();
   const [saving, setSaving] = useState(false);
-  useEffect(() => { formTitle.current?.focus(); }, []);
+  const savingLock = useRef(false);
+  const remote = useContext(RecordSaveError);
+  const clearRemote = remote?.clear;
+  const popup = Boolean(onClose);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const dialog = dialogRef.current;
+    if (dialog) {
+      clearRemote?.();
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+    formTitle.current?.focus({ preventScroll: popup });
+    return () => {
+      if (dialog?.open && typeof dialog.close === 'function') dialog.close();
+      if (dialog && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [popup, clearRemote]);
+
+  function close() {
+    if (savingLock.current) return;
+    clearRemote?.();
+    onClose?.();
+  }
   async function submit(event) {
     event.preventDefault();
-    if (saving) return;
+    if (readOnly || savingLock.current) return;
+    savingLock.current = true;
+    clearRemote?.();
     setSaving(true);
     try {
       await onSubmit(values);
     } finally {
+      savingLock.current = false;
       setSaving(false);
     }
   }
-  return <section className="panel op-form">
-    <div className="section-header op-panel-head"><h2 ref={formTitle} tabIndex={-1}>{title}</h2></div>
+  const formError = error || (popup ? remote?.error : '');
+  const formFields = <fieldset className="op-field-grid" disabled={saving}>
+    {formError && <p className="editor-feedback op-wide" role="alert">{formError}</p>}
+    {fields.map(([key, label, type, required, extra]) => <Field key={key} label={label} type={type} required={required} value={values[key]} onChange={value => onChange(key, value)} {...extra} />)}
+    {children}
+  </fieldset>;
+  const content = <section className="panel op-form">
+    <div className="section-header op-panel-head">
+      <div><h2 ref={formTitle} id={titleId} tabIndex={-1}>{title}</h2>
+        {description && <p id={descriptionId}>{description}</p>}</div>
+      {popup && <button type="button" className="icon-button" aria-label="Close form" disabled={saving} onClick={close}><Icon name="close" /></button>}
+    </div>
     <form onSubmit={submit} aria-busy={saving}>
-      <fieldset className="op-field-grid" disabled={saving}>
-        {fields.map(([key, label, type, required, extra]) => <Field key={key} label={label} type={type} required={required} value={values[key]} onChange={value => onChange(key, value)} {...extra} />)}
-        {children}
-      </fieldset>
+      {scrollLabel ? <div className="record-form-scroll" role="region" aria-label={scrollLabel} tabIndex={0}>{formFields}</div> : formFields}
       <div className="op-form-actions">
-        {onClose && <button type="button" className="button secondary" disabled={saving} onClick={onClose}>Cancel</button>}
-        <button type="submit" className="button primary" disabled={saving}>{saving ? 'Saving…' : submitText}</button>
+        {onClose && <button type="button" className="button secondary" disabled={saving} onClick={close}>{readOnly ? 'Close' : 'Cancel'}</button>}
+        {!readOnly && <button type="submit" className={'button ' + submitTone} disabled={saving}>{saving ? 'Saving…' : submitText}</button>}
       </div>
     </form>
   </section>;
+  return popup ? createPortal(<dialog className={['record-dialog', variant === 'drawer' && 'record-drawer', dialogClassName].filter(Boolean).join(' ')}
+    aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} ref={dialogRef}
+    onCancel={event => { event.preventDefault(); close(); }}>{content}</dialog>, document.body) : content;
 }
 
 export function Field({ label, type = 'text', value, required, onChange, help, ...inputProps }) {
@@ -58,10 +102,10 @@ export function Field({ label, type = 'text', value, required, onChange, help, .
   const props = { value: value ?? '', required, onChange: event => onChange(event.target.value), ...inputProps };
   return <label className={`upload-control${type === 'textarea' ? ' op-wide' : ''}`}>
     <span>{label}</span>
-    {Array.isArray(type) ? <select {...props}>{type.map(option => {
+    {Array.isArray(type) ? <Select {...props}>{type.map(option => {
       const [id, name] = Array.isArray(option) ? option : [option, option];
       return <option key={id} value={id}>{name}</option>;
-    })}</select> : type === 'textarea' ? <textarea rows={5} maxLength={12000} {...props} />
+    })}</Select> : type === 'textarea' ? <textarea rows={5} maxLength={12000} {...props} />
       : <input type={type} {...(type === 'text' && { maxLength: 160 })} {...props} />}
     {help && <small>{help}</small>}
   </label>;
@@ -69,17 +113,19 @@ export function Field({ label, type = 'text', value, required, onChange, help, .
 
 export function Segments({ label, options, value, onChange }) {
   return <div className="op-segments" role="group" aria-label={label}>
-    {options.map(option => <button key={option} type="button" aria-pressed={option === value} onClick={() => onChange(option)}>{option}</button>)}
+    {options.map(option => <button key={option} type="button" className="choice-button" aria-pressed={option === value} onClick={() => onChange(option)}>{option}</button>)}
   </div>;
 }
 
-export function RecordTable({ title, columns, rows, onEdit, editLabel = 'Edit', filters, empty = 'No records match the current filters.' }) {
-  return <section className="panel op-table">
-    <PanelHead title={title} description={`${rows.length} ${rows.length === 1 ? 'record' : 'records'}`}>{filters}</PanelHead>
+export function RecordTable({ title, titleRef, className, columns, rows, onEdit, renderActions, editLabel = 'Edit', filters,
+  description, empty = 'No records match the current filters.' }) {
+  const hasActions = onEdit || renderActions;
+  return <section className={['panel op-table', className].filter(Boolean).join(' ')}>
+    <PanelHead title={title} titleRef={titleRef} description={description ?? (rows.length + (rows.length === 1 ? ' record' : ' records'))}>{filters}</PanelHead>
     {rows.length ? <div className="table-scroll"><table aria-label={title}>
-      <thead><tr>{columns.map(([column]) => <th scope="col" key={column}>{column}</th>)}{onEdit && <th scope="col">Actions</th>}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(([column, render]) => <td key={column}>{render(row)}</td>)}
-        {onEdit && <td><button className="button secondary op-small" type="button" aria-label={`${editLabel} ${row.name || row.id}`} onClick={() => onEdit(row)}>{editLabel}</button></td>}</tr>)}</tbody>
+      <thead><tr>{columns.map(([column, , cellClass]) => <th scope="col" key={column} className={cellClass}>{column}</th>)}{hasActions && <th scope="col" className="record-actions-cell">Actions</th>}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(([column, render, cellClass]) => <td key={column} className={cellClass}>{render(row)}</td>)}
+        {hasActions && <td className="record-actions-cell">{renderActions ? renderActions(row) : <button className="button secondary action-compact" type="button" aria-label={editLabel + ' ' + (row.name || row.id)} onClick={() => onEdit(row)}>{editLabel}</button>}</td>}</tr>)}</tbody>
     </table></div> : <div className="empty">{empty}</div>}
   </section>;
 }
@@ -89,9 +135,9 @@ export function useDraft() {
   return { draft, open: setDraft, close: () => setDraft(null), change: (key, value) => setDraft(old => ({ ...old, [key]: value })) };
 }
 
-export function displayName(user) {
+export function displayName(user, { showEmail = true } = {}) {
   return user ? <div className="op-person"><span className="op-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
-    <div><strong>{user.name}</strong><small>{user.email}</small></div></div> : 'Unknown user';
+    <div><strong>{user.name}</strong>{showEmail && <small>{user.email}</small>}</div></div> : 'Unknown user';
 }
 
 export const stateColumn = ['Status', row => <StateBadge state={row.state} />];
@@ -106,18 +152,17 @@ export function SearchField({ label = 'Search records', value, onChange, placeho
   </label>;
 }
 
-export function Filters({ query, onSearch, filter, onFilter, states }) {
+export function Filters({ query, onSearch, filter, onFilter, states, searchLabel, placeholder, statusLabel = 'Filter status', allLabel = 'All' }) {
   return <div className="op-filters">
-    <SearchField value={query} onChange={onSearch} />
-    <label className="select op-select">
-      <select aria-label="Filter status" value={filter} onChange={event => onFilter(event.target.value)}>
-        {['All', ...states].map(state => <option key={state}>{state}</option>)}
-      </select>
-      <Icon name="chevron" size={14} />
-    </label>
+    <SearchField label={searchLabel} placeholder={placeholder} value={query} onChange={onSearch} />
+    <Select className="op-select" aria-label={statusLabel} value={filter} onChange={event => onFilter(event.target.value)}>
+        <option value="All">{allLabel}</option>{states.map(state => <option key={state}>{state}</option>)}
+      </Select>
   </div>;
 }
 
 export function StatBar({ items }) {
-  return <div className="op-stats">{items.map(([name, value]) => <div className="panel op-stat" key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>;
+  return <SummaryGrid columns={3} label="Summary totals">
+    {items.map(([label, value, icon]) => <SummaryCard key={label} label={label} value={value} icon={icon} />)}
+  </SummaryGrid>;
 }

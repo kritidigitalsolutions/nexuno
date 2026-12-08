@@ -1,14 +1,16 @@
+import Select from 'shared/ui/Select';
+import { SummaryCard, SummaryGrid } from 'shared/ui/SummaryCard';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Icon from 'shared/ui/Icon';
 import { reportingPeriods, reportingRanges } from './reportingRepository';
 
-const audienceColors = ['#d97945', '#71869e', '#96a7ba', '#abb5a1', '#c2b6aa'];
+const audienceColors = ['var(--brand-accent)', 'var(--chart-slate)', 'var(--chart-violet)', 'var(--chart-sage)', 'var(--chart-stone)'];
 
 export function PeriodPicker({ period, setPeriod, label = 'Reporting period' }) {
-  return <label className="select period"><Icon name="calendar" /><select aria-label={label} value={period} onChange={event => setPeriod(event.target.value)}>
+  return <Select icon="calendar" aria-label={label} value={period} onChange={event => setPeriod(event.target.value)}>
     {reportingPeriods.map(option => <option key={option}>{option}</option>)}
-  </select><Icon name="chevron" size={14} /></label>;
+  </Select>;
 }
 
 export function Metrics({ titles, report, analytics = false }) {
@@ -17,17 +19,15 @@ export function Metrics({ titles, report, analytics = false }) {
   const series = published.filter(title => title.type === 'Series').length;
   const publishedDetail = published.length ? `${films} films · ${series} series` : 'In the catalog';
   const metrics = [
-    ['Active subscribers', report.subscribers, 'people', 'Current active plans', 'blue'],
-    ['Watch hours', report.hours, 'clock', analytics ? 'Selected reporting period' : 'Across all titles', 'cyan'],
-    ['Published titles', published.length, 'film', analytics ? 'Current catalog' : publishedDetail, 'amber'],
-    ['Subscription revenue', report.revenue, 'trend', 'Selected reporting period', 'green'],
+    ['Active subscribers', report.subscribers, 'people', 'Current active plans'],
+    ['Watch hours', report.hours, 'clock', analytics ? 'Selected reporting period' : 'Across all titles'],
+    ['Published titles', published.length, 'film', analytics ? 'Current catalog' : publishedDetail],
+    ['Subscription revenue', report.revenue, 'trend', 'Selected reporting period'],
   ];
-  return <div className="metrics">{metrics.map(([label, value, icon, detail, tone]) =>
-    <article className={`metric panel metric-${tone}`} key={label}>
-      <div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon name={icon} /></span></div>
-      <strong>{value}</strong><small>{detail}</small>
-    </article>
-  )}</div>;
+  return <SummaryGrid label="Performance totals">
+    {metrics.map(([label, value, icon, detail]) => <SummaryCard key={label}
+      label={label} value={value} icon={icon} detail={detail} tone={icon === 'film' ? 'active' : undefined} />)}
+  </SummaryGrid>;
 }
 
 function ViewingTooltip({ active, payload, label }) {
@@ -104,8 +104,8 @@ export function Performance({ report, period, compact = false, setPeriod }) {
       <div className="chart-head-tools">
         {compact && setPeriod && <PeriodPicker period={period} setPeriod={setPeriod} label="Viewing activity period" />}
         <div className="chart-type-toggle" role="group" aria-label="Chart type">
-          <button type="button" className={chartType === 'columns' ? 'chart-type-button active' : 'chart-type-button'} aria-pressed={chartType === 'columns'} onClick={() => setChartType('columns')}>Columns</button>
-          <button type="button" className={chartType === 'line' ? 'chart-type-button active' : 'chart-type-button'} aria-pressed={chartType === 'line'} onClick={() => setChartType('line')}>Line</button>
+          <button type="button" className="choice-button" aria-pressed={chartType === 'columns'} onClick={() => setChartType('columns')}>Columns</button>
+          <button type="button" className="choice-button" aria-pressed={chartType === 'line'} onClick={() => setChartType('line')}>Line</button>
         </div>
       </div>
     </div>
@@ -134,6 +134,14 @@ export function Performance({ report, period, compact = false, setPeriod }) {
   </section>;
 }
 
+export function reportingStatusClass(status) {
+  switch (status) {
+    case 'Published': return 'report-status-published';
+    case 'Scheduled': return 'report-status-scheduled';
+    default: return 'report-status-draft';
+  }
+}
+
 export function Pipeline({ titles, onFilter }) {
   const total = Math.max(1, titles.length);
   return <section className="panel pipeline" aria-labelledby="pipeline-heading">
@@ -142,7 +150,7 @@ export function Pipeline({ titles, onFilter }) {
       const count = titles.filter(title => title.status === status).length;
       const pct = Math.round((count / total) * 100);
       return <button className="pipeline-row" type="button" key={status} onClick={() => onFilter(status)}>
-        <span className={`dot ${status.toLowerCase()}`} />
+        <span className={`dot ${reportingStatusClass(status)}`} aria-hidden="true" />
         <span className="pipeline-info"><span>{status}</span><small>{pct}% of catalog</small></span>
         <strong>{count}</strong>
       </button>;
@@ -156,11 +164,11 @@ export function AudienceBreakdown({ audience, titles, isDemo }) {
   const matchedTitles = titles.filter(title => sorted.some(([lang]) => lang === title.language)).length;
 
   return <>
-    <div className="audience-stats">
-      <article className="panel op-stat"><span>Top viewing language</span><strong>{topLanguage} · {topShare}%</strong></article>
-      <article className="panel op-stat"><span>Languages tracked</span><strong>{sorted.length}</strong></article>
-      <article className="panel op-stat"><span>Catalog language match</span><strong>{matchedTitles} of {titles.length} titles</strong></article>
-    </div>
+    <SummaryGrid columns={3} label="Audience totals">
+      <SummaryCard label="Top viewing language" value={topLanguage} detail={topShare + '% of views'} />
+      <SummaryCard label="Languages tracked" value={sorted.length} />
+      <SummaryCard label="Catalog language match" value={matchedTitles} detail={'of ' + titles.length + ' titles'} />
+    </SummaryGrid>
     <section className="panel audience">
       <div className="section-header">
         <div><h2>Viewing by language</h2><p>Share of watch hours {isDemo ? 'in the demo audience' : 'by language'}</p></div>

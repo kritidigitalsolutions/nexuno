@@ -26,11 +26,11 @@
 .theme-option > input { position: absolute; bottom: 8px; right: 8px; accent-color: var(--primary); }
 .theme-option strong { font-size: .875rem; }
 .theme-sample { display: grid; grid-template-columns: 20% 1fr 1fr; grid-template-rows: 1fr 1.3fr; gap: 5px; min-height: 77px; background: var(--sample-background); border: 1px solid var(--sample-border); border-radius: 7px; padding: 6px; }
-.sample-light { --sample-background: #edf4fc; --sample-card: #fff; --sample-border: #b6cbe0; }
-.sample-dark { --sample-background: #091422; --sample-card: #17283b; --sample-border: #35516d; }
+.sample-light { --sample-background: var(--preview-light-canvas); --sample-card: var(--preview-light-surface); --sample-border: var(--preview-light-edge); }
+.sample-dark { --sample-background: var(--preview-dark-canvas); --sample-card: var(--preview-dark-surface); --sample-border: var(--preview-dark-edge); }
 .theme-sample i { background: var(--sample-card); border: 1px solid var(--sample-border); border-radius: 3px; }
 .theme-sample i:first-child { grid-row: 1 / -1; }
-.theme-sample i:nth-child(2) { grid-column: 2 / -1; border-color: #1c7bb9; background: #147ab9; }
+.theme-sample i:nth-child(2) { grid-column: 2 / -1; border-color: var(--brand-accent); background: var(--brand-accent); }
 @media (max-width: 620px) {
   .preferences-grid { grid-template-columns: minmax(0, 1fr); }
   .topbar-actions { gap: 6px; }

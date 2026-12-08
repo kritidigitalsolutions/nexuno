@@ -1,8 +1,8 @@
 export const adminSections = [
   { label: 'CATALOG', pages: [['Categories', 'tag'], ['Banners', 'image']] },
-  { label: 'MEMBERSHIP', pages: [['Users', 'people'], ['Subscribed Users', 'member'], ['Subscriber Plans', 'layers'], ['Payment Gateway', 'card']] },
+  { label: 'MEMBERSHIP', pages: [['Users', 'people'], ['Subscribed Users', 'member'], ['Subscriptions', 'layers']] },
   { label: 'APP MANAGEMENT', pages: [['Notifications', 'bell'], ['Push Notifications', 'push'], ['Company Info', 'building'], ['Legal Policies', 'document'], ['Help & Support', 'help'], ['Settings', 'settings']] },
-  { label: 'APP EXPERIENCE', pages: [['Watchlist', 'bookmark'], ['Downloads', 'download'], ['Avatars', 'profile']] },
+  { label: 'APP EXPERIENCE', pages: [['Avatars', 'profile']] },
   { label: 'ADVERTISING', pages: [['Google AdMob', 'megaphone']] },
 ];
 

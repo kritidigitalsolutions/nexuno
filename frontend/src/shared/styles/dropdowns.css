@@ -1,37 +1,49 @@
-/* Shared styling for single-select controls, including form fields and toolbar filters. */
-.shell .select:has(> select) { transition: border-color 140ms ease, background-color 140ms ease; }
-.shell .select:has(> select:focus-visible) { border-color: var(--accent-text); }
-.shell select:where(:not([multiple]):not([size]):not(.select > select)) {
+/* One native control and one chevron for every form, filter, and picker. */
+.select-control {
+  position: relative;
+  display: inline-grid;
+  min-inline-size: 0;
   max-inline-size: 100%;
-  min-height: 38px;
-  padding: 6px 10px;
+}
+.select-control > select {
+  display: flex;
+  align-items: center;
+  appearance: none;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0 34px 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
-  font-size: .82rem;
+  font-size: .875rem;
+  font-weight: 450;
+  line-height: 1.25;
+  text-overflow: ellipsis;
 }
-.shell select:where(:not([multiple]):not([size])):focus-visible {
-  outline: 1px solid var(--accent-text);
+.select-control > select:is(:enabled:hover, :open) { background: var(--hover); }
+.select-control > select:focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-  box-shadow: none;
 }
-.shell select:where(:not([multiple]):not([size])):disabled { cursor: not-allowed; opacity: .62; }
-@supports selector(:has(*)) {
-  .shell .select > select:focus-visible { outline-color: transparent; }
-  .shell .select:has(> select:focus-visible) { outline: 1px solid var(--accent-text); outline-offset: -1px; }
+.select-control > select:disabled { cursor: not-allowed; opacity: .62; }
+.select-control > svg {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 0;
+  margin-block: auto;
+  color: var(--muted);
 }
-@media (forced-colors: active) {
-  .shell select:where(:not([multiple]):not([size])):focus-visible { outline-color: Highlight; }
-}
+.select-control > svg:last-child { inset-inline-end: 11px; }
+.select-control > svg:first-child { inset-inline-start: 11px; }
+.select-control:has(> svg:first-child) > select { padding-inline-start: 36px; }
+.select-control:has(> select:open) > svg:last-child { rotate: 180deg; }
+
 @supports (appearance: base-select) {
-  .shell select:where(:not([multiple]):not([size])) { appearance: base-select; align-items: center; }
-  /* These wrapped controls already render their own chevron. */
-  .shell .select > select::picker-icon { display: none; }
-  .shell select:where(:not([multiple]):not([size]):not(.select > select))::picker-icon {
-    margin-inline-start: auto; padding-inline-start: 8px; color: var(--muted);
-  }
-  .shell select:where(:not([multiple]):not([size]))::picker(select) {
+  .select-control > select { appearance: base-select; }
+  .select-control > select::picker-icon { display: none; }
+  .select-control > select::picker(select) {
     appearance: base-select;
     margin-block: 5px;
     padding: 4px;
@@ -41,10 +53,9 @@
     border-radius: 10px;
     background: var(--surface);
     color: var(--text);
-    box-shadow: 0 12px 26px rgba(0, 0, 0, .22);
+    box-shadow: var(--toolbar-card-shadow);
   }
-  .shell select:where(:not([multiple]):not([size])):open { background: var(--surface-deep); }
-  .shell select:where(:not([multiple]):not([size])) option {
+  .select-control > select option {
     min-height: 32px;
     padding: 6px 8px;
     gap: 8px;
@@ -54,12 +65,18 @@
     font-size: .79rem;
     overflow-wrap: anywhere;
   }
-  .shell select:where(:not([multiple]):not([size])) option::checkmark {
+  .select-control > select option::checkmark {
     order: 1; margin-inline-start: auto; color: var(--accent-text);
   }
-  .shell select:where(:not([multiple]):not([size])) option:checked {
+  .select-control > select option:checked {
     background: var(--nav-selected); color: var(--accent-text); font-weight: 650;
   }
-  .shell select:where(:not([multiple]):not([size])) option:is(:hover, :focus-visible) { background: var(--hover); }
-  .shell select:where(:not([multiple]):not([size])) option:disabled { opacity: .56; }
+  .select-control > select option:is(:hover, :focus-visible) { background: var(--hover); }
+  .select-control > select option:disabled { opacity: .56; }
+}
+@media (max-width: 620px) {
+  .select-control > select { font-size: 1rem; }
+}
+@media (forced-colors: active) {
+  .select-control > select:focus-visible { outline-color: Highlight; }
 }

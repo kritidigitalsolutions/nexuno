@@ -5,114 +5,64 @@
   font-display: swap;
 }
 
+/* One source of truth for the Bhiyu palette and UI tokens. */
 :root {
-  color-scheme: dark;
-  --background: #050b14;
-  --background-end: #09223a;
-  --surface: #111e30;
-  --surface-deep: #0b1625;
-  --border: #253852;
-  --text: #ececec;
-  --muted: #a4b2c4;
-  --primary: #087bc9;
-  --blue-light: #65bcff;
-  --accent: #f57908;
-  --green: #6fe0b1;
-  --amber: #ffc071;
-  --sidebar: #091320;
-  --topbar: #08111c;
-  --raised: #142238;
-  --table-head: #0e1929;
-  --subtle: #c6d2e0;
-  --hover: #1a3047;
-  --control-border: #35516d;
-  --nav-selected: #0a2b49;
-  --nav-selected-edge: #274463;
-  --tint: #112c45;
-  --tint-strong: #173551;
-  --tint-text: #9ad9ff;
-  --tint-border: #3d6284;
-  --accent-text: #ff9c43;
-  --gridline: #31445b;
-  --switch-off: #485e74;
-  --success-fill: #142a2b;
-  --success-edge: #356451;
-  --warning-fill: #39281e;
-  --warning-edge: #9b633a;
-  --danger-fill: #35252e;
-  --danger-edge: #76484d;
-  --danger-text: #ffafa5;
-  --brand-solid: #0b7cc8;
-  --brand-solid-hover: #096db1;
-  --brand-accent: #f57908;
-  --topbar-glass: rgba(8, 17, 28, 0.86);
-  --shadow-card: none;
-  --row-hover: rgba(101, 188, 255, 0.06);
-  --motion: 210ms ease;
+  --accent: #d97945;
+  --brand-accent: var(--accent);
+  --motion: 180ms cubic-bezier(.2, .7, .2, 1);
   --radius: 12px;
+  --radius-panel: 16px;
+  --radius-control: 9px;
+  --radius-pill: 999px;
+  --shadow-card: var(--dashboard-card-shadow);
+  --media-backdrop: #080d15;
+  --overlay-scrim: rgb(16 24 38 / .56);
+  --chart-violet: #8562db;
+  --chart-teal: #239c87;
+  --chart-amber: #bd7430;
+  --chart-slate: #758ba3;
+  --chart-sage: #849282;
+  --chart-stone: #a79282;
+  --preview-light-canvas: #f3f4f6;
+  --preview-light-surface: #ffffff;
+  --preview-light-edge: #dbe1e9;
+  --preview-dark-canvas: #15191f;
+  --preview-dark-surface: #1e242d;
+  --preview-dark-edge: #3e4857;
+  --login-ink: #f5f2ed;
+  --login-muted: #b1aab0;
+  --login-accent: #f4ad83;
+  --login-glow: #30221f;
+  --login-top: #201a22;
+  --login-base: #0f1014;
+  --login-input: #1c1d23;
+  --login-input-edge: #514b54;
+  --login-input-hover: #726b74;
+  --login-button: #f2b795;
+  --login-button-text: #251811;
+  --login-button-hover: #ffcaad;
+  --login-hover: #323039;
+  --login-disabled: #37343c;
+  --login-disabled-text: #c0bbc2;
+  --login-error: #ffb9b0;
+  --login-error-fill: #382428;
+  --login-accent-edge: #685347;
+  --login-accent-fill: #30231f;
+  --switch-thumb: #ffffff;
+  --focus-ring: var(--accent-text);
   font-family: "Mona Sans", "Segoe UI", system-ui, sans-serif;
   background: var(--background);
   color: var(--text);
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-  --background: #f4f7fc;
-  --background-end: #e9f2fc;
-  --surface: #ffffff;
-  --surface-deep: #f2f6fb;
-  --border: #cedbeb;
-  --text: #13243a;
-  --muted: #50627a;
-  --blue-light: #075b97;
-  --accent: #ac4700;
-  --green: #13674f;
-  --amber: #805006;
-  --sidebar: #fbfdff;
-  --topbar: #fbfdff;
-  --raised: #eaf2fb;
-  --table-head: #edf3fa;
-  --subtle: #344b65;
-  --hover: #e3edf8;
-  --control-border: #a2b6ce;
-  --nav-selected: #dceefe;
-  --nav-selected-edge: #a4c8e6;
-  --tint: #e5f2fc;
-  --tint-strong: #d5eafd;
-  --tint-text: #164f79;
-  --tint-border: #97b9d7;
-  --accent-text: #994100;
-  --gridline: #c3d2e3;
-  --switch-off: #647b94;
-  --success-fill: #e4f5ec;
-  --success-edge: #a2cdb9;
-  --warning-fill: #fff1de;
-  --warning-edge: #e2ba88;
-  --danger-fill: #fdecef;
-  --danger-edge: #e4b1b6;
-  --danger-text: #922d3b;
-  --brand-solid: #0874bf;
-  --brand-solid-hover: #0763a4;
-  --topbar-glass: rgba(251, 253, 255, 0.88);
-  --shadow-card: none;
-  --row-hover: rgba(8, 123, 201, 0.05);
-}
-
-/* Bhiyu: neutral workspace with a focused orange brand accent. */
 :root, :root[data-theme='light'] {
   color-scheme: light;
-  --accent: #d97945;
-  --brand-accent: #d97945;
-  --motion: 180ms cubic-bezier(.2, .7, .2, 1);
-  --radius: 12px;
-  --shadow-card: none;
   --background: #f3f4f6;
   --background-end: #f3f4f6;
   --surface: #ffffff;
   --surface-deep: #f7f8fa;
   --border: #e8ebef;
   --text: #202733;
-  --muted: #737d8b;
   --primary: #273343;
   --blue-light: #c76a38;
   --sidebar: #ffffff;
@@ -122,8 +72,8 @@
   --subtle: #515d6d;
   --hover: #eef1f5;
   --control-border: #c8cfd8;
-  --nav-selected: #f8eee8;
-  --nav-selected-edge: #f8eee8;
+  --nav-selected: #fae7d9;
+  --nav-selected-edge: #fae7d9;
   --tint: #f2f4f7;
   --tint-strong: #e5e9ef;
   --tint-text: #465568;
@@ -134,8 +84,8 @@
   --chart-bar-active: #d97945;
   --chart-line: #d97945;
   --switch-off: #9da6b1;
-  --brand-solid: #273343;
-  --brand-solid-hover: #141e2b;
+  --brand-solid: #202733;
+  --brand-solid-hover: #343e4b;
   --row-hover: #f7f9fb;
   --green: #26735c;
   --amber: #98631c;
@@ -146,15 +96,45 @@
   --danger-fill: #faebed;
   --danger-edge: #eccbd0;
   --danger-text: #ae4051;
+  --brand-button-text: #ffffff;
+  --muted: #646f7e;
+  --dashboard-card-edge: var(--preview-light-edge);
+  --dashboard-card-shadow: 0 1px 2px rgb(22 32 50 / .05), 0 5px 14px rgb(22 32 50 / .07);
+  --toolbar-card-edge: #ccd5e0;
+  --toolbar-card-shadow: 0 2px 5px rgb(22 32 50 / .09), 0 14px 34px rgb(22 32 50 / .19);
+  --topbar-glass: rgb(255 255 255 / .88);
+  --brand-accent-button: #a64e23;
+  --brand-accent-button-hover: #8f421d;
+  --brand-accent-button-text: #fff;
+  --info-fill: #edf2f8;
+  --info-text: #37516f;
+  --report-published: #064e3b;
+  --report-scheduled: #854d0e;
+  --report-draft: #475569;
+  --report-subscription: #581c87;
+  --report-rental: #9a3412;
+  --badge-active-fill: #34d399;
+  --badge-active-ink: #064e3b;
+  --badge-inactive-fill: #fda4af;
+  --badge-inactive-ink: #881337;
+  --badge-warning-fill: #fde68a;
+  --badge-warning-ink: #854d0e;
+  --badge-violet-fill: #c4b5fd;
+  --badge-violet-ink: #581c87;
+  --badge-orange-fill: #fed7aa;
+  --badge-orange-ink: #9a3412;
+  --badge-sky-fill: #bae6fd;
+  --badge-sky-ink: #075985;
+  --badge-mint-fill: #86efac;
+  --badge-mint-ink: #166534;
+  --badge-rose-fill: #fecdd3;
+  --badge-rose-ink: #9f1239;
+  --badge-neutral-fill: #e2e8f0;
+  --badge-neutral-ink: #475569;
 }
 
 :root:not([data-theme='light']) {
   color-scheme: dark;
-  --accent: #d97945;
-  --brand-accent: #d97945;
-  --motion: 180ms cubic-bezier(.2, .7, .2, 1);
-  --radius: 12px;
-  --shadow-card: none;
   --background: #15191f;
   --background-end: #15191f;
   --surface: #1e242d;
@@ -171,8 +151,8 @@
   --subtle: #bcc5d1;
   --hover: #2b3441;
   --control-border: #4b586b;
-  --nav-selected: #3b302b;
-  --nav-selected-edge: #3b302b;
+  --nav-selected: #483225;
+  --nav-selected-edge: #483225;
   --tint: #293341;
   --tint-strong: #354255;
   --tint-text: #c1ccdc;
@@ -183,7 +163,7 @@
   --chart-bar-active: #e99a6d;
   --chart-line: #e99a6d;
   --switch-off: #566477;
-  --brand-solid: #e5eaf2;
+  --brand-solid: #edf0f5;
   --brand-solid-hover: #ffffff;
   --row-hover: #252e3a;
   --green: #83c9a9;
@@ -195,6 +175,78 @@
   --danger-fill: #432d35;
   --danger-edge: #66404c;
   --danger-text: #e6a0ae;
+  --brand-button-text: #202733;
+  --dashboard-card-edge: var(--preview-dark-edge);
+  --dashboard-card-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 5px 14px rgb(0 0 0 / .2);
+  --toolbar-card-edge: #526075;
+  --toolbar-card-shadow: 0 2px 6px rgb(0 0 0 / .32), 0 14px 36px rgb(0 0 0 / .5);
+  --topbar-glass: rgb(27 33 41 / .90);
+  --brand-accent-button: #eca478;
+  --brand-accent-button-hover: #f4b38a;
+  --brand-accent-button-text: #2c1a11;
+  --info-fill: #253749;
+  --info-text: #a9c9eb;
+  --report-published: #a7f3d0;
+  --report-scheduled: #fde68a;
+  --report-draft: #cbd5e1;
+  --report-subscription: #c4b5fd;
+  --report-rental: #fed7aa;
+  --badge-active-fill: #16342c;
+  --badge-active-ink: #a7f3d0;
+  --badge-inactive-fill: #402630;
+  --badge-inactive-ink: #fda4af;
+  --badge-warning-fill: #3b311f;
+  --badge-warning-ink: #fde68a;
+  --badge-violet-fill: #33274a;
+  --badge-violet-ink: #ddd6fe;
+  --badge-orange-fill: #452d22;
+  --badge-orange-ink: #fdba74;
+  --badge-sky-fill: #21384a;
+  --badge-sky-ink: #bae6fd;
+  --badge-mint-fill: #20382d;
+  --badge-mint-ink: #86efac;
+  --badge-rose-fill: #432a39;
+  --badge-rose-ink: #fbcfe8;
+  --badge-neutral-fill: #2b3544;
+  --badge-neutral-ink: #cbd5e1;
+}
+
+/* Semantic fills shared by badges and dashboard accents. */
+.badge-active, .summary-card[data-tone='active'] {
+  --tone-fill: var(--badge-active-fill);
+  --tone-ink: var(--badge-active-ink);
+}
+.badge-inactive, .summary-card[data-tone='inactive'] {
+  --tone-fill: var(--badge-inactive-fill);
+  --tone-ink: var(--badge-inactive-ink);
+}
+.badge-warning, .summary-card[data-tone='warning'] {
+  --tone-fill: var(--badge-warning-fill);
+  --tone-ink: var(--badge-warning-ink);
+}
+.badge-violet, .summary-card[data-tone='violet'] {
+  --tone-fill: var(--badge-violet-fill);
+  --tone-ink: var(--badge-violet-ink);
+}
+.badge-orange, .summary-card[data-tone='orange'] {
+  --tone-fill: var(--badge-orange-fill);
+  --tone-ink: var(--badge-orange-ink);
+}
+.badge-sky, .summary-card[data-tone='sky'] {
+  --tone-fill: var(--badge-sky-fill);
+  --tone-ink: var(--badge-sky-ink);
+}
+.badge-mint, .summary-card[data-tone='mint'] {
+  --tone-fill: var(--badge-mint-fill);
+  --tone-ink: var(--badge-mint-ink);
+}
+.badge-rose, .summary-card[data-tone='rose'] {
+  --tone-fill: var(--badge-rose-fill);
+  --tone-ink: var(--badge-rose-ink);
+}
+.badge-neutral, .summary-card[data-tone='neutral'] {
+  --tone-fill: var(--badge-neutral-fill);
+  --tone-ink: var(--badge-neutral-ink);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -202,12 +254,12 @@ body { margin: 0; min-width: 320px; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
 button { color: inherit; }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue-light); outline-offset: 3px; }
+:where(a, button, select, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 h1, h2, p { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 :where(.shell, .sidebar, .topbar, .panel, .nav-item, .button, .icon-button,
-  .upload-control input, .upload-control select, .upload-control textarea, .op-switch-row,
+  .upload-control input, .upload-control textarea, .op-switch-row,
   .status, .op-badge, th, td, .asset-field, .dropzone, .source-tabs button, .op-segments button,
   .op-notice, .op-profile, .op-checkout span, .theme-switch) {
   transition: background-color var(--motion), color var(--motion), border-color var(--motion);

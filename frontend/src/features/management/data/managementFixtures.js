@@ -35,9 +35,9 @@ export const managementFixtures = {
     { id: 'u4', name: 'Kabir Verma', email: 'kabir@example.test', joined: '2026-10-12', state: 'Suspended', language: 'Hindi' },
   ],
   subscriptions: [
-    { id: 's1', user: 'u1', plan: 'premium', state: 'Active', renewal: '2026-12-26', autoRenew: true },
-    { id: 's2', user: 'u2', plan: 'family', state: 'Active', renewal: '2026-12-20', autoRenew: true },
-    { id: 's3', user: 'u4', plan: 'basic', state: 'Expired', renewal: '2026-11-12', autoRenew: false },
+    { id: 's1', user: 'u1', plan: 'premium', state: 'Active', subscribedAt: '2026-11-26', renewal: '2026-12-26', expiresAt: '2026-12-26' },
+    { id: 's2', user: 'u2', plan: 'family', state: 'Active', subscribedAt: '2026-11-20', renewal: '2026-12-20', expiresAt: '2026-12-20' },
+    { id: 's3', user: 'u4', plan: 'basic', state: 'Expired', renewal: '2026-11-12' },
   ],
   categories: [
     { id: 'movies', name: 'Movies', slug: 'movies', description: 'Feature films and short films.', order: 1, state: 'Visible' },

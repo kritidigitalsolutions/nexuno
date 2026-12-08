@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from 'shared/ui/Icon';
 import { StatusBadge } from 'shared/ui/Badge';
 import { dateLabel } from 'shared/lib/formatters';
@@ -58,8 +59,8 @@ export default function TitleActionDialog({ kind, title, categories, onClose, on
     ['Category', categories.find(category => category.id === title.categoryId)?.name],
     ['Access', title.access], ['Updated', title.date && dateLabel(title.date)],
   ].filter(([, value]) => value);
-  return <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !inFlight.current) onClose(); }}>
-    <div ref={dialog} tabIndex={-1} className="modal-dialog catalog-action-dialog" role={deleting ? 'alertdialog' : 'dialog'}
+  const content = <div className={deleting ? "modal-backdrop" : "modal-backdrop catalog-details-backdrop"} onClick={event => { if (event.target === event.currentTarget && !inFlight.current) onClose(); }}>
+    <div ref={dialog} tabIndex={-1} className={deleting ? "modal-dialog catalog-action-dialog" : "modal-dialog catalog-action-dialog catalog-details-drawer"} role={deleting ? 'alertdialog' : 'dialog'}
       aria-modal="true" aria-labelledby="catalog-action-title" aria-describedby={deleting ? 'catalog-delete-copy' : undefined} aria-busy={busy} onKeyDown={handleKey}>
       <div className="modal-header">
         <div><h2 id="catalog-action-title">{deleting ? 'Delete title?' : title.name}</h2>
@@ -70,15 +71,15 @@ export default function TitleActionDialog({ kind, title, categories, onClose, on
       {deleting ? <>
         <p className="catalog-delete-copy" id="catalog-delete-copy"><strong>{title.name}</strong> will be removed from the catalog. This can’t be undone here.</p>
         {error && <p className="editor-feedback" role="alert">{error}</p>}
-      </> : <>
+      </> : <div className="catalog-details-drawer-body">
         {fields.length > 0 && <dl className="catalog-title-details">{fields.map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
         {title.synopsis && <p className="preview-synopsis">{title.synopsis}</p>}
-      </>}
+      </div>}
       <div className="modal-footer">
         {deleting ? <>
           <button ref={initial} type="button" className="button secondary" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="button catalog-confirm-delete" disabled={busy} onClick={confirmDelete}>{busy ? 'Deleting…' : 'Delete title'}</button>
+          <button type="button" className="button action-danger" disabled={busy} onClick={confirmDelete}>{busy ? 'Deleting…' : 'Delete title'}</button>
         </> : <>
           <button type="button" className="button secondary" onClick={onClose}>Close</button>
           <button type="button" className="button primary" onClick={() => { onClose(); onEdit(title); }}>Edit title</button>
@@ -86,4 +87,5 @@ export default function TitleActionDialog({ kind, title, categories, onClose, on
       </div>
     </div>
   </div>;
+  return deleting ? content : createPortal(content, document.body);
 }

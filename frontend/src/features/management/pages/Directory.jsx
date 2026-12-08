@@ -1,11 +1,16 @@
 import { isDemo } from 'shared/api/client';
 import { useState } from 'react';
-import { useDraft, displayName, stateColumn, matches, Header, StatBar, RecordForm, RecordTable, Filters, counts } from '../components/AdminUi';
-import { dateLabel, money, today } from 'shared/lib/formatters';
+import { useDraft, matches, Header, StatBar, RecordForm, counts } from '../components/AdminUi';
+import { money, today } from 'shared/lib/formatters';
 import { preferenceLanguages } from '../managementModel';
+import UserAccounts from './UserAccounts';
+import SubscribedAccounts from './SubscribedAccounts';
+import ViewerSubscription from './ViewerSubscription';
+import ViewerPlanEditor from './ViewerPlanEditor';
 
-export default function Directory({ data, commit, subscriptions = false }) {
+export default function Directory({ data, commit, titles = [], subscriptions = false }) {
   const editor = useDraft();
+  const [planEditor, setPlanEditor] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [error, setError] = useState('');
@@ -16,22 +21,16 @@ export default function Directory({ data, commit, subscriptions = false }) {
   const rows = data[group].filter(row => (filter === 'All' || row.state === filter) &&
     matches(query, subscriptions ? [byUser[row.user]?.name, byUser[row.user]?.email, byPlan[row.plan]?.name] : [row.name, row.email, row.language]))
     .map(row => subscriptions ? { ...row, name: byUser[row.user]?.name } : row);
-  const columns = subscriptions ? [
-    ['Subscriber', row => displayName(byUser[row.user])], ['Plan', row => byPlan[row.plan]?.name || 'Unavailable'],
-    stateColumn, ['Renewal date', row => dateLabel(row.renewal)], ['Auto-renew', row => row.autoRenew ? 'On' : 'Off'],
-  ] : [
-    ['Account', displayName], ['Language', row => row.language], stateColumn, ['Joined', row => dateLabel(row.joined)],
-    ['Membership', row => {
-      const membership = data.subscriptions.find(item => item.user === row.id && item.state === 'Active');
-      return membership ? byPlan[membership.plan]?.name || 'Active' : 'Free account';
-    }],
-  ];
 
   function open(row) { setError(''); editor.open(row); }
   async function save(values) {
     const email = values.email?.trim().toLowerCase();
-    if (!subscriptions && (!values.name.trim() || data.users.some(user => user.id !== values.id && user.email.toLowerCase() === email))) {
-      setError('Enter a name and an email address that is unique in the directory.');
+    if (!subscriptions && !values.name.trim()) {
+      setError('Enter the viewer\'s full name.');
+      return;
+    }
+    if (!subscriptions && data.users.some(user => user.id !== values.id && user.email?.trim().toLowerCase() === email)) {
+      setError('A user with this email already exists. Enter a different email address.');
       return;
     }
     if (subscriptions && ['Active', 'Pending'].includes(values.state)) {
@@ -42,6 +41,7 @@ export default function Directory({ data, commit, subscriptions = false }) {
       }
     }
     const record = subscriptions ? { ...values, name: undefined } : { ...values, email, name: values.name.trim(), joined: values.joined || today() };
+    if (subscriptions) delete record.autoRenew;
     if (await commit(group, record)) editor.close();
   }
 
@@ -49,20 +49,28 @@ export default function Directory({ data, commit, subscriptions = false }) {
   const planOptions = data.plans.map(plan => [plan.id, `${plan.name} · ${money.format(plan.amount)}`]);
   const fields = subscriptions ? [
     ['user', 'User', [['', 'Choose a user'], ...userOptions], true], ['plan', 'Plan', [['', 'Choose a plan'], ...planOptions], true],
-    ['state', 'Status', states, true], ['renewal', 'Renewal date', 'date', true], ['autoRenew', 'Auto-renew', 'checkbox'],
+    ['state', 'Status', states, true], ['renewal', 'Renewal date', 'date', true],
   ] : [
-    ['name', 'Full name', 'text', true], ['email', 'Email address', 'email', true],
+    ['name', 'Full name', 'text', true, { autoComplete: 'off', placeholder: 'e.g. Anaya Sharma' }],
+    ['email', 'Email address', 'email', true, { autoComplete: 'off', placeholder: 'name@example.com' }],
     ['language', 'Preferred language', preferenceLanguages, true], ['state', 'Account status', states, true],
   ];
   return <>
-    <Header title={subscriptions ? 'Subscribed Users' : 'Users'} description={subscriptions ? 'Review plan assignments, renewal dates, and membership status.' : (isDemo ? 'Find viewer accounts and manage their demo account status.' : 'Find viewer accounts and manage their account status.')}
-      action={subscriptions ? 'Add subscription' : 'Add user'} onAction={() => open(subscriptions ? { user: '', plan: '', state: 'Pending', renewal: '', autoRenew: false } : { name: '', email: '', language: 'Hindi', state: 'Active' })} />
-    <StatBar items={[[subscriptions ? 'Subscriptions' : 'Accounts', data[group].length], ['Active', counts(data[group], 'Active')], [subscriptions ? 'Pending' : 'Suspended', counts(data[group], subscriptions ? 'Pending' : 'Suspended')]]} />
-    {error && <p className="editor-feedback" role="alert">{error}</p>}
-    {editor.draft && <RecordForm title={`${editor.draft.id ? 'Edit' : 'Add'} ${subscriptions ? 'subscription' : 'user'}`}
-      fields={fields} values={editor.draft} onChange={editor.change} onClose={() => { editor.close(); setError(''); }} onSubmit={save} />}
-    <RecordTable title={subscriptions ? 'Subscription directory' : 'Viewer accounts'} rows={rows} columns={columns}
-      filters={<Filters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} states={states} />}
-      onEdit={open} />
+    <Header title={subscriptions ? 'Subscribed Users' : 'Users'} description={subscriptions ? 'Review plan assignments, renewal dates, and subscription status.' : (isDemo ? 'Manage viewer profiles, subscriptions, and demo account access.' : 'Find viewer accounts and manage their account status.')}
+    />
+    <StatBar items={[[subscriptions ? 'Subscriptions' : 'Accounts', data[group].length, subscriptions ? 'member' : 'people'], ['Active', counts(data[group], 'Active'), 'check'], [subscriptions ? 'Pending' : 'Suspended', counts(data[group], subscriptions ? 'Pending' : 'Suspended'), subscriptions ? 'clock' : 'close']]} />
+    {error && !editor.draft && <p className="editor-feedback" role="alert">{error}</p>}
+    {editor.draft && <RecordForm title={subscriptions ? (editor.draft.id ? 'Edit subscription' : 'Add subscription') : 'Edit user'}
+      variant="drawer"
+      description={subscriptions ? undefined : 'Update profile details and account access.'}
+      fields={fields} values={editor.draft} onChange={(key, value) => { setError(''); editor.change(key, value); }}
+      onClose={() => { editor.close(); setError(''); }} error={error} onSubmit={save}>
+      {!subscriptions && <ViewerSubscription accountId={editor.draft.id} data={data}
+        onManage={isDemo ? subscription => setPlanEditor({ subscription }) : undefined} />}
+    </RecordForm>}
+    {isDemo && !subscriptions && editor.draft && planEditor && <ViewerPlanEditor account={editor.draft} data={data}
+      subscription={planEditor.subscription} commit={commit} onClose={() => setPlanEditor(null)} />}
+    {subscriptions ? <SubscribedAccounts data={data} rows={rows} query={query} onSearch={setQuery}
+      filter={filter} onFilter={setFilter} states={states} onEdit={open} /> : <UserAccounts titles={titles} data={data} rows={rows} query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} onEdit={open} commit={commit} />}
   </>;
 }

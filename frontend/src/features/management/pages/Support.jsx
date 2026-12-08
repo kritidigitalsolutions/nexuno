@@ -37,16 +37,16 @@ export default function Support({ data, commit }) {
         : { name: '', email: '', type: issueTypes[0], state: 'Open', message: '', reply: '' })} />
     <Segments label="Support sections" options={['Support requests', 'FAQs']} value={section}
       onChange={value => { setSection(value); setFilter('All'); setQuery(''); editor.close(); setError(''); }} />
-    {error && <p className="editor-feedback" role="alert">{error}</p>}
+    {error && !editor.draft && <p className="editor-feedback" role="alert">{error}</p>}
     {editor.draft && <RecordForm title={isFaq ? 'Edit FAQ' : 'Edit support request'} values={editor.draft} fields={fields} onChange={editor.change}
-      onClose={() => { editor.close(); setError(''); }} onSubmit={save} />}
+      onClose={() => { editor.close(); setError(''); }} error={error} onSubmit={save} />}
     {isFaq ? <section className="panel op-section">
       <PanelHead title="Frequently asked questions" description="Expand a question to preview its answer.">
         <SearchField label="Search FAQs" value={query} onChange={setQuery} placeholder="Search FAQs…" />
       </PanelHead>
       {visibleFaqs.length ? visibleFaqs.map(faq => <div className="op-faq" key={faq.id}>
         <details><summary>{faq.name}</summary><p>{faq.answer}</p></details>
-        <StateBadge state={faq.state} /><button type="button" className="button secondary op-small" aria-label={`Edit ${faq.name}`} onClick={() => open(faq)}>Edit</button>
+        <StateBadge state={faq.state} /><button type="button" className="button secondary action-compact" aria-label={`Edit ${faq.name}`} onClick={() => open(faq)}>Edit</button>
       </div>) : <div className="empty">No FAQs match your search.</div>}
     </section> : <RecordTable title="Support inbox" rows={visibleTickets}
       columns={[['Subject', row => <strong>{row.name}</strong>], ['Requester', row => row.email], ['Issue type', row => row.type], stateColumn]}

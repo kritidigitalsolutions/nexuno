@@ -1,25 +1,27 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { RecordSaveError } from './components/AdminUi';
 import Directory from './pages/Directory';
 import Plans from './pages/Plans';
 import Categories from './pages/Categories';
 import Notifications from './pages/Notifications';
+import PushNotifications from './pages/PushNotifications';
 import CompanyInfo from './pages/CompanyInfo';
-import Payments from './pages/Payments';
 import Support from './pages/Support';
 import Settings from './pages/Settings';
-import { Downloads, FeatureDrafts, Watchlist } from './pages/AdditionalPages';
+import { FeatureDrafts } from './pages/AdditionalPages';
 import './Management.css';
 
 const screens = {
-  'Categories': Categories, 'Users': Directory, 'Subscribed Users': Directory, 'Subscriber Plans': Plans,
-  'Payment Gateway': Payments, 'Notifications': Notifications, 'Company Info': CompanyInfo,
+  'Categories': Categories, 'Users': Directory, 'Subscribed Users': Directory, 'Subscriptions': Plans,
+  'Notifications': Notifications, 'Company Info': CompanyInfo,
   'Help & Support': Support, 'Settings': Settings,
-  'Google AdMob': FeatureDrafts, 'Push Notifications': FeatureDrafts, 'Legal Policies': CompanyInfo,
-  'Banners': FeatureDrafts, 'Watchlist': Watchlist, 'Downloads': Downloads, 'Avatars': FeatureDrafts,
+  'Google AdMob': FeatureDrafts, 'Push Notifications': PushNotifications, 'Legal Policies': CompanyInfo,
+  'Banners': FeatureDrafts, 'Avatars': FeatureDrafts,
 };
 
-export default function Management({ page, data, onSave, titles }) {
+export default function Management({ page, data, onSave, titles, notificationPath, onNotificationRoute }) {
   const [error, setError] = useState('');
+  const clearError = useCallback(() => setError(''), []);
   const Screen = screens[page];
   async function commit(group, record, message = 'Changes saved.') {
     try {
@@ -31,8 +33,8 @@ export default function Management({ page, data, onSave, titles }) {
       return false;
     }
   }
-  return <div className="op-view">
+  return <RecordSaveError.Provider value={{ error, clear: clearError }}><div className="op-view">
     {error && <p className="editor-feedback" role="alert">{error}</p>}
-    <Screen page={page} legalOnly={page === 'Legal Policies'} data={data} commit={commit} titles={titles} subscriptions={page === 'Subscribed Users'} />
-  </div>;
+    <Screen page={page} legalOnly={page === 'Legal Policies'} data={data} commit={commit} titles={titles} notificationPath={notificationPath} onNotificationRoute={onNotificationRoute} subscriptions={page === 'Subscribed Users'} />
+  </div></RecordSaveError.Provider>;
 }

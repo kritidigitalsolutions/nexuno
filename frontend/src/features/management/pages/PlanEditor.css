@@ -1,0 +1,23 @@
+.record-dialog.plan-editor-dialog { width: min(520px, calc(100% - 24px)); }
+.plan-editor-dialog .op-form { display: flex; flex-direction: column; max-height: calc(100dvh - 26px); }
+.plan-editor-dialog .op-panel-head { flex: none; padding-block: 12px; }
+.plan-editor-dialog form { flex: 1 1 auto; min-height: 0; max-height: none; }
+.plan-editor-dialog .record-form-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; }
+.plan-editor-dialog .record-form-scroll:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: -1px; }
+.plan-editor-dialog .op-field-grid { overflow: visible; }
+.plan-editor-dialog .op-form-actions { flex: none; }
+.plan-editor { display: grid; gap: 14px; min-width: 0; }
+.plan-editor-section { display: grid; gap: 8px; min-width: 0; }
+.plan-editor-section + .plan-editor-section { border-top: 1px solid var(--border); padding-top: 12px; }
+.plan-editor-section h3 { margin: 0; color: var(--text); font-size: .86rem; }
+.plan-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 12px; }
+.plan-editor-rate { font-size: .8rem; font-weight: 650; color: var(--subtle); margin-top: -4px; }
+.plan-highlight { display: grid; gap: 6px; font-size: .82rem; color: var(--subtle); }
+.plan-editor-grid .op-switch-row { min-height: 44px; }
+.plan-accent-picker { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .82rem; }
+.plan-accent-control .plan-accent-picker input { width: 44px; min-width: 44px; height: 44px; padding: 4px; cursor: pointer; }
+.plan-suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px; background: var(--surface-deep); border: 1px solid var(--border); border-radius: var(--radius-control); }
+.plan-suggestions .choice-button { min-height: 36px; padding: 4px 9px; gap: 5px; max-width: 100%; white-space: normal; }
+.plan-card-name, .plan-card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-card-accent { width: 11px; height: 11px; border-radius: var(--radius-pill); border: 1px solid var(--border); flex: none; }
+@media (max-width: 390px) { .plan-suggestions .choice-button { min-height: 44px; } .plan-highlight .op-switch-row { padding-inline: 6px; } }

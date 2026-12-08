@@ -1,3 +1,4 @@
+import Select from 'shared/ui/Select';
 import { useEffect, useId, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import { checkFile, externalUrl, mediaRules } from '../media/mediaRules';
@@ -53,7 +54,7 @@ export function AssetField({ label, detail, category, value, onChange, compact =
       <span>{value.kind === 'local' ? 'File attached' : 'Link attached'}</span><span title={value.name || value.url}>{value.name || value.url}</span>
     </div>}
     <div className="source-tabs" role="group" aria-label={label + ' source'}>
-      {sourceOptions.map(([key, text, icon]) => <button key={key} type="button" aria-pressed={mode === key}
+      {sourceOptions.map(([key, text, icon]) => <button key={key} type="button" className="choice-button" aria-pressed={mode === key}
         onClick={() => { setMode(key); setDragging(false); setError(''); }}><Icon name={icon} size={13} />{text}</button>)}
     </div>
     {mode === 'cdn' ? <>
@@ -63,9 +64,9 @@ export function AssetField({ label, detail, category, value, onChange, compact =
             onChange={event => { setLink(event.target.value); setError(''); }}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); linkAsset(); } }} />
         </label>
-        {category === 'video' && <label className="upload-control"><span>Format</span><select value={format} onChange={event => setFormat(event.target.value)}>
+        {category === 'video' && <label className="upload-control"><span>Format</span><Select value={format} onChange={event => setFormat(event.target.value)}>
           <option value="auto">Auto detect</option><option value="file">MP4 / WebM</option><option value="hls">HLS stream</option>
-        </select></label>}
+        </Select></label>}
         <button className="button secondary" type="button" onClick={linkAsset}>Attach link</button>
       </div>
     </> : <>

@@ -5,6 +5,12 @@ Simple, focused REST APIs for the mobile/web app covering **Terms & Conditions**
 - **Base URL (Local):** `http://localhost:8080/api`
 - **Postman Collection:** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
 
+## Admin UI design
+
+- [Bhiyu design system](./DESIGN_SYSTEM.md): Current project guidance and shared styles.
+- [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md): The original badge specification used for palette and component references.
+
+
 ---
 
 ## Endpoints

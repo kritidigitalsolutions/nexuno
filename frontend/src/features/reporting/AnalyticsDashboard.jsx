@@ -1,11 +1,15 @@
 import './AnalyticsDashboard.css';
 import BusinessCharts from './BusinessCharts';
 import Icon from 'shared/ui/Icon';
-import { Metrics, Performance, PeriodPicker } from './ReportingWidgets';
+import { Metrics, Performance, PeriodPicker, reportingStatusClass } from './ReportingWidgets';
 import { reportingRanges } from './reportingRepository';
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const tones = ['violet', 'teal', 'amber', 'slate'];
+function tierTone(label) {
+  if (label === 'Subscription') return 'tone-violet';
+  if (label === 'Rental') return 'tone-rental';
+  return 'tone-slate';
+}
 const countText = count => number.format(count);
 const percent = (count, total) => total ? Math.round(count / total * 100) : 0;
 
@@ -32,11 +36,11 @@ function CardTitle({ id, title, description, icon }) {
   </div>;
 }
 
-function BreakdownBars({ id, title, description, icon, rows, total, tone }) {
+function BreakdownBars({ id, title, description, icon, rows, total, tone, byStatus = false }) {
   return <section className="panel analytics-mini-card" aria-labelledby={id}>
     <CardTitle id={id} title={title} description={description} icon={icon} />
-    {total ? <ul className={'analytics-bars tone-' + tone}>
-      {rows.map(({ label, count }, index) => <li key={label + index}>
+    {total ? <ul className={tone ? 'analytics-bars tone-' + tone : 'analytics-bars'}>
+      {rows.map(({ label, count }, index) => <li key={label + index} className={byStatus ? reportingStatusClass(label) : undefined}>
         <div><span>{label}</span><strong>{countText(count)}</strong><small>{percent(count, total)}%</small></div>
         <progress aria-label={label + ' share of catalog'} value={count} max={total} />
       </li>)}
@@ -60,13 +64,13 @@ function AccessDonut({ rows, total }) {
           <circle className="analytics-donut-track" cx="75" cy="75" r="61" />
           {segments.map(({ label, start, length }, index) => length > 0 && <circle key={label + index}
             cx="75" cy="75" r="61" pathLength="100" transform="rotate(-90 75 75)"
-            className={'tone-' + tones[index % tones.length]} strokeDasharray={length + ' ' + (100 - length)} strokeDashoffset={-start} />)}
+            className={tierTone(label)} strokeDasharray={length + ' ' + (100 - length)} strokeDashoffset={-start} />)}
         </svg>
         <div><strong>{countText(total)}</strong><span>{total === 1 ? 'title' : 'titles'}</span></div>
       </div>
       <ul className="analytics-legend">
         {rows.map(({ label, count }, index) => <li key={label + index}>
-          <i className={'tone-' + tones[index % tones.length]} aria-hidden="true" /><span>{label}</span>
+          <i className={tierTone(label)} aria-hidden="true" /><span>{label}</span>
           <strong>{countText(count)}</strong><small>{percent(count, total)}%</small>
         </li>)}
       </ul>
@@ -114,9 +118,9 @@ export default function AnalyticsDashboard({ period, setPeriod, titles, report, 
         <span>Current catalog · {countText(total)} {total === 1 ? 'title' : 'titles'}</span>
       </div>
       <div className="analytics-catalog-cards">
-        <BreakdownBars id="catalog-genre" title="Catalog by genre" description="Share of titles by genre" icon="film" rows={genres} total={total} tone="violet" />
-        <BreakdownBars id="catalog-publishing" title="Publishing status" description="Published, scheduled, and draft titles" icon="calendar" rows={publishing} total={total} tone="teal" />
-        <BreakdownBars id="catalog-language" title="Catalog languages" description="Share of titles, not viewer demographics" icon="layers" rows={languages} total={total} tone="amber" />
+        <BreakdownBars id="catalog-genre" title="Catalog by genre" description="Share of titles by genre" icon="film" rows={genres} total={total} tone="slate" />
+        <BreakdownBars id="catalog-publishing" title="Publishing status" description="Published, scheduled, and draft titles" icon="calendar" rows={publishing} total={total} byStatus />
+        <BreakdownBars id="catalog-language" title="Catalog languages" description="Share of titles, not viewer demographics" icon="layers" rows={languages} total={total} tone="slate" />
       </div>
     </section>
   </div>;

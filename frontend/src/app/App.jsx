@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import LoginPage from 'features/auth/LoginPage';
-import { demoLoginEnabled, demoSignedOut, matchesDemoCredentials, setDemoSignedOut } from 'features/auth/demoSession';
+import { demoLoginEnabled, demoSessionExpiry, demoSessionKey, endDemoSession, matchesDemoCredentials, readDemoAdminEmail, startDemoSession } from 'features/auth/demoSession';
 import CatalogList from 'features/catalog/CatalogList';
 import ContentEditor from 'features/catalog/ContentEditor';
 import Management from 'features/management/Management';
+import { adminNotifications } from 'features/management/adminNotifications';
+import { catalogDefaults, catalogEditorPath, catalogPath, readWorkspaceRoute, workspacePagePath } from './workspaceRoutes';
+import { useWorkspaceRoute } from './useWorkspaceRoute';
 import { adminPageNames } from 'features/management/managementModel';
 import { AppearancePage, ProfilePage } from 'features/preferences/Preferences';
 import { readTheme, saveTheme } from 'features/preferences/preferencesStore';
@@ -14,54 +17,87 @@ import { useWorkspaceData } from './useWorkspaceData';
 
 const onLoginPath = () => /^\/login\/?$/.test(window.location.pathname);
 
-export default function App() {
-  const [showLogin, setShowLogin] = useState(() => onLoginPath() || demoSignedOut());
+function returnToWorkspace(value) {
+  if (typeof value !== 'string') return '/';
+  try {
+    const { origin, pathname, search } = new URL(value, window.location.origin);
+    const href = pathname + search;
+    return origin === window.location.origin && readWorkspaceRoute(href).page !== 'Page not found' ? href : '/';
+  } catch {
+    return '/';
+  }
+}
 
-  useEffect(() => {
-    function syncRoute() {
-      if (demoSignedOut() && !onLoginPath()) window.history.replaceState(null, '', '/login');
-      setShowLogin(onLoginPath());
+export default function App() {
+  const [signedIn, setSignedIn] = useState(() => Boolean(demoSessionExpiry()));
+
+  useLayoutEffect(() => {
+    let timer;
+    function syncSession() {
+      window.clearTimeout(timer);
+      const expiry = demoSessionExpiry();
+      if (!expiry && !onLoginPath()) {
+        const returnTo = returnToWorkspace(window.location.pathname + window.location.search);
+        window.history.replaceState({ returnTo }, '', '/login');
+      } else if (expiry && onLoginPath()) {
+        window.history.replaceState(null, '', returnToWorkspace(window.history.state?.returnTo));
+      }
+      setSignedIn(Boolean(expiry));
+      if (expiry) timer = window.setTimeout(syncSession, Math.max(0, expiry - Date.now()));
     }
-    syncRoute();
-    window.addEventListener('popstate', syncRoute);
-    return () => window.removeEventListener('popstate', syncRoute);
-  }, []);
+    function onStorage(event) {
+      if (event.key === demoSessionKey || event.key === null) syncSession();
+    }
+    syncSession();
+    window.addEventListener('popstate', syncSession);
+    window.addEventListener('pageshow', syncSession);
+    window.addEventListener('focus', syncSession);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('popstate', syncSession);
+      window.removeEventListener('pageshow', syncSession);
+      window.removeEventListener('focus', syncSession);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [signedIn]);
 
   async function signIn(email, password) {
-    if (!(await matchesDemoCredentials(email, password))) return false;
-    setDemoSignedOut(false);
-    window.history.replaceState(null, '', '/');
-    setShowLogin(false);
+    if (!(await matchesDemoCredentials(email, password)) || !startDemoSession()) return false;
+    window.history.replaceState(null, '', returnToWorkspace(window.history.state?.returnTo));
+    setSignedIn(true);
     return true;
   }
 
   function logOut() {
-    setDemoSignedOut(true);
+    endDemoSession();
     window.history.replaceState(null, '', '/login');
-    setShowLogin(true);
+    setSignedIn(false);
   }
 
-  return showLogin ? <LoginPage onSignIn={demoLoginEnabled ? signIn : undefined} />
-    : <Workspace logOut={demoLoginEnabled ? logOut : undefined} />;
+  return signedIn ? <Workspace logOut={logOut} />
+    : <LoginPage onSignIn={demoLoginEnabled ? signIn : undefined} />;
 }
 
-function Workspace({ logOut }) {
+
+export function Workspace({ logOut }) {
   const workspace = useWorkspaceData();
-  const [page, setPage] = useState('Overview');
+  const [adminEmail, setAdminEmail] = useState(readDemoAdminEmail);
   const [theme, setTheme] = useState(readTheme);
   const [period, setPeriod] = useState('Month');
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('All statuses');
-  const [typeFilter, setTypeFilter] = useState('All types');
-  const [categoryFilter, setCategoryFilter] = useState('All categories');
-  const [editor, setEditor] = useState(null);
+  const [overviewFilters, setOverviewFilters] = useState(catalogDefaults);
   const editorState = useRef({ dirty: false, busy: false });
+  const { route, go } = useWorkspaceRoute(editorState);
+  const { page, editor } = route;
+  const catalogFilters = route.filters || overviewFilters;
+  const editedTitle = editor?.id && workspace.titles.find(title => String(title.id) === editor.id);
   const [notice, setNotice] = useState('');
   const [mobileNav, setMobileNav] = useState(false);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f3f4f6' : '#15191f');
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+    if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
   }, [theme]);
 
   useEffect(() => {
@@ -71,33 +107,42 @@ function Workspace({ logOut }) {
   }, [notice]);
 
   useEffect(() => {
-    document.querySelector('main')?.scrollIntoView?.({ block: 'start' });
-  }, [page]);
+    document.title = page === 'Overview' ? 'Bhiyu Studio Panel' : `${page} | Bhiyu Studio Panel`;
+    setMobileNav(false);
+    document.scrollingElement?.scrollTo?.({ top: 0, left: 0, behavior: 'instant' });
+  }, [page, route.path]);
 
   function navigate(next, status = 'All statuses') {
-    if (editor) {
-      if (editorState.current.busy) return;
-      if (next === 'Upload content' && !editor.title) return;
-      if (editorState.current.dirty && !window.confirm('Leave the editor and discard unsaved changes?')) return;
-    }
-    setEditor(next === 'Upload content' ? {} : null);
-    setPage(next === 'Upload content' ? 'Content Library' : next);
-    setFilter(status);
-    setTypeFilter('All types');
-    setCategoryFilter('All categories');
-    setQuery('');
+    const href = next === 'Content Library' ? catalogPath({ status }) : workspacePagePath(next);
+    if (!go(href)) return false;
+    setOverviewFilters(catalogDefaults);
     setMobileNav(false);
+    return true;
+  }
+
+  function openNotificationPath(path, options) {
+    if (go(path, options)) setMobileNav(false);
+  }
+
+  function searchCatalog(value) {
+    if (!go(catalogPath({ q: value }))) return false;
+    setMobileNav(false);
+    return true;
   }
 
   function openEditor(title, section) {
-    setEditor({ title, section });
-    setMobileNav(false);
+    if (go(catalogEditorPath(title?.id, section))) setMobileNav(false);
   }
 
   function closeEditor() {
-    setEditor(null);
-    setPage('Content Library');
+    go(catalogPath(), { replace: true, skipGuard: true });
   }
+
+  function setCatalogFilter(field, value) {
+    if (page === 'Content Library') go(href => catalogPath({ ...readWorkspaceRoute(href).filters, [field]: value }), { replace: true });
+    else setOverviewFilters(current => ({ ...current, [field]: value }));
+  }
+
 
   async function saveAdmin(group, record, message) {
     await workspace.updateAdmin(group, record);
@@ -114,11 +159,7 @@ function Workspace({ logOut }) {
   }
 
   async function saveTitle(title) {
-    await workspace.updateTitle(title, editor.title);
-    setFilter('All statuses');
-    setTypeFilter('All types');
-    setCategoryFilter('All categories');
-    setQuery('');
+    await workspace.updateTitle(title, editedTitle || undefined);
     closeEditor();
     setNotice(`${title.name} saved.`);
   }
@@ -130,18 +171,23 @@ function Workspace({ logOut }) {
 
   const browse = status => navigate('Content Library', status);
   const catalog = recent => <CatalogList recent={recent} titles={workspace.titles} categories={workspace.management.categories}
-    filter={filter} setFilter={setFilter} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
-    categoryFilter={categoryFilter} setCategoryFilter={setCategoryFilter}
-    query={query} setQuery={setQuery} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} />;
+    filter={catalogFilters.status} setFilter={value => setCatalogFilter('status', value)}
+    typeFilter={catalogFilters.type} setTypeFilter={value => setCatalogFilter('type', value)}
+    categoryFilter={catalogFilters.category} setCategoryFilter={value => setCatalogFilter('category', value)}
+    query={catalogFilters.q} setQuery={value => setCatalogFilter('q', value)} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} />;
 
   function renderPage() {
     if (page === 'Appearance') return <AppearancePage theme={theme} onChange={changeTheme} />;
     if (workspace.loading) return <p className="panel empty" role="status">Loading workspace…</p>;
     if (workspace.error) return <div className="editor-feedback" role="alert">{workspace.error.message} <button className="button secondary" onClick={workspace.retry}>Retry</button></div>;
-    if (editor) return <ContentEditor key={editor.title?.id || 'new'} title={editor.title} initialSection={editor.section}
+    if (editor?.id && !editedTitle) return <div className="page-heading"><div><h1>Title not found</h1><p>This catalog title may have been removed.</p></div>
+      <button className="button secondary" onClick={closeEditor}>Back to Content Library</button></div>;
+    if (editor) return <ContentEditor key={editor.id || 'new'} title={editedTitle || undefined} initialSection={editor.section}
       onClose={closeEditor} onSave={saveTitle} editorState={editorState} categories={workspace.management.categories} />;
-    if (page === 'Profile') return <ProfilePage />;
-    if (adminPageNames.includes(page)) return <Management key={page} page={page} data={workspace.management} onSave={saveAdmin} titles={workspace.titles} />;
+    if (page === 'Profile') return <ProfilePage onAdminEmailChange={setAdminEmail} />;
+    if (page === 'Page not found') return <div className="page-heading"><div><h1>Page not found</h1><p>Choose a page from the sidebar or workspace search.</p></div>
+      <button className="button secondary" onClick={() => navigate('Overview')}>Back to Overview</button></div>;
+    if (adminPageNames.includes(page)) return <Management key={page} page={page} data={workspace.management} onSave={saveAdmin} titles={workspace.titles} notificationPath={route.path} onNotificationRoute={openNotificationPath} />;
     if (page === 'Content Library') return <>
       <div className="page-heading"><div><h1>Content Library</h1><p>Manage your films, series, documentaries, and shorts.</p></div>
         <button className="button primary" onClick={() => openEditor()}><Icon name="plus" /> Upload content</button></div>
@@ -154,12 +200,11 @@ function Workspace({ logOut }) {
 
   function requestLogout() {
     if (editor && (editorState.current.busy ||
-      (editorState.current.dirty && !window.confirm('Log out and discard unsaved changes?')))) return;
+      (editorState.current.dirty && !window.confirm('Log out and discard unsaved changes?')))) return false;
     logOut();
   }
 
-  const activePage = editor ? (editor.title ? 'Content Library' : 'Upload content') : page;
-  return <AppLayout activePage={activePage} profile={workspace.profile} notifications={workspace.management.notifications || []} onSearchCatalog={value => { if (editor && (editorState.current.busy || (editorState.current.dirty && !window.confirm('Leave the editor and discard unsaved changes?')))) return; setEditor(null); setPage('Content Library'); setFilter('All statuses'); setTypeFilter('All types'); setCategoryFilter('All categories'); setQuery(value); setMobileNav(false); }} theme={theme}
+  return <AppLayout activePage={page} profile={adminEmail ? { ...workspace.profile, email: adminEmail } : workspace.profile} notifications={adminNotifications(workspace.management)} onSearchCatalog={searchCatalog} theme={theme}
     changeTheme={changeTheme} navigate={navigate} onLogout={logOut ? requestLogout : undefined} mobileNav={mobileNav} toggleNavigation={() => setMobileNav(value => !value)}
     closeNavigation={() => setMobileNav(false)} notice={notice} dismissNotice={() => setNotice('')}>{renderPage()}</AppLayout>;
 }

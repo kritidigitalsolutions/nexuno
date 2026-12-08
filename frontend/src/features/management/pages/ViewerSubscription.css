@@ -1,0 +1,11 @@
+.viewer-subscription {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px;
+  min-width: 0; padding-block: 12px 4px; border-top: 1px solid var(--border);
+}
+.viewer-subscription-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.viewer-subscription h3 { margin: 0; font-size: .9rem; }
+.viewer-subscription .button { white-space: nowrap; }
+.viewer-subscription-data { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.viewer-subscription-data > div { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.viewer-subscription-data dt, .viewer-subscription-muted { color: var(--muted); font-size: .8rem; }
+.viewer-subscription-data dd { margin: 0; font-size: .8rem; font-weight: 650; }

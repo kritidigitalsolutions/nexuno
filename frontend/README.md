@@ -19,8 +19,7 @@ Public samples come from [Mux's HLS test streams](https://test-streams.mux.dev/)
 ## Admin sections
 
 - **Categories** controls app browse labels, sort order, and visibility. Visible categories can be assigned in the title editor.
-- **Users**, **Subscribed Users**, and **Plans** manage demo accounts, plan assignments, renewals, and subscription features.
-- **Payment Gateway** previews UPI, card, and net-banking options, validates gateway setup fields locally, and shows sample transactions.
+- **Users**, **Subscribed Users**, and **Subscriptions** manage demo accounts, plan assignments, renewals, and subscription features.
 - **Company Info** edits the company profile and keeps About, Terms, Privacy, Refund & Cancellation, and Subscription Policy copy separately editable and previewable.
 - **Notifications**, **Help & Support**, and **Settings** manage demo inbox announcements, support requests, FAQs, and the app's default preferences.
 
@@ -50,7 +49,9 @@ Route and shell code live under `app/`. Feature UI calls its repository through 
 
 Copy [`.env.example`](.env.example) to `.env.local`, set `REACT_APP_API_BASE_URL`, and restart the dev server. For a same-origin deployment, use a prefix such as `/api`. A separate API origin needs credentialed CORS for the admin origin. The shared [HTTP client](src/shared/api/client.js) sends the browser session cookie. Implement session authentication, authorization, and CSRF protection on the server. CRA environment variables are embedded in the client bundle, so keep secrets on the server.
 
-A blank base URL enables demo mode. A configured base URL enables API mode and shows request errors directly. The endpoint paths below are the current frontend contract. If the backend uses different paths or envelopes, map them in the indicated repository.
+A blank base URL enables the localhost development demo. The admin panel requires sign-in before any page loads. Direct links return to the requested page after sign-in, and logout clears the session across tabs on the same origin. The browser-only session lasts eight hours and is not a production security boundary.
+
+API mode and production builds keep the admin panel locked until server-verified admin sign-in is integrated. Do not use the local demo account or session to protect real data. The endpoint paths below are the current frontend contract. If the backend uses different paths or envelopes, map them in the indicated repository.
 
 | Feature | Requests | Successful JSON responses |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ A blank base URL enables demo mode. A configured base URL enables API mode and s
 | [Media](src/features/catalog/catalogRepository.js) | `POST /admin/media` | Multipart upload with `file` and `clientAssetId`. Returns `{ "id": "asset-id", "url": "https://cdn.example.com/asset.mp4" }`. |
 | [Admin workspace](src/features/management/managementRepository.js) | `GET /admin/console` | Returns a snapshot with `company`, `pages`, `plans`, `users`, `subscriptions`, `categories`, `notifications`, `gateway`, `transactions`, `faqs`, `tickets`, and `settings`. |
 | [Admin collections](src/features/management/managementRepository.js) | `POST /admin/:resource`, `PATCH /admin/:resource/:id` | Returns the saved record with its `id`. Resources are `company-pages`, `plans`, `users`, `subscriptions`, `categories`, `notifications`, `faqs`, and `support-tickets`. |
-| [Admin settings](src/features/management/managementRepository.js) | `PUT /admin/company`, `PUT /admin/payment-gateway`, `PUT /admin/settings` | Returns the saved settings object. |
+| [Admin settings](src/features/management/managementRepository.js) | `PUT /admin/company`, `PUT /admin/settings` | Returns the saved settings object. |
 | [Profile](src/features/preferences/profileRepository.js) | `GET /admin/profile`, `PUT /admin/profile` | Returns a profile with `name`, `email`, and `title`. Admin theme remains a browser preference. |
 | [Reporting](src/features/reporting/reportingRepository.js) | `GET /admin/analytics?days=7|30|90`, `GET /admin/audience` | Analytics returns `labels`, `values` in thousands of hours, `hours`, `subscribers`, and `revenue`. Audience returns pairs such as `[["Hindi", 51]]`. |
 
@@ -67,3 +68,18 @@ Use the [title model](src/features/catalog/catalogModel.js), [title fixtures](sr
 In API mode, local-device selections preview immediately and upload through the media endpoint during title save. The catalog stores the returned CDN URL in the title record. A save can be retried after a media upload, so use `clientAssetId` to make repeat uploads idempotent and handle unreferenced uploads on the server. The existing signed PUT option still uploads directly to storage. Demo IndexedDB media and local catalog records stay in demo mode.
 
 Run `npm test -- --watchAll=false` and `npm run build` to verify changes.
+
+## Admin page URLs
+
+The sidebar and workspace search link to individual routes, including
+`/analytics`, `/content-library`, `/upload-content`, and `/notifications`.
+Browser Back and Forward stay within the workspace; direct links and refreshes
+open the requested page after sign-in. The catalog stores its search and filters in the URL.
+
+The development server already supports direct links. When deploying the
+static build, configure the web host to serve `index.html` for frontend page
+routes that do not match a real file. Do not rewrite API or static asset routes.
+
+## Design system
+
+Read the [Bhiyu design system](../doc/DESIGN_SYSTEM.md) before changing UI. Run `npm run check:design` to catch palette drift.

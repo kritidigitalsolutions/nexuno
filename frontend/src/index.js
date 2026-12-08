@@ -4,6 +4,7 @@ import './shared/styles/theme.css';
 import './shared/styles/ui.css';
 import App from './app/App';
 import './shared/styles/refresh.css';
+import './shared/styles/actions.css';
 import './shared/styles/dropdowns.css';
 import reportWebVitals from './app/reportWebVitals';
 

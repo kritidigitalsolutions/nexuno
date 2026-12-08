@@ -1,0 +1,90 @@
+.summary-grid-wrap {
+  min-width: 0;
+  margin-bottom: 24px;
+  container: summary / inline-size;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.summary-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  min-height: 144px;
+  padding: 20px;
+  border: 1px solid var(--dashboard-card-edge);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--dashboard-card-shadow);
+  color: var(--text);
+  text-align: start;
+}
+
+.summary-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--subtle);
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.summary-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--tone-fill, var(--badge-sky-fill));
+  color: var(--tone-ink, var(--badge-sky-ink));
+}
+
+.summary-card-value {
+  font-size: 1.875rem;
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.summary-card-detail {
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.3;
+}
+
+button.summary-card { cursor: pointer; }
+button.summary-card:hover { background: var(--surface-deep); border-color: var(--control-border); }
+button.summary-card[aria-pressed='true'] { border-color: var(--nav-selected-edge); background: var(--nav-selected); }
+button.summary-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+@container summary (max-width: 680px) {
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-grid-three > :last-child { grid-column: 1 / -1; }
+}
+
+@container summary (max-width: 400px) {
+  .summary-grid { gap: 8px; }
+  .summary-card { min-height: 128px; padding: 12px; }
+  .summary-card-value { font-size: 1.5rem; }
+}
+
+@media (forced-colors: active) {
+  .summary-card, button.summary-card:hover { border-color: CanvasText; }
+  button.summary-card[aria-pressed='true'] { border-color: Highlight; }
+  button.summary-card:focus-visible { outline-color: Highlight; }
+}

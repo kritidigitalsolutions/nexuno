@@ -19,6 +19,7 @@
     "start": "react-scripts start",
     "dev": "react-scripts start",
     "build": "react-scripts build",
+    "check:design": "node scripts/check-design.cjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },

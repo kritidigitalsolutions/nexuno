@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import App from './App';
+import App, { Workspace } from './App';
 import { request } from 'shared/api/client';
 import { managementFixtures } from 'features/management/data/managementFixtures';
 import { initialContent } from 'features/catalog/catalogModel';
 import { deleteTitle, saveTitle } from 'features/catalog/catalogRepository';
 import { loadReport } from 'features/reporting/reportingRepository';
+
+afterEach(() => window.history.replaceState(null, '', '/'));
 
 jest.mock('shared/api/client', () => ({
   isDemo: false, request: jest.fn(),
@@ -25,7 +27,7 @@ beforeEach(() => {
 });
 
 test('renders HTTP data and uses feature repositories for title and category saves', async () => {
-  render(<App />);
+  render(<Workspace />);
   expect(await screen.findByText('Backend film')).toBeInTheDocument();
   expect(await within(await screen.findByRole('region', { name: 'Viewing activity' })).findByText('14K hours')).toBeInTheDocument();
   expect(screen.queryByText('Demo workspace')).not.toBeInTheDocument();
@@ -36,7 +38,7 @@ test('renders HTTP data and uses feature repositories for title and category sav
   expect(request).toHaveBeenCalledWith('/admin/titles/remote-title', expect.objectContaining({ method: 'PATCH' }));
 
   const nav = within(screen.getByRole('navigation', { name: 'Workspace' }));
-  fireEvent.click(nav.getByRole('button', { name: 'Categories' }));
+  fireEvent.click(nav.getByRole('link', { name: 'Categories' }));
   fireEvent.click(screen.getByRole('button', { name: 'Edit Movies' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Server saved category')).toBeInTheDocument();
@@ -45,7 +47,7 @@ test('renders HTTP data and uses feature repositories for title and category sav
 
 test('shows a backend load error and retries without demo fallback', async () => {
   request.mockRejectedValueOnce(new Error('Backend unavailable'));
-  render(<App />);
+  render(<Workspace />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Backend unavailable');
   expect(screen.queryByText('Beyond the Dunes')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -82,8 +84,8 @@ test('uses explicit reporting windows and never labels an unconfirmed response a
 });
 
 test('shows backend analytics in the dashboard and keeps catalog visible if a report fails', async () => {
-  render(<App />);
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('button', { name: 'Analytics' }));
+  render(<Workspace />);
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('link', { name: 'Analytics' }));
   const performance = within(await screen.findByRole('region', { name: 'Performance' }));
   expect(await performance.findByText('Nov 30')).toBeInTheDocument();
   expect(screen.queryByText('Workspace data')).not.toBeInTheDocument();
@@ -101,4 +103,15 @@ test('requires the backend to acknowledge deletion and sends the title version',
   request.mockResolvedValueOnce(undefined);
   await expect(deleteTitle(title)).resolves.toBeUndefined();
   expect(request).toHaveBeenLastCalledWith('/admin/titles/title%2Fone', { method: 'DELETE', headers: { 'If-Match': '"v2"' } });
+});
+
+
+test('keeps the admin workspace closed when no sign-in provider is configured', () => {
+  window.history.replaceState(null, '', '/categories');
+  render(<App />);
+  expect(window.location.pathname).toBe('/login');
+  expect(screen.getByRole('heading', { name: 'Sign in to Studio' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).not.toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
 });

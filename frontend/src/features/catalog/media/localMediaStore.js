@@ -23,6 +23,18 @@ async function runFileTransaction(mode, callback) {
 
 export const readFile = id => runFileTransaction('readonly', store => store.get(id));
 
+export async function commitArtwork(asset, commit) {
+  if (!asset?.file) return commit(asset);
+  const { file, ...reference } = asset;
+  await runFileTransaction('readwrite', store => store.put(file, reference.id));
+  try {
+    return await commit(reference);
+  } catch (issue) {
+    await runFileTransaction('readwrite', store => store.delete(reference.id)).catch(() => {});
+    throw issue;
+  }
+}
+
 export async function commitMedia(content, commit) {
   const writes = new Map();
   function convert(asset) {

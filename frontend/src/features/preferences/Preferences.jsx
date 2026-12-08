@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { demoLoginEnabled, readDemoAdminEmail, updateDemoCredentials } from 'features/auth/demoSession';
 import './Preferences.css';
@@ -49,7 +49,7 @@ export function ThemeSwitch({ light, onChange }) {
   </button>;
 }
 
-export function ProfilePage() {
+export function ProfilePage({ onAdminEmailChange } = {}) {
   const [savedEmail, setSavedEmail] = useState(readDemoAdminEmail);
   const [email, setEmail] = useState(savedEmail);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -79,6 +79,7 @@ export function ProfilePage() {
     try {
       const updatedEmail = await updateDemoCredentials({ email, currentPassword, password });
       setSavedEmail(updatedEmail);
+      onAdminEmailChange?.(updatedEmail);
       reset(updatedEmail);
       setStatus({ text: 'Admin sign-in details saved.' });
     } catch (error) {

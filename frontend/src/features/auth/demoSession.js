@@ -1,20 +1,32 @@
 import { isDemo } from 'shared/api/client';
 
 // Local development UI only. Not a production authentication boundary.
-export const demoLoginEnabled = isDemo && process.env.NODE_ENV !== 'production';
-const demoKey = 'bhiyu-local-demo-signed-out';
+export const demoLoginEnabled = isDemo && process.env.NODE_ENV !== 'production' &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+export const demoSessionKey = 'bhiyu-local-demo-session';
+const sessionLifetime = 8 * 60 * 60 * 1000;
 const credentialKey = 'bhiyu-local-demo-credentials';
 const defaultEmail = 'admin@gmail.com';
 const defaultPassword = process.env.NODE_ENV === 'production' ? '' : '123456';
 
-export function demoSignedOut() {
-  try { return demoLoginEnabled && sessionStorage.getItem(demoKey) === '1'; }
-  catch { return false; }
+export function demoSessionExpiry() {
+  if (!demoLoginEnabled) return 0;
+  try {
+    const expiry = Number(localStorage.getItem(demoSessionKey));
+    return Number.isSafeInteger(expiry) && expiry > Date.now() ? expiry : 0;
+  } catch {
+    return 0;
+  }
 }
 
-export function setDemoSignedOut(signedOut) {
-  try { signedOut ? sessionStorage.setItem(demoKey, '1') : sessionStorage.removeItem(demoKey); }
-  catch { /* The route still changes if session storage is unavailable. */ }
+export function startDemoSession() {
+  if (!demoLoginEnabled) return false;
+  localStorage.setItem(demoSessionKey, String(Date.now() + sessionLifetime));
+  return Boolean(demoSessionExpiry());
+}
+
+export function endDemoSession() {
+  localStorage.removeItem(demoSessionKey);
 }
 
 function readCredentials() {

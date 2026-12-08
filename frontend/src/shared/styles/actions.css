@@ -1,0 +1,126 @@
+/* Shared action styles. Feature CSS owns placement, not visual variants. */
+.button, .icon-button, .choice-button, .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.24;
+  text-decoration: none;
+  transition: background-color var(--motion), border-color var(--motion), color var(--motion);
+}
+.button {
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text);
+}
+.button:hover:not(:disabled), .icon-button:hover:not(:disabled), .choice-button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--control-border);
+  color: var(--text);
+}
+.button.primary {
+  background: var(--brand-solid);
+  border-color: var(--brand-solid);
+  color: var(--brand-button-text);
+}
+.button.primary:hover:not(:disabled) {
+  background: var(--brand-solid-hover);
+  border-color: var(--brand-solid-hover);
+}
+.button.action-danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-edge);
+  color: var(--danger-text);
+}
+.button.action-danger:hover:not(:disabled) {
+  background: var(--danger-fill);
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+}
+.icon-button {
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--subtle);
+  border: 1px solid var(--control-border);
+}
+.choice-button, .button.action-compact {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: .8rem;
+}
+.choice-button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--subtle);
+}
+.choice-button[aria-pressed='true'], .choice-button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--nav-selected);
+  border-color: var(--nav-selected-edge);
+  color: var(--accent-text);
+}
+.text-button, .inline-link, .inline-link:visited {
+  color: var(--accent-text);
+  text-underline-offset: .2em;
+}
+.text-button {
+  min-height: 32px;
+  padding: 4px 2px;
+  background: transparent;
+  border: 0;
+  text-align: start;
+}
+.inline-link { text-decoration: underline; }
+.text-button:hover:not(:disabled), .inline-link:hover { color: var(--text); text-decoration: underline; }
+.button:disabled, .icon-button:disabled, .choice-button:disabled, .text-button:disabled {
+  opacity: .56;
+  cursor: not-allowed;
+}
+:is(.button, .icon-button, .choice-button, .text-button, .inline-link, .workspace-link):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.workspace-search-results > .workspace-link,
+.workspace-search-results > .workspace-link:visited {
+  color: var(--subtle);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-decoration: none;
+}
+.workspace-search-results > .workspace-link:hover,
+.workspace-search-results > .workspace-link:focus-visible {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* Compact monochrome action groups in account and catalog tables. */
+.row-actions {
+  --row-action-size: 36px;
+  gap: 4px; align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-deep);
+}
+.row-actions > .icon-button {
+  width: var(--row-action-size); height: var(--row-action-size); min-height: var(--row-action-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--subtle);
+}
+.row-actions > .icon-button > svg { width: 16px; height: 16px; }
+.row-actions > .icon-button:hover:not(:disabled) {
+  border-color: var(--border); background: var(--hover); color: var(--text); transform: none;
+}
+.row-actions > .icon-button:focus-visible { outline-offset: -1px; }
+@media (pointer: coarse), (max-width: 620px) { .row-actions { --row-action-size: 44px; } }

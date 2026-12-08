@@ -1,3 +1,4 @@
+import Select from 'shared/ui/Select';
 import { useEffect, useRef, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 
@@ -20,12 +21,12 @@ const captionLanguages = { en: 'English', hi: 'Hindi', bn: 'Bengali', mr: 'Marat
 function Field({ label, value, onChange, options, type = 'text', wide, hint, ...props }) {
   return <label className={`upload-control${wide ? ' wide-field' : ''}`}>
     <span>{label}</span>
-    {options ? <select value={value} onChange={event => onChange(event.target.value)} {...props}>
+    {options ? <Select value={value} onChange={event => onChange(event.target.value)} {...props}>
       {options.map(option => {
         const [key, text] = Array.isArray(option) ? option : [option, option];
         return <option key={key} value={key}>{text}</option>;
       })}
-    </select> : type === 'textarea' ? <textarea value={value} onChange={event => onChange(event.target.value)} rows={4} {...props} />
+    </Select> : type === 'textarea' ? <textarea value={value} onChange={event => onChange(event.target.value)} rows={4} {...props} />
       : <input type={type} value={value} onChange={event => onChange(event.target.value)} {...props} />}
     {hint && <small>{hint}</small>}
   </label>;
@@ -40,7 +41,7 @@ function localDateTime(value) {
 
 function ContentEditor({ title, initialSection = sections[0], onSave, onClose, editorState, categories }) {
   const [content, setContent] = useState(() => initialContent({ ...title, publishAt: localDateTime(title?.publishAt) }));
-  const [section, setSection] = useState(initialSection);
+  const [section, setSection] = useState(() => sections.includes(initialSection) ? initialSection : sections[0]);
   const [preview, setPreview] = useState('');
   const [feedback, setFeedback] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -150,7 +151,7 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
   const selected = previewChoices.find(([id]) => id === preview) || previewChoices.find(([, , item]) => item) || previewChoices[0];
   const assetCount = Object.keys(assetSpecs).filter(slot => content.assets[slot]).length;
   const issues = releaseIssues(content, content.status === 'Scheduled' ? 'Scheduled' : 'Published');
-  const readyCount = sections.filter(name => !issues[name]).length;
+  const showPreview = section === 'Video & audio';
   const busy = saving;
   const sectionIndex = sections.indexOf(section);
 
@@ -169,7 +170,7 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
     {busy && <div className="editor-busy" role="status"><progress aria-label="Saving title" />
       <span>Saving title… Keep this page open.</span>
     </div>}
-    <div className="editor-grid">
+    <div className={showPreview ? 'editor-grid' : 'editor-grid editor-grid-single'}>
       <div className="panel editor-main">
         <nav className="editor-sections" aria-label="Upload sections">
           {sections.map((name, index) => <button key={name} type="button" aria-current={section === name ? 'step' : undefined}
@@ -285,31 +286,17 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
           </div>
         </section>
       </div>
-      <aside className="editor-sidebar" aria-label="Upload summary">
-        <section className="panel editor-release" aria-labelledby="editor-release-title">
-          <div className="editor-release-head">
-            <h2 id="editor-release-title">Release checklist</h2><span>{readyCount} of {sections.length} ready</span>
-          </div>
-          <p>A draft only needs a display title.</p>
-          <progress aria-label="Release readiness" value={readyCount} max={sections.length} />
-          <ul>{sections.map(name => <li key={name}>
-            <button type="button" aria-label={'Review ' + name + (issues[name] ? ', needs attention' : ', ready')}
-              disabled={busy} onClick={() => goTo(name)}>
-              <Icon name={issues[name] ? 'clock' : 'check'} size={14} />
-              <span>{name}</span><small>{issues[name] ? 'Needs attention' : 'Ready'}</small>
-            </button>
-          </li>)}</ul>
-        </section>
-        {section === 'Video & audio' && <section className="panel editor-preview" aria-label="Playback preview">
+      {showPreview && <aside className="editor-sidebar" aria-label="Upload summary">
+        <section className="panel editor-preview" aria-label="Playback preview">
           <div className="section-header"><div><h2>Playback preview</h2><p>Check the attached video before saving.</p></div></div>
           <label className="upload-control"><span>Preview source</span>
-            <select value={selected[0]} onChange={event => setPreview(event.target.value)}>{previewChoices.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+            <Select value={selected[0]} onChange={event => setPreview(event.target.value)}>{previewChoices.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Select>
           </label>
           <MediaPreview asset={selected[2]} tracks={content.subtitles} title={selected[1] + ' player'} />
           <div className="preview-summary"><span>Attached title assets</span><strong>{assetCount}</strong></div>
           {content.type === 'Series' && <div className="preview-summary"><span>Episodes</span><strong>{content.episodes.length}</strong></div>}
-        </section>}
-      </aside>
+        </section>
+      </aside>}
     </div>
   </>;
 }

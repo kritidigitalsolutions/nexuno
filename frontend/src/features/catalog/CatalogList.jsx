@@ -1,3 +1,5 @@
+import Select from 'shared/ui/Select';
+import { SummaryCard, SummaryGrid } from 'shared/ui/SummaryCard';
 import './Catalog.css';
 import { useEffect, useState } from 'react';
 import Icon from 'shared/ui/Icon';
@@ -26,21 +28,17 @@ function CatalogSummary({ titles, activeStatus, onChoose }) {
     return totals;
   }, new Map());
   const cards = [
-    { key: 'All statuses', label: 'Total catalog', count: titles.length, icon: 'layers', tone: 'total' },
-    { key: 'Published', label: 'Published', count: counts.get('Published') ?? 0, icon: 'check', tone: 'published' },
-    { key: 'Scheduled', label: 'Scheduled', count: counts.get('Scheduled') ?? 0, icon: 'calendar', tone: 'scheduled' },
-    { key: 'Draft', label: 'Drafts', count: counts.get('Draft') ?? 0, icon: 'edit', tone: 'draft' },
+    { key: 'All statuses', label: 'Total catalog', count: titles.length, icon: 'layers' },
+    { key: 'Published', label: 'Published', count: counts.get('Published') ?? 0, icon: 'check' },
+    { key: 'Scheduled', label: 'Scheduled', count: counts.get('Scheduled') ?? 0, icon: 'calendar' },
+    { key: 'Draft', label: 'Drafts', count: counts.get('Draft') ?? 0, icon: 'edit' },
   ];
-  return <div className="catalog-summary" role="group" aria-label="Catalog totals">
-    {cards.map(({ key, label, count, icon, tone }) => <button type="button" key={key}
-      className={'panel catalog-stat catalog-stat-' + tone}
-      aria-label={label + ': ' + count.toLocaleString() + (count === 1 ? ' title' : ' titles')}
-      aria-pressed={key === activeStatus} onClick={() => onChoose(key)}>
-      <span className="catalog-stat-icon"><Icon name={icon} size={16} /></span>
-      <span className="catalog-stat-copy"><span>{label}</span><strong>{count.toLocaleString()}</strong></span>
-      <Icon name="arrowRight" size={14} />
-    </button>)}
-  </div>;
+  return <SummaryGrid label="Catalog totals">
+    {cards.map(({ key, label, count, icon }) => <SummaryCard key={key}
+      label={label} value={count.toLocaleString()} icon={icon}
+      accessibleLabel={label + ': ' + count.toLocaleString() + (count === 1 ? ' title' : ' titles')}
+      pressed={key === activeStatus} onClick={() => onChoose(key)} />)}
+  </SummaryGrid>;
 }
 
 export default function CatalogList({
@@ -111,33 +109,21 @@ export default function CatalogList({
             <input aria-label="Search titles" placeholder="Search titles, genres…" value={query} onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="close" size={14} /></button>}
           </label>
-          {setTypeFilter && <label className="select">
-            <select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
+          {setTypeFilter && <Select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
               {['All types', ...types].map(type => <option key={type}>{type}</option>)}
-            </select>
-            <Icon name="chevron" size={14} />
-          </label>}
-          {setCategoryFilter && <label className="select">
-            <select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+            </Select>}
+          {setCategoryFilter && <Select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
               <option value="All categories">All categories</option>
               {sortedCategories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-            <Icon name="chevron" size={14} />
-          </label>}
-          <label className="select">
-            <select aria-label="Filter by status" value={filter} onChange={event => setFilter(event.target.value)}>
+            </Select>}
+          <Select aria-label="Filter by status" value={filter} onChange={event => setFilter(event.target.value)}>
               {['All statuses', ...statuses].map(status => <option key={status}>{status}</option>)}
-            </select>
-            <Icon name="chevron" size={14} />
-          </label>
-          <label className="select">
-            <select aria-label="Sort titles" value={sort} onChange={event => setSort(event.target.value)}>
+            </Select>
+          <Select aria-label="Sort titles" value={sort} onChange={event => setSort(event.target.value)}>
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
               <option value="name">Title A–Z</option>
-            </select>
-            <Icon name="chevron" size={14} />
-          </label>
+            </Select>
           {hasFilters && <button type="button" className="button secondary catalog-reset" onClick={() => resetFilters()}>Reset filters</button>}
         </div>}
       <ContentTable
@@ -164,7 +150,7 @@ export default function CatalogList({
           <button type="button" className="icon-button" aria-label="Close preview" onClick={() => setPreviewTitle(null)}><Icon name="close" /></button>
         </div>
         {sources.length > 1 && <div className="preview-tabs" role="group" aria-label="Video sources">
-          {sources.map(([id, label]) => <button key={id} type="button" aria-pressed={activeSource?.[0] === id} onClick={() => setPreviewSource(id)}>{label}</button>)}
+          {sources.map(([id, label]) => <button key={id} type="button" className="choice-button" aria-pressed={activeSource?.[0] === id} onClick={() => setPreviewSource(id)}>{label}</button>)}
         </div>}
         <MediaPreview asset={activeSource?.[2]} tracks={previewTitle.subtitles || []} title={`${previewTitle.name} preview`} />
         {previewTitle.synopsis && <p className="preview-synopsis">{previewTitle.synopsis}</p>}

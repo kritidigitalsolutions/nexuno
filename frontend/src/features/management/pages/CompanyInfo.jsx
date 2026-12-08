@@ -40,7 +40,7 @@ export default function CompanyInfo({ data, commit, legalOnly = false }) {
       : 'Edit the company profile and information pages in the app.'} />
     {!legalOnly && <Segments label="Company information sections" options={['Company profile', 'App pages']} value={section}
       onChange={value => { setSection(value); setError(''); }} />}
-    {error && <p className="editor-feedback" role="alert">{error}</p>}
+    {error && !editor.draft && <p className="editor-feedback" role="alert">{error}</p>}
     {!legalOnly && section === 'Company profile' ? <div className="op-split">
       <RecordForm title="Edit company profile" values={profile} fields={companies} onChange={(key, value) => setProfile(old => ({ ...old, [key]: value }))} onSubmit={saveProfile} />
       <section className="panel op-section op-app-preview">
@@ -52,7 +52,7 @@ export default function CompanyInfo({ data, commit, legalOnly = false }) {
     </div> : <div className="op-split">
       <div>
         {editor.draft && <RecordForm title="Edit app page" fields={fields} values={editor.draft} onChange={editor.change}
-          onClose={() => { editor.close(); setError(''); }} onSubmit={savePage} />}
+          onClose={() => { editor.close(); setError(''); }} error={error} onSubmit={savePage} />}
         <RecordTable title={legalOnly ? 'Policy documents' : 'App information pages'} rows={visiblePages} columns={[['Page', row => <strong>{row.name}</strong>], stateColumn, ['Last edited', row => dateLabel(row.updated)]]}
           onEdit={row => { setError(''); setPreviewId(row.id); editor.open(row); }} />
       </div>
