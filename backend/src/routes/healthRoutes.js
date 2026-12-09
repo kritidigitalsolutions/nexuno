@@ -9,6 +9,9 @@ export function createHealthRoutes(resolveDbStatus = getDatabaseStatus) {
       '/health',
       {
         schema: {
+          tags: ['Health'],
+          summary: 'Health check',
+          description: 'Service and database status.',
           response: {
             200: {
               type: 'object',

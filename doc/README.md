@@ -3,7 +3,8 @@
 Simple, focused REST APIs for the Studio Panel and the mobile/web app covering **admin and user authentication**, **Terms & Conditions**, **FAQs**, and **Help & Support**.
 
 - **Base URL (Local):** `http://localhost:8080/api`
-- **Postman Collection:** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
+- **Swagger (live docs):** `http://localhost:8080/api/docs` — always matches the running server. OpenAPI JSON: `/api/docs/json` (Postman → Import → Link)
+- **Postman Collection:** [`auth.json`](./auth.json) (Import into Postman — `baseUrl` is preconfigured)
 
 ## Admin UI design
 
@@ -26,13 +27,38 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Studio session | `GET /api/admin/auth/me` | Signed-in admin |
 | Studio sign out | `POST /api/admin/auth/logout` | End the admin session |
 | Profile → Admin sign-in | `PUT /api/admin/auth/credentials` | Change admin email/password |
-| Login / Sign Up → Send OTP | `POST /api/app/auth/otp/send` | 4-digit code by mobile or email |
-| Resend Code | `POST /api/app/auth/otp/resend` | New code for the same request |
-| Verify & Continue | `POST /api/app/auth/otp/verify` | Log in or create the account → Bearer token |
-| Continue with Google | `POST /api/app/auth/google` | Google ID token → Bearer token |
-| Set up your profile | `GET /api/app/auth/profile-options`, `POST /api/app/auth/profile-setup` | Avatars/profile types; create the first profile |
-| Account | `GET /api/app/auth/me` | Account ID, name, email, mobile, profiles |
-| Sign out | `POST /api/app/auth/logout` | End the app session |
+| Login / Sign Up → Send OTP | `POST /api/app/auth/send-otp` | 4-digit code by mobile or email (call again to resend) |
+| Verify & Continue | `POST /api/app/auth/verify-otp` | Check the code → `verificationToken` |
+| Create Password (Sign Up) | `POST /api/app/auth/register` | Create the account → Bearer token |
+| Enter Password (Login) | `POST /api/app/auth/login` | Sign in → Bearer token |
+| Forgot Password | `POST /api/app/auth/reset-password` | New password after the login OTP → Bearer token |
+| Set up your profile | `POST /api/app/auth/profile-setup` | Avatar, name, profile type |
+| Account details / Profile | `GET /api/app/profile` | Account ID, details and profile |
+| Edit Profile / Update Information | `PUT /api/app/profile` | One API: name, profile name, picture, email, mobile, country, date of birth |
+| Refresh Token | `POST /api/app/auth/refresh-token` | New access token + new refresh token |
+| Sign out | `POST /api/app/auth/logout` | End the app session (Bearer access or refresh token) |
+| Home (For You / category tabs) | `GET /api/app/home` | Banners, Continue Watching, Trending Now, category rows (`?category=movies`) |
+| See All / Movies / Popular | `GET /api/app/contents` | Filter by `type`, `category`, `genre`, `language`; `sort` popular / latest / title |
+| Title details | `GET /api/app/contents/:id` | Info, cast, trailer, seasons, My List state, progress, `locked` |
+| Episodes tab | `GET /api/app/contents/:id/episodes` | `?season=1` |
+| More Like This | `GET /api/app/contents/:id/similar` | Same category or genre |
+| Search | `GET /api/app/search` | `?q=`; empty → Suggested for you |
+| Play Now | `GET /api/app/contents/:id/play` | Stream URL, subtitles, resume position, next episode (plan + parental checks) |
+| Download | `GET /api/app/contents/:id/download` | File URL when the plan includes downloads |
+| My Watchlist / + My List | `GET /api/app/watchlist`, `POST` / `DELETE /api/app/watchlist/:contentId` | |
+| Player position | `PUT /api/app/watch-history/:contentId` | Feeds Continue Watching and Watch History |
+| Watch History / Clear History | `GET` / `DELETE /api/app/watch-history` | Remove one: `DELETE /api/app/watch-history/:contentId` |
+| Subscription & Plans | `GET /api/app/plans`, `GET /api/app/subscription` | Plans and the current plan card |
+| Billing details | `GET /api/app/plans/:planId/quote` | Amount, taxes, total payable |
+| Continue to Payment | `POST /api/app/subscription/checkout` → `POST /api/app/subscription/verify` | Razorpay order, then signature check activates the plan |
+| Billing & Transactions | `GET /api/app/billing` | Total paid and history |
+| Notifications / Mark all Read | `GET /api/app/notifications`, `POST /api/app/notifications/read-all` | `?type=` chips; one: `POST /api/app/notifications/:id/read` |
+| Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental PIN is set with `pin` |
+| Change Password | `POST /api/app/auth/change-password` | Signs out other devices |
+| Delete Account | `DELETE /api/app/account` | |
+| Studio titles / categories / plans / notifications / viewers / subscriptions | `/api/admin/...` | See Swagger tags Admin Catalog and Admin Membership |
+
+Full request and response bodies for every API are in Swagger at `/api/docs`.
 
 ---
 
@@ -150,7 +176,7 @@ Response `200` (also sets `bhiyu_admin_session` HttpOnly cookie, 8 hours):
   "success": true,
   "message": "Signed in to Bhiyu Studio.",
   "data": {
-    "token": "kQ7bX2mN9pR4sT1vW6yZ3aC8dF5gH0jL2nP7qS4uV9x",
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6Ii4uLiIsInJvbGUiOiJBRE1JTiJ9.…",
     "tokenType": "Bearer",
     "expiresAt": "2026-12-08T20:00:00.000Z",
     "admin": { "id": "…", "name": "Bhiyu Studio", "email": "admin@gmail.com", "role": "super_admin", "status": "active", "lastLoginAt": "…", "createdAt": "…" }
@@ -167,50 +193,57 @@ Leave `newPassword` empty to change only the email. A password change signs out 
 
 ### App user
 
-Flow: **Send OTP → Verify → (if `profileSetupRequired`) Set up profile**.
-
-`POST /api/app/auth/otp/send`
-```json
-{ "channel": "mobile", "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "fullName": "Anaya Sharma" }
 ```
-- `channel`: `mobile` | `email` (send `email` instead of `mobile`)
-- `purpose`: `login` | `signup` (`fullName` required for sign up)
-- Login for an unknown account → `404 ACCOUNT_NOT_FOUND`; sign up for a registered one → `409 ACCOUNT_EXISTS`
-
-Response `200`:
-```json
-{
-  "success": true,
-  "message": "We've sent a 4-digit verification code to +91 9876543210.",
-  "data": {
-    "requestId": "8b0e…",
-    "channel": "mobile",
-    "purpose": "signup",
-    "destination": "+91 9876543210",
-    "otpLength": 4,
-    "expiresInSeconds": 300,
-    "resendAfterSeconds": 30,
-    "resendsRemaining": 3,
-    "devOtp": "4821"
-  }
-}
+Sign Up: send-otp → verify-otp → register (Create Password) → profile-setup
+Login:   send-otp → verify-otp → login (Enter Password)
+Forgot:  send-otp (purpose login) → verify-otp → reset-password
 ```
-`devOtp` appears only outside production.
 
-`POST /api/app/auth/otp/resend` → `{ "requestId": "8b0e…" }` (30-second cooldown, 3 resends).
+**1. Send OTP** — `POST /api/app/auth/send-otp`
+```json
+{ "purpose": "signup", "fullName": "Anaya Sharma", "countryCode": "+91", "mobile": "9876543210" }
+```
+Use `"email": "anaya@gmail.com"` instead of `countryCode` + `mobile` for email. `fullName` only for signup. Calling again resends a new code (after 30 seconds).
+```json
+{ "success": true, "message": "We've sent a 4-digit verification code to +91 9876543210.",
+  "data": { "destination": "+91 9876543210", "otpLength": 4, "expiresInSeconds": 300, "resendAfterSeconds": 30, "devOtp": "4821" } }
+```
+`devOtp` only outside production. Login with an unknown number/email → `404 ACCOUNT_NOT_FOUND`; signup with a registered one → `409 ACCOUNT_EXISTS`.
 
-`POST /api/app/auth/otp/verify` → `{ "requestId": "8b0e…", "otp": "4821" }`
+**2. Verify OTP** — `POST /api/app/auth/verify-otp`
+```json
+{ "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "otp": "4821" }
+```
+```json
+{ "success": true, "message": "Code verified.", "data": { "verificationToken": "…", "expiresInSeconds": 600 } }
+```
+Wrong code → `400 OTP_INVALID` (`details.attemptsRemaining`), expired → `400 OTP_EXPIRED`, 5 wrong tries → `429 OTP_TOO_MANY_ATTEMPTS`.
 
-Response `201` on sign up, `200` on login:
+**3a. Create Password (Sign Up)** — `POST /api/app/auth/register` → `201`
+```json
+{ "verificationToken": "…", "password": "Bhiyu@123", "confirmPassword": "Bhiyu@123" }
+```
+**3b. Enter Password (Login)** — `POST /api/app/auth/login`
+```json
+{ "verificationToken": "…", "password": "Bhiyu@123" }
+```
+Wrong password → `401 INVALID_PASSWORD` (`details.attemptsRemaining`); after 5 → `429 TOO_MANY_PASSWORD_ATTEMPTS` (request a new OTP).
+
+**3c. Forgot Password** — `POST /api/app/auth/reset-password` with the **login** `verificationToken`, `password`, `confirmPassword`. Signs out other devices.
+
+Password: at least 8 characters with letters, numbers and symbols (`400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`).
+
+Response of 3a / 3b / 3c:
 ```json
 {
   "success": true,
   "message": "Your account has been created.",
   "data": {
-    "token": "Zt3Lw8Qe1Ry6Ui4Op9As2Df7Gh5Jk0Lz3Xc8Vb1Nm6M",
+    "token": "…",
     "tokenType": "Bearer",
-    "expiresAt": "2027-01-07T10:00:00.000Z",
-    "isNewUser": true,
+    "expiresAt": "2026-12-09T11:00:00.000Z",
+    "refreshToken": "…",
+    "refreshExpiresAt": "2027-01-08T10:00:00.000Z",
     "profileSetupRequired": true,
     "user": {
       "id": "…",
@@ -220,24 +253,48 @@ Response `201` on sign up, `200` on login:
       "countryCode": "+91",
       "mobile": "9876543210",
       "country": "India",
-      "emailVerified": false,
-      "mobileVerified": true,
-      "authProviders": ["mobile"],
-      "status": "active",
+      "profile": { "name": "Anaya Sharma", "avatar": null, "type": "Personal", "dateOfBirth": null },
       "profileSetupRequired": true,
-      "profiles": [],
       "createdAt": "…",
       "lastLoginAt": "…"
     }
   }
 }
 ```
-Wrong code → `400 OTP_INVALID` (`details.attemptsRemaining`), expired → `400 OTP_EXPIRED`, 5 wrong tries → `429 OTP_TOO_MANY_ATTEMPTS`.
 
-`POST /api/app/auth/google` → `{ "idToken": "<Google Sign-In ID token>" }`. Same response as verify. Requires `GOOGLE_CLIENT_IDS`; otherwise `503 GOOGLE_SIGNIN_NOT_CONFIGURED`.
+**Tokens** — `token` is the access token (send as `Authorization: Bearer <token>`, valid 1 hour). `refreshToken` is valid 30 days.
+When a signed-in call returns `401 TOKEN_EXPIRED`, call **Refresh Token** and retry:
 
-`POST /api/app/auth/profile-setup` (Bearer)
-```json
-{ "avatar": "avatar-1", "name": "Anaya", "profileType": "Personal" }
+`POST /api/app/auth/refresh-token` — no body, refresh token in the header:
 ```
-`avatar`: `avatar-1` … `avatar-6` (see `GET /api/app/auth/profile-options`), `profileType`: `Personal` | `Kids`. Returns the updated user (`201`). Only once per account (`409 PROFILE_ALREADY_SETUP`).
+Authorization: Bearer <refreshToken>
+```
+```json
+{ "success": true, "message": "Token refreshed.",
+  "data": { "token": "…", "tokenType": "Bearer", "expiresAt": "…", "refreshToken": "…", "refreshExpiresAt": "…" } }
+```
+Save **both** new tokens: the old refresh token stops working (`401 REFRESH_TOKEN_INVALID` → log in again).
+Logout: `POST /api/app/auth/logout` with `Authorization: Bearer <token>` (the access token, or the refresh token if the access token has expired).
+
+**4. Set up your profile** — `POST /api/app/auth/profile-setup` (Bearer)
+```json
+{ "avatar": "avatar-1", "fullName": "Anaya", "profileType": "Personal" }
+```
+`avatar`: `avatar-1` … `avatar-6`; `profileType`: `Personal` | `Kids`. Returns the user.
+
+**Profile** (Bearer) — `GET /api/app/profile` returns the user (Account ID, details and profile).
+
+**Edit Profile** — `PUT /api/app/profile`. One API for both the Edit Profile (Save Changes) and account Update Information screens. Send only what changed:
+```json
+{
+  "fullName": "Anaya Sharma",
+  "profileName": "Anaya",
+  "avatar": "avatar-3",
+  "email": "anaya@email.com",
+  "countryCode": "+91",
+  "mobile": "9876543210",
+  "country": "India",
+  "dateOfBirth": "1998-04-21"
+}
+```
+`avatar`: `avatar-1` … `avatar-6`; `country`: `India` | `United States` | `United Kingdom`; `dateOfBirth`: `YYYY-MM-DD`. Email/mobile already used by another account → `409 EMAIL_TAKEN` / `409 MOBILE_TAKEN`. Returns the updated user.

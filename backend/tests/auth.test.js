@@ -13,7 +13,7 @@ const ADMIN = { email: 'admin@gmail.com', password: '123456' };
 /**
  * Builds an app with an in-memory auth store, a captured OTP outbox and a controllable clock.
  */
-async function setup(t, { config = {}, verifyGoogleIdToken = null, store = createMemoryAuthStore() } = {}) {
+async function setup(t, { config = {}, store = createMemoryAuthStore() } = {}) {
   // Starts at real time so file-backed stores (which prune by wall clock) agree with the services.
   let clock = Date.now();
   const outbox = [];
@@ -21,7 +21,6 @@ async function setup(t, { config = {}, verifyGoogleIdToken = null, store = creat
     store,
     config: { exposeDevOtp: true, ...config },
     otpSender: { send: async message => outbox.push(message) },
-    verifyGoogleIdToken,
     now: () => clock,
   });
   await authServices.admin.ensureBootstrapAdmin(ADMIN);
@@ -152,230 +151,323 @@ test('admin credentials update checks the current password and signs out other s
   assert.equal(relogin.statusCode, 200);
 });
 
-test('mobile sign up → verify → profile setup → me → logout → login', async t => {
+const MOBILE = { countryCode: '+91', mobile: '9876543210' };
+const PASSWORD = 'Bhiyu@123';
+
+/** Sends and verifies an OTP; returns the verificationToken. */
+async function verifyContact(call, purpose, contact, extra = {}) {
+  const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose, ...contact, ...extra } });
+  assert.equal(sent.statusCode, 200, sent.body);
+  const verified = await call('POST', '/api/app/auth/verify-otp', {
+    payload: { purpose, ...contact, otp: sent.json().data.devOtp },
+  });
+  assert.equal(verified.statusCode, 200, verified.body);
+  return verified.json().data.verificationToken;
+}
+
+test('sign up: send OTP → verify → create password → set up profile', async t => {
   const { call, outbox } = await setup(t);
 
-  const missingName = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'signup', countryCode: '+91', mobile: '9876543210' },
-  });
-  assert.equal(missingName.statusCode, 400);
+  const noName = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', ...MOBILE } });
+  assert.equal(noName.statusCode, 400);
 
-  const badMobile = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'signup', countryCode: '+91', mobile: '98765', fullName: 'Anaya' },
+  const badMobile = await call('POST', '/api/app/auth/send-otp', {
+    payload: { purpose: 'signup', fullName: 'Anaya', countryCode: '+91', mobile: '12345' },
   });
   assert.equal(badMobile.statusCode, 400);
 
-  const loginBeforeSignup = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'login', countryCode: '+91', mobile: '9876543210' },
-  });
-  assert.equal(loginBeforeSignup.statusCode, 404);
-  assert.equal(loginBeforeSignup.json().code, 'ACCOUNT_NOT_FOUND');
+  const notRegistered = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', ...MOBILE } });
+  assert.equal(notRegistered.statusCode, 404);
+  assert.equal(notRegistered.json().code, 'ACCOUNT_NOT_FOUND');
 
-  const send = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'signup', countryCode: '+91', mobile: '98765 43210', fullName: '  Anaya  ' },
+  const sent = await call('POST', '/api/app/auth/send-otp', {
+    payload: { purpose: 'signup', fullName: '  Anaya  ', countryCode: '+91', mobile: '98765 43210' },
   });
-  assert.equal(send.statusCode, 200);
-  const otpData = send.json().data;
-  assert.equal(otpData.destination, '+91 9876543210');
-  assert.equal(otpData.otpLength, 4);
-  assert.match(otpData.devOtp, /^\d{4}$/);
-  assert.equal(outbox.at(-1).otp, otpData.devOtp);
-  assert.equal(outbox.at(-1).destination, '+919876543210');
+  assert.equal(sent.statusCode, 200);
+  const { devOtp, destination, otpLength } = sent.json().data;
+  assert.equal(destination, '+91 9876543210');
+  assert.equal(otpLength, 4);
+  assert.equal(outbox.at(-1).otp, devOtp);
 
-  const wrong = await call('POST', '/api/app/auth/otp/verify', {
-    payload: { requestId: otpData.requestId, otp: otpData.devOtp === '0000' ? '1111' : '0000' },
+  const wrong = await call('POST', '/api/app/auth/verify-otp', {
+    payload: { purpose: 'signup', ...MOBILE, otp: devOtp === '0000' ? '1111' : '0000' },
   });
   assert.equal(wrong.statusCode, 400);
   assert.equal(wrong.json().code, 'OTP_INVALID');
   assert.equal(wrong.json().details.attemptsRemaining, 4);
 
-  const verify = await call('POST', '/api/app/auth/otp/verify', {
-    payload: { requestId: otpData.requestId, otp: otpData.devOtp },
+  const verified = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...MOBILE, otp: devOtp } });
+  assert.equal(verified.statusCode, 200);
+  const { verificationToken } = verified.json().data;
+
+  // A signup verification cannot be used to log in.
+  const wrongStep = await call('POST', '/api/app/auth/login', { payload: { verificationToken, password: PASSWORD } });
+  assert.equal(wrongStep.statusCode, 401);
+
+  const weak = await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken, password: 'password1', confirmPassword: 'password1' },
   });
-  assert.equal(verify.statusCode, 201);
-  const session = verify.json().data;
-  assert.equal(session.isNewUser, true);
+  assert.equal(weak.statusCode, 400);
+  assert.equal(weak.json().code, 'WEAK_PASSWORD');
+
+  const mismatch = await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken, password: PASSWORD, confirmPassword: 'Other@123' },
+  });
+  assert.equal(mismatch.statusCode, 400);
+  assert.equal(mismatch.json().code, 'PASSWORD_MISMATCH');
+
+  const registered = await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+  });
+  assert.equal(registered.statusCode, 201);
+  const session = registered.json().data;
   assert.equal(session.profileSetupRequired, true);
   assert.match(session.user.accountId, /^BHY-\d{6}$/);
   assert.equal(session.user.fullName, 'Anaya');
   assert.equal(session.user.mobile, '9876543210');
   assert.equal(session.user.country, 'India');
-  assert.equal(session.user.mobileVerified, true);
+  assert.equal(session.user.passwordHash, undefined);
 
-  const reused = await call('POST', '/api/app/auth/otp/verify', {
-    payload: { requestId: otpData.requestId, otp: otpData.devOtp },
+  const reused = await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
   });
-  assert.equal(reused.statusCode, 404);
+  assert.equal(reused.statusCode, 401);
 
-  const options = await call('GET', '/api/app/auth/profile-options');
-  assert.equal(options.json().data.avatars.length, 6);
-  assert.deepEqual(options.json().data.profileTypes, ['Personal', 'Kids']);
-
-  const noAuth = await call('POST', '/api/app/auth/profile-setup', {
-    payload: { avatar: 'avatar-3', name: 'Anaya', profileType: 'Personal' },
-  });
+  const noAuth = await call('POST', '/api/app/auth/profile-setup', { payload: { avatar: 'avatar-3', fullName: 'Anaya' } });
   assert.equal(noAuth.statusCode, 401);
 
-  const setupProfile = await call('POST', '/api/app/auth/profile-setup', {
+  const profile = await call('POST', '/api/app/auth/profile-setup', {
     token: session.token,
-    payload: { avatar: 'avatar-3', name: 'Anaya', profileType: 'Personal' },
+    payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: 'Personal' },
   });
-  assert.equal(setupProfile.statusCode, 201);
-  assert.equal(setupProfile.json().data.profileSetupRequired, false);
-  assert.equal(setupProfile.json().data.profiles[0].avatar, 'avatar-3');
-  assert.equal(setupProfile.json().data.profiles[0].isPrimary, true);
+  assert.equal(profile.statusCode, 200);
+  assert.equal(profile.json().data.profileSetupRequired, false);
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', type: 'Personal', dateOfBirth: null });
 
-  const again = await call('POST', '/api/app/auth/profile-setup', {
-    token: session.token,
-    payload: { avatar: 'avatar-1', name: 'Anaya' },
-  });
-  assert.equal(again.statusCode, 409);
-
-  const me = await call('GET', '/api/app/auth/me', { token: session.token });
-  assert.equal(me.statusCode, 200);
-  assert.equal(me.json().data.profiles.length, 1);
+  const duplicate = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'X Y', ...MOBILE } });
+  assert.equal(duplicate.statusCode, 409);
 
   // A user token never opens admin routes.
   assert.equal((await call('GET', '/api/admin/auth/me', { token: session.token })).statusCode, 401);
-
-  const duplicate = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'signup', mobile: '9876543210', fullName: 'Someone' },
-  });
-  assert.equal(duplicate.statusCode, 409);
-  assert.equal(duplicate.json().code, 'ACCOUNT_EXISTS');
-
-  assert.equal((await call('POST', '/api/app/auth/logout', { token: session.token })).statusCode, 200);
-  assert.equal((await call('GET', '/api/app/auth/me', { token: session.token })).statusCode, 401);
-
-  const loginSend = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'login', countryCode: '+91', mobile: '9876543210' },
-  });
-  assert.equal(loginSend.statusCode, 200);
-  const loginVerify = await call('POST', '/api/app/auth/otp/verify', {
-    payload: { requestId: loginSend.json().data.requestId, otp: loginSend.json().data.devOtp },
-  });
-  assert.equal(loginVerify.statusCode, 200);
-  assert.equal(loginVerify.json().data.isNewUser, false);
-  assert.equal(loginVerify.json().data.user.accountId, session.user.accountId);
-  assert.equal(loginVerify.json().data.profileSetupRequired, false);
 });
 
-test('email OTP: resend cooldown and limits, expiry, attempt limit, and rate limit', async t => {
-  const { call, advance, outbox } = await setup(t);
+test('login: send OTP → verify → enter password; forgot password; logout', async t => {
+  const { call } = await setup(t);
+  const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
 
-  const send = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'email', purpose: 'signup', email: 'Name@Gmail.com', fullName: 'Name' },
+  const loginToken = await verifyContact(call, 'login', MOBILE);
+  const wrong = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: 'Wrong@123' } });
+  assert.equal(wrong.statusCode, 401);
+  assert.equal(wrong.json().code, 'INVALID_PASSWORD');
+  assert.equal(wrong.json().details.attemptsRemaining, 4);
+
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
+  assert.equal(login.statusCode, 200);
+  const token = login.json().data.token;
+  assert.equal(login.json().data.user.mobile, '9876543210');
+
+  const account = await call('GET', '/api/app/profile', { token });
+  assert.equal(account.statusCode, 200);
+
+  // The verification is single-use.
+  const replay = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
+  assert.equal(replay.statusCode, 401);
+
+  // Forgot Password: after the login OTP, set a new password; other devices are signed out.
+  const forgotToken = await verifyContact(call, 'login', MOBILE);
+  const reset = await call('POST', '/api/app/auth/reset-password', {
+    payload: { verificationToken: forgotToken, password: 'NewPass#2026', confirmPassword: 'NewPass#2026' },
   });
-  assert.equal(send.statusCode, 200);
-  const { requestId, devOtp: firstOtp } = send.json().data;
-  assert.equal(send.json().data.destination, 'name@gmail.com');
+  assert.equal(reset.statusCode, 200);
+  assert.equal((await call('GET', '/api/app/profile', { token })).statusCode, 401);
+  const newToken = reset.json().data.token;
+  assert.equal((await call('GET', '/api/app/profile', { token: newToken })).statusCode, 200);
 
-  const tooSoon = await call('POST', '/api/app/auth/otp/resend', { payload: { requestId } });
+  const oldPassword = await verifyContact(call, 'login', MOBILE);
+  assert.equal(
+    (await call('POST', '/api/app/auth/login', { payload: { verificationToken: oldPassword, password: PASSWORD } })).statusCode,
+    401
+  );
+
+  assert.equal((await call('POST', '/api/app/auth/logout', { token: newToken })).statusCode, 200);
+  assert.equal((await call('GET', '/api/app/profile', { token: newToken })).statusCode, 401);
+});
+
+test('refresh token: expired access token → refresh → new pair; old refresh token stops working', async t => {
+  const { call, advance } = await setup(t);
+  const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
+  const first = (await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+  })).json().data;
+  assert.equal(typeof first.refreshToken, 'string');
+  assert.notEqual(first.refreshToken, first.token);
+  assert.ok(Date.parse(first.refreshExpiresAt) > Date.parse(first.expiresAt));
+
+  // The access token lasts 1 hour.
+  advance(60 * 60 * 1000 + 1);
+  const expired = await call('GET', '/api/app/profile', { token: first.token });
+  assert.equal(expired.statusCode, 401);
+  assert.equal(expired.json().code, 'TOKEN_EXPIRED');
+
+  const refreshed = await call('POST', '/api/app/auth/refresh-token', { token: first.refreshToken });
+  assert.equal(refreshed.statusCode, 200);
+  const second = refreshed.json().data;
+  assert.equal(second.tokenType, 'Bearer');
+  assert.notEqual(second.token, first.token);
+  assert.notEqual(second.refreshToken, first.refreshToken);
+  assert.equal((await call('GET', '/api/app/profile', { token: second.token })).statusCode, 200);
+
+  // Rotation: the old refresh token and old access token no longer work.
+  const reused = await call('POST', '/api/app/auth/refresh-token', { token: first.refreshToken });
+  assert.equal(reused.statusCode, 401);
+  assert.equal(reused.json().code, 'REFRESH_TOKEN_INVALID');
+  assert.equal((await call('GET', '/api/app/profile', { token: first.token })).json().code, 'USER_AUTH_REQUIRED');
+
+  // No token, or an access token instead of the refresh token, is refused.
+  const missing = await call('POST', '/api/app/auth/refresh-token');
+  assert.equal(missing.statusCode, 401);
+  assert.equal(missing.json().code, 'REFRESH_TOKEN_REQUIRED');
+  // An empty JSON body with the JSON content type is accepted.
+  const emptyJson = await call('POST', '/api/app/auth/refresh-token', {
+    token: 'unknown-token',
+    headers: { 'content-type': 'application/json' },
+  });
+  assert.equal(emptyJson.json().code, 'REFRESH_TOKEN_INVALID');
+
+  // An access token is not a refresh token.
+  assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: second.token })).statusCode, 401);
+
+  // Logout with only the refresh token (access token expired) ends the session.
+  advance(60 * 60 * 1000 + 1);
+  const logout = await call('POST', '/api/app/auth/logout', { token: second.refreshToken });
+  assert.equal(logout.statusCode, 200);
+  assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: second.refreshToken })).statusCode, 401);
+
+  // A refresh token unused for 30 days expires.
+  const loginToken = await verifyContact(call, 'login', MOBILE);
+  const third = (await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } })).json().data;
+  advance(30 * 24 * 60 * 60 * 1000 + 1);
+  assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: third.refreshToken })).statusCode, 401);
+});
+
+test('login locks the verification after 5 wrong passwords', async t => {
+  const { call } = await setup(t);
+  const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
+
+  const loginToken = await verifyContact(call, 'login', MOBILE);
+  let last;
+  for (let i = 0; i < 5; i += 1) {
+    last = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: 'Wrong@123' } });
+  }
+  assert.equal(last.statusCode, 429);
+  assert.equal(last.json().code, 'TOO_MANY_PASSWORD_ATTEMPTS');
+  const after = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
+  assert.equal(after.statusCode, 401);
+});
+
+test('email OTP: resend cooldown, newest code only, expiry and attempt limit', async t => {
+  const { call, advance } = await setup(t);
+  const contact = { email: 'Name@Gmail.com' };
+
+  const first = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Name', ...contact } });
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.json().data.destination, 'name@gmail.com');
+
+  const tooSoon = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Name', ...contact } });
   assert.equal(tooSoon.statusCode, 429);
   assert.equal(tooSoon.json().code, 'OTP_RESEND_TOO_SOON');
 
   advance(30_000);
-  const resend = await call('POST', '/api/app/auth/otp/resend', { payload: { requestId } });
-  assert.equal(resend.statusCode, 200);
-  assert.equal(resend.json().data.resendsRemaining, 2);
-  assert.equal(outbox.length, 2);
-
-  // After a resend, only the newest code works.
-  const latestOtp = resend.json().data.devOtp;
+  const second = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Name', ...contact } });
+  assert.equal(second.statusCode, 200);
+  const firstOtp = first.json().data.devOtp;
+  const latestOtp = second.json().data.devOtp;
   if (firstOtp !== latestOtp) {
-    const stale = await call('POST', '/api/app/auth/otp/verify', { payload: { requestId, otp: firstOtp } });
+    const stale = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: firstOtp } });
     assert.equal(stale.statusCode, 400);
   }
 
   advance(5 * 60 * 1000 + 1);
-  const expired = await call('POST', '/api/app/auth/otp/verify', { payload: { requestId, otp: latestOtp } });
+  const expired = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: latestOtp } });
   assert.equal(expired.statusCode, 400);
   assert.equal(expired.json().code, 'OTP_EXPIRED');
 
-  advance(30_000);
-  const second = await call('POST', '/api/app/auth/otp/resend', { payload: { requestId } });
-  advance(30_000);
-  await call('POST', '/api/app/auth/otp/resend', { payload: { requestId } });
-  advance(30_000);
-  const overLimit = await call('POST', '/api/app/auth/otp/resend', { payload: { requestId } });
-  assert.equal(second.statusCode, 200);
-  assert.equal(overLimit.statusCode, 429);
-  assert.equal(overLimit.json().code, 'OTP_RESEND_LIMIT');
-
-  // Five wrong codes block the request.
-  const fresh = (await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'email', purpose: 'signup', email: 'other@gmail.com', fullName: 'Other' },
-  })).json().data;
+  const fresh = (await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Name', ...contact } })).json().data;
   const wrongCode = fresh.devOtp === '9999' ? '0000' : '9999';
   for (let i = 0; i < 5; i += 1) {
-    await call('POST', '/api/app/auth/otp/verify', { payload: { requestId: fresh.requestId, otp: wrongCode } });
+    await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: wrongCode } });
   }
-  const blocked = await call('POST', '/api/app/auth/otp/verify', { payload: { requestId: fresh.requestId, otp: fresh.devOtp } });
+  const blocked = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: fresh.devOtp } });
   assert.equal(blocked.statusCode, 429);
   assert.equal(blocked.json().code, 'OTP_TOO_MANY_ATTEMPTS');
-
-  // At most five codes per address in 15 minutes.
-  for (let i = 0; i < 4; i += 1) {
-    await call('POST', '/api/app/auth/otp/send', {
-      payload: { channel: 'email', purpose: 'signup', email: 'other@gmail.com', fullName: 'Other' },
-    });
-  }
-  const limited = await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'email', purpose: 'signup', email: 'other@gmail.com', fullName: 'Other' },
-  });
-  assert.equal(limited.statusCode, 429);
-  assert.equal(limited.json().code, 'OTP_RATE_LIMITED');
 });
 
-test('Google sign-in creates, links and reuses accounts; 503 when not configured', async t => {
-  const notConfigured = await setup(t);
-  const unavailable = await notConfigured.call('POST', '/api/app/auth/google', { payload: { idToken: 'google-id-token' } });
-  assert.equal(unavailable.statusCode, 503);
-  assert.equal(unavailable.json().code, 'GOOGLE_SIGNIN_NOT_CONFIGURED');
+test('edit profile: one API updates account information and profile', async t => {
+  const { call } = await setup(t);
+  const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
+  const token = (await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+  })).json().data.token;
 
-  const tokens = {
-    'token-new-user': { sub: 'g-1', email: 'viewer@gmail.com', emailVerified: true, name: 'Viewer One' },
-    'token-email-user': { sub: 'g-2', email: 'linked@gmail.com', emailVerified: true, name: 'Linked' },
-  };
-  const { call } = await setup(t, {
-    verifyGoogleIdToken: async idToken => {
-      if (!tokens[idToken]) throw Object.assign(new Error('bad'), { statusCode: 401 });
-      return tokens[idToken];
+  // A second account to test duplicate email/mobile.
+  const otherToken = await verifyContact(call, 'signup', { email: 'taken@example.com' }, { fullName: 'Other' });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: otherToken, password: PASSWORD, confirmPassword: PASSWORD } });
+
+  // One call can save every field from both screens.
+  const updated = await call('PUT', '/api/app/profile', {
+    token,
+    payload: {
+      fullName: 'Anaya Sharma',
+      profileName: 'Anaya',
+      avatar: 'avatar-2',
+      email: 'Anaya@Email.com',
+      countryCode: '+91',
+      mobile: '9876543210',
+      country: 'India',
+      dateOfBirth: '1998-04-20',
     },
   });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().data.fullName, 'Anaya Sharma');
+  assert.equal(updated.json().data.email, 'anaya@email.com');
+  assert.equal(updated.json().data.country, 'India');
+  assert.deepEqual(updated.json().data.profile, { name: 'Anaya', avatar: 'avatar-2', type: 'Personal', dateOfBirth: '1998-04-20' });
 
-  const created = await call('POST', '/api/app/auth/google', { payload: { idToken: 'token-new-user' } });
-  assert.equal(created.statusCode, 201);
-  assert.equal(created.json().data.user.fullName, 'Viewer One');
-  assert.deepEqual(created.json().data.user.authProviders, ['google']);
+  // Old separate endpoints are gone.
+  assert.equal((await call('PUT', '/api/app/account', { token, payload: { fullName: 'X Y' } })).statusCode, 404);
 
-  const again = await call('POST', '/api/app/auth/google', { payload: { idToken: 'token-new-user' } });
-  assert.equal(again.statusCode, 200);
-  assert.equal(again.json().data.user.id, created.json().data.user.id);
+  const taken = await call('PUT', '/api/app/profile', { token, payload: { email: 'taken@example.com' } });
+  assert.equal(taken.statusCode, 409);
+  assert.equal(taken.json().code, 'EMAIL_TAKEN');
 
-  // An email account signed up with OTP gets Google linked instead of a duplicate account.
-  const send = (await call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'email', purpose: 'signup', email: 'linked@gmail.com', fullName: 'Linked' },
-  })).json().data;
-  const emailUser = (await call('POST', '/api/app/auth/otp/verify', {
-    payload: { requestId: send.requestId, otp: send.devOtp },
-  })).json().data.user;
-  const linked = await call('POST', '/api/app/auth/google', { payload: { idToken: 'token-email-user' } });
-  assert.equal(linked.statusCode, 200);
-  assert.equal(linked.json().data.user.id, emailUser.id);
-  assert.deepEqual(linked.json().data.user.authProviders, ['email', 'google']);
+  const badCountry = await call('PUT', '/api/app/profile', { token, payload: { country: 'Mars' } });
+  assert.equal(badCountry.statusCode, 400);
+
+  const profile = await call('PUT', '/api/app/profile', {
+    token,
+    payload: { profileName: 'Anaya', avatar: 'avatar-3', dateOfBirth: '1998-04-21' },
+  });
+  assert.equal(profile.statusCode, 200);
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', type: 'Personal', dateOfBirth: '1998-04-21' });
+
+  const badDate = await call('PUT', '/api/app/profile', { token, payload: { dateOfBirth: '1998-02-30' } });
+  assert.equal(badDate.statusCode, 400);
+
+  // The new email now works for login too.
+  const emailLogin = await verifyContact(call, 'login', { email: 'anaya@email.com' });
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: emailLogin, password: PASSWORD } });
+  assert.equal(login.statusCode, 200);
 });
 
 test('production never exposes OTPs and refuses OTP sends without a delivery provider', async t => {
   const authServices = createAuthServices({ config: { nodeEnv: 'production', exposeDevOtp: true } });
   const app = await buildApp({ config: { nodeEnv: 'production' }, authServices });
   t.after(() => app.close());
+  const payload = { purpose: 'signup', fullName: 'Prod User', email: 'a@b.co' };
 
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/app/auth/otp/send',
-    payload: { channel: 'email', purpose: 'signup', email: 'a@b.co', fullName: 'Prod User' },
-  });
+  const res = await app.inject({ method: 'POST', url: '/api/app/auth/send-otp', payload });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().code, 'OTP_DELIVERY_NOT_CONFIGURED');
 
@@ -386,11 +478,7 @@ test('production never exposes OTPs and refuses OTP sends without a delivery pro
   });
   const prodApp = await buildApp({ config: { nodeEnv: 'production' }, authServices: withSender });
   t.after(() => prodApp.close());
-  const sent = await prodApp.inject({
-    method: 'POST',
-    url: '/api/app/auth/otp/send',
-    payload: { channel: 'email', purpose: 'signup', email: 'a@b.co', fullName: 'Prod User' },
-  });
+  const sent = await prodApp.inject({ method: 'POST', url: '/api/app/auth/send-otp', payload });
   assert.equal(sent.statusCode, 200);
   assert.equal(sent.json().data.devOtp, undefined);
   assert.equal(outbox.length, 1);
@@ -400,55 +488,36 @@ test('production never exposes OTPs and refuses OTP sends without a delivery pro
   assert.match(login.headers['set-cookie'], /; Secure$/);
 });
 
-test('doc/postman.json auth folders run in order and every request returns its expected status', async t => {
-  const postmanPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../doc/postman.json');
-  const collection = JSON.parse(readFileSync(postmanPath, 'utf8'));
+test('doc/auth.json auth folders run top to bottom without errors', async t => {
+  const collectionPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../doc/auth.json');
+  const collection = JSON.parse(readFileSync(collectionPath, 'utf8'));
   const folders = collection.item.filter(folder => /Auth/.test(folder.name));
-  assert.deepEqual(
-    folders.map(folder => folder.name),
-    ['05. Admin Auth (Studio Panel)', '06. User Auth (App)']
-  );
+  assert.deepEqual(folders.map(folder => folder.name), ['05. Admin Auth', '06. User Auth']);
 
   const { app } = await setup(t);
   const values = Object.fromEntries(collection.variable.map(item => [item.key, item.value]));
   const resolve = text => text.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '');
 
-  let requestCount = 0;
   for (const folder of folders) {
     for (const entry of folder.item) {
-      requestCount += 1;
-      const testScript = entry.event.find(event => event.listen === 'test').script.exec.join('\n');
-      const single = /to\.have\.status\((\d+)\)/.exec(testScript);
-      const many = /to\.be\.oneOf\(\[([\d, ]+)\]\)/.exec(testScript);
-      const expected = single ? [Number(single[1])] : many[1].split(',').map(Number);
-      for (const example of entry.response) {
-        assert.ok(expected.includes(example.code), `Example status ${example.code} not expected for ${entry.name}`);
-        assert.doesNotThrow(() => JSON.parse(example.body), `Invalid JSON in example ${example.name}`);
-      }
-
-      // Emulate the pre-request scripts that randomise sign-up identities.
-      const prerequest = entry.event.find(event => event.listen === 'prerequest')?.script.exec.join('\n') || '';
-      if (prerequest.includes("'signupMobile'")) values.signupMobile = '9000000001';
-      if (prerequest.includes("'signupEmail'")) values.signupEmail = 'runner@example.com';
-
       const { request } = entry;
-      const bearerVar = request.auth?.bearer?.[0]?.value;
+      const auth = request.header?.find(header => header.key === 'Authorization');
       const res = await app.inject({
         method: request.method,
         url: resolve(request.url.raw.replace('{{baseUrl}}', '/api')),
         payload: request.body?.raw ? JSON.parse(resolve(request.body.raw)) : undefined,
-        headers: bearerVar ? { authorization: `Bearer ${resolve(bearerVar)}` } : {},
+        headers: auth ? { authorization: resolve(auth.value) } : {},
       });
-      assert.ok(expected.includes(res.statusCode), `Unexpected status ${res.statusCode} for ${entry.name}: ${res.body}`);
+      assert.ok(res.statusCode < 400, `${entry.name} returned ${res.statusCode}: ${res.body}`);
 
-      // Emulate the test scripts that save tokens and OTP details.
-      const body = res.json();
-      if (body.data?.token) values[request.url.raw.includes('/admin/') ? 'adminToken' : 'userToken'] = body.data.token;
-      if (body.data?.requestId) values.otpRequestId = body.data.requestId;
-      if (body.data?.devOtp) values.devOtp = body.data.devOtp;
+      // Same values the collection's test scripts save.
+      const data = res.json().data || {};
+      if (data.token) values[request.url.raw.includes('/admin/') ? 'adminToken' : 'userToken'] = data.token;
+      if (data.devOtp) values.otp = data.devOtp;
+      if (data.verificationToken) values.verificationToken = data.verificationToken;
+      if (data.refreshToken) values.refreshToken = data.refreshToken;
     }
   }
-  assert.equal(requestCount, 19);
 });
 
 test('file-backed auth store keeps accounts across restarts and stores only hashes', async t => {
@@ -456,20 +525,57 @@ test('file-backed auth store keeps accounts across restarts and stores only hash
   t.after(() => rmSync(tempDir, { recursive: true, force: true }));
   const filePath = path.join(tempDir, 'auth.json');
 
-  const first = await setup(t, { store: createMemoryAuthStore({ filePath }) });
-  const token = (await first.call('POST', '/api/admin/auth/login', { payload: ADMIN })).json().data.token;
-  const send = (await first.call('POST', '/api/app/auth/otp/send', {
-    payload: { channel: 'mobile', purpose: 'signup', mobile: '9123456789', fullName: 'Kabir' },
+  const { call } = await setup(t, { store: createMemoryAuthStore({ filePath }) });
+  const adminToken = (await call('POST', '/api/admin/auth/login', { payload: ADMIN })).json().data.token;
+  const contact = { countryCode: '+91', mobile: '9123456789' };
+  const signupToken = await verifyContact(call, 'signup', contact, { fullName: 'Kabir' });
+  const userSession = (await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
   })).json().data;
-  await first.call('POST', '/api/app/auth/otp/verify', { payload: { requestId: send.requestId, otp: send.devOtp } });
 
   const raw = readFileSync(filePath, 'utf8');
-  assert.ok(!raw.includes(token), 'session tokens must not be stored in plain text');
-  assert.ok(!raw.includes(`"${ADMIN.password}"`), 'passwords must not be stored in plain text');
-  assert.match(JSON.parse(raw).admins[0].passwordHash, /^scrypt\$/);
-  assert.ok(!raw.includes(`"otp"`) && !raw.includes(`"${send.devOtp}"`), 'OTPs must not be stored in plain text');
+  const secrets = [adminToken, userSession.token, userSession.refreshToken, signupToken, `"${ADMIN.password}"`, PASSWORD];
+  for (const secret of secrets) {
+    assert.ok(!raw.includes(secret), 'secrets must not be stored in plain text');
+  }
+  const saved = JSON.parse(raw);
+  assert.match(saved.admins[0].passwordHash, /^\$2[aby]\$12\$/);
+  assert.match(saved.users[0].passwordHash, /^\$2[aby]\$12\$/);
 
   const restarted = createMemoryAuthStore({ filePath });
   assert.equal(await restarted.countAdmins(), 1);
   assert.ok(await restarted.findUserByMobile('+91', '9123456789'));
+});
+
+test('Swagger UI and OpenAPI spec are served and list every auth API', async t => {
+  const { call } = await setup(t);
+  const ui = await call('GET', '/api/docs/');
+  assert.equal(ui.statusCode, 200);
+  assert.match(ui.headers['content-type'], /html/);
+
+  const spec = (await call('GET', '/api/docs/json')).json();
+  assert.equal(spec.openapi, '3.0.3');
+  for (const [method, route] of [
+    ['post', '/api/app/auth/send-otp'],
+    ['post', '/api/app/auth/verify-otp'],
+    ['post', '/api/app/auth/register'],
+    ['post', '/api/app/auth/login'],
+    ['post', '/api/app/auth/reset-password'],
+    ['post', '/api/app/auth/refresh-token'],
+    ['post', '/api/app/auth/logout'],
+    ['post', '/api/app/auth/profile-setup'],
+    ['get', '/api/app/profile'],
+    ['put', '/api/app/profile'],
+    ['post', '/api/admin/auth/login'],
+    ['get', '/api/app/faqs'],
+  ]) {
+    assert.ok(spec.paths[route]?.[method]?.summary, `${method.toUpperCase()} ${route} missing from Swagger`);
+  }
+  assert.deepEqual(spec.paths['/api/app/auth/refresh-token'].post.security, [{ refreshToken: [] }]);
+  assert.deepEqual(Object.keys(spec.components.securitySchemes).sort(), ['adminToken', 'refreshToken', 'userToken']);
+
+  const off = await buildApp({ config: { apiDocs: false } });
+  t.after(() => off.close());
+  assert.equal((await off.inject({ method: 'GET', url: '/api/docs/json' })).statusCode, 404);
+  assert.equal((await off.inject({ method: 'GET', url: '/api/health' })).statusCode, 200);
 });

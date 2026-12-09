@@ -67,7 +67,7 @@ export class TooManyRequestsError extends AppError {
 }
 
 /**
- * Raised when a dependency the endpoint needs (OTP delivery, Google sign-in) is not configured.
+ * Raised when a dependency the endpoint needs (such as OTP delivery) is not configured.
  */
 export class ServiceUnavailableError extends AppError {
   constructor(message = 'This service is not available right now.', code = 'SERVICE_UNAVAILABLE', details) {

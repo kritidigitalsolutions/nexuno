@@ -1,0 +1,307 @@
+/**
+ * Shared JSON schemas for the catalog, library, subscription, notification and preference APIs.
+ * They validate requests, filter responses and are shown in Swagger (/api/docs).
+ */
+const str = { type: 'string' };
+const nstr = { type: ['string', 'null'] };
+const num = { type: 'number' };
+const int = { type: 'integer' };
+const bool = { type: 'boolean' };
+const strings = { type: 'array', items: str };
+
+export const objectId = { type: 'string', pattern: '^[a-fA-F0-9]{24}$', description: 'MongoDB id' };
+
+export const mediaRef = {
+  type: ['object', 'null'],
+  properties: { url: str, format: { type: 'string', description: 'auto | hls | dash | file | image | vtt' } },
+};
+
+export const ok = (data, description) => ({
+  type: 'object',
+  ...(description ? { description } : {}),
+  properties: { success: bool, message: str, data },
+});
+export const okMessage = { type: 'object', properties: { success: bool, message: str } };
+
+const cardProperties = {
+  id: str,
+  slug: str,
+  title: str,
+  type: { type: 'string', enum: ['film', 'series', 'documentary', 'short'] },
+  poster: mediaRef,
+  thumbnail: mediaRef,
+  ageRating: nstr,
+  releaseYear: { type: ['integer', 'null'] },
+  language: nstr,
+  genres: strings,
+  access: { type: 'string', enum: ['free', 'subscription'] },
+  runtimeMinutes: num,
+  totalSeasons: int,
+  totalEpisodes: int,
+};
+
+const episodeProperties = {
+  id: str,
+  seasonNumber: int,
+  episodeNumber: int,
+  title: str,
+  description: str,
+  runtimeMinutes: num,
+  thumbnail: mediaRef,
+};
+
+const progressSchema = {
+  type: ['object', 'null'],
+  properties: {
+    episodeId: nstr,
+    positionSeconds: num,
+    durationSeconds: num,
+    completed: bool,
+    lastWatchedAt: nstr,
+  },
+};
+
+export const card = { $ref: 'ContentCard#' };
+export const episode = { $ref: 'Episode#' };
+export const episodeOrNull = { type: ['object', 'null'], properties: episodeProperties };
+export const cardWith = extra => ({ type: 'object', properties: { ...cardProperties, ...extra } });
+export const cardWithProgress = cardWith({ progress: progressSchema });
+export const progress = progressSchema;
+
+export const page = items => ({
+  type: 'object',
+  properties: { items: { type: 'array', items }, page: int, limit: int, total: { type: ['integer', 'null'] }, hasMore: bool },
+});
+
+export const pagingQuery = {
+  page: { type: 'integer', minimum: 1, default: 1 },
+  limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+};
+
+const planProperties = {
+  id: str,
+  name: str,
+  description: str,
+  price: num,
+  currency: str,
+  cycle: { type: 'string', enum: ['monthly', 'yearly'] },
+  durationDays: int,
+  videoQuality: str,
+  screens: int,
+  devices: int,
+  downloads: bool,
+  kidsProfiles: bool,
+  features: strings,
+  isRecommended: bool,
+};
+
+const subscriptionProperties = {
+  id: str,
+  planId: str,
+  planName: str,
+  planCycle: str,
+  status: { type: 'string', enum: ['pending', 'active', 'cancelled', 'expired', 'failed'] },
+  amount: num,
+  taxAmount: num,
+  totalAmount: num,
+  currency: str,
+  paymentMethod: str,
+  startDate: nstr,
+  endDate: nstr,
+  nextBillingDate: nstr,
+};
+
+export const plan = { $ref: 'Plan#' };
+export const planOrNull = { type: ['object', 'null'], properties: planProperties };
+export const subscription = { $ref: 'Subscription#' };
+export const subscriptionOrNull = { type: ['object', 'null'], properties: subscriptionProperties };
+
+export const preferencesSchema = {
+  $id: 'Preferences',
+  type: 'object',
+  properties: {
+    playback: {
+      type: 'object',
+      properties: {
+        videoQuality: str,
+        autoplayNextEpisode: bool,
+        skipIntro: bool,
+        previewAutoplay: bool,
+        pictureInPicture: bool,
+        audioLanguage: str,
+        subtitleLanguage: str,
+        alwaysShowSubtitles: bool,
+        dataSaver: bool,
+      },
+    },
+    notifications: {
+      type: 'object',
+      properties: { all: bool, newReleases: bool, newEpisodes: bool, continueWatching: bool, billing: bool, offers: bool },
+    },
+    language: { type: 'object', properties: { appLanguage: str, contentLanguages: strings } },
+    parental: {
+      type: 'object',
+      properties: { enabled: bool, allowedRating: str, requirePinForMature: bool, kidsProfileLock: bool, pinSet: bool },
+    },
+    theme: { type: 'string', enum: ['dark', 'light'] },
+  },
+};
+
+const adminAsset = {
+  type: ['object', 'null'],
+  properties: { kind: { type: 'string', enum: ['url'] }, url: str, format: str, id: str, name: str },
+};
+
+/** Studio Panel title (frontend catalogModel.initialContent). */
+export const adminTitleProperties = {
+  id: str,
+  etag: str,
+  slug: str,
+  name: str,
+  type: { type: 'string', enum: ['Film', 'Series', 'Documentary', 'Short'] },
+  genre: { type: 'string', description: 'Comma-separated' },
+  language: str,
+  synopsis: str,
+  originalTitle: str,
+  releaseDate: { type: 'string', description: 'YYYY-MM-DD' },
+  rating: { type: 'string', enum: ['', 'U', 'U/A 7+', 'U/A 13+', 'U/A 16+', 'A'] },
+  runtime: { type: ['integer', 'string'], description: 'Minutes' },
+  cast: { type: 'string', description: 'Comma-separated names' },
+  director: str,
+  producer: str,
+  tags: { type: 'string', description: 'Comma-separated' },
+  categoryId: str,
+  status: { type: 'string', enum: ['Draft', 'Scheduled', 'Published'] },
+  publishAt: str,
+  access: { type: 'string', enum: ['Subscription', 'Free'] },
+  territories: str,
+  featured: bool,
+  bannerPriority: int,
+  assets: {
+    type: 'object',
+    properties: { main: adminAsset, trailer: adminAsset, poster: adminAsset, thumbnail: adminAsset },
+  },
+  episodes: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        id: str,
+        season: { type: ['integer', 'string'] },
+        number: { type: ['integer', 'string'] },
+        name: str,
+        runtime: { type: ['integer', 'string'] },
+        synopsis: str,
+        video: adminAsset,
+        thumbnail: adminAsset,
+      },
+    },
+  },
+  subtitles: {
+    type: 'array',
+    items: { type: 'object', properties: { id: str, language: str, label: str, file: adminAsset } },
+  },
+  views: int,
+  createdAt: nstr,
+  updatedAt: nstr,
+};
+
+const readOnlyTitleKeys = ['id', 'etag', 'slug', 'views', 'createdAt', 'updatedAt'];
+export const adminTitleBody = {
+  type: 'object',
+  properties: Object.fromEntries(Object.entries(adminTitleProperties).filter(([key]) => !readOnlyTitleKeys.includes(key))),
+};
+
+export const adminCategoryProperties = {
+  id: str,
+  name: str,
+  slug: str,
+  description: str,
+  order: int,
+  state: { type: 'string', enum: ['Visible', 'Hidden'] },
+  curatedTitleIds: strings,
+  titleCount: int,
+  updatedAt: nstr,
+};
+
+export const adminPlanProperties = {
+  id: str,
+  name: str,
+  amount: num,
+  currency: str,
+  cycle: { type: 'string', enum: ['Monthly', 'Yearly'] },
+  durationDays: int,
+  quality: { type: 'string', enum: ['360p', '480p', '720p', '1080p', '4K'] },
+  screens: int,
+  devices: int,
+  downloads: bool,
+  kids: bool,
+  features: strings,
+  recommended: bool,
+  sortOrder: int,
+  state: { type: 'string', enum: ['Active', 'Archived'] },
+  description: str,
+  updatedAt: nstr,
+};
+
+export const adminNotificationProperties = {
+  id: str,
+  name: str,
+  message: str,
+  type: { type: 'string', enum: ['New Releases', 'Episodes', 'Subscriptions', 'Offers', 'Continue Watching'] },
+  audience: { type: 'string', enum: ['All users', 'Subscribers'] },
+  state: { type: 'string', enum: ['Draft', 'Published'] },
+  contentId: nstr,
+  publishedAt: nstr,
+  updated: str,
+};
+
+export const adminUserProperties = {
+  id: str,
+  accountId: str,
+  name: str,
+  email: str,
+  mobile: str,
+  country: str,
+  language: str,
+  joined: str,
+  state: { type: 'string', enum: ['Active', 'Suspended'] },
+  plan: nstr,
+  planExpiresAt: nstr,
+  lastLoginAt: nstr,
+  lastActiveAt: nstr,
+  loginCount: int,
+};
+
+export const adminSubscriptionProperties = {
+  id: str,
+  user: str,
+  userName: nstr,
+  plan: str,
+  planName: str,
+  state: { type: 'string', enum: ['Pending', 'Active', 'Canceled', 'Expired', 'Failed'] },
+  amount: num,
+  taxAmount: num,
+  totalAmount: num,
+  currency: str,
+  paymentMethod: str,
+  paymentGateway: str,
+  invoiceNumber: nstr,
+  subscribedAt: str,
+  expiresAt: str,
+};
+
+/** Registers the shared schemas once on the root instance (so Swagger lists them as components). */
+export function addCatalogSchemas(fastify) {
+  fastify.addSchema({ $id: 'ContentCard', type: 'object', properties: cardProperties });
+  fastify.addSchema({ $id: 'Episode', type: 'object', properties: episodeProperties });
+  fastify.addSchema({ $id: 'Plan', type: 'object', properties: planProperties });
+  fastify.addSchema({ $id: 'Subscription', type: 'object', properties: subscriptionProperties });
+  fastify.addSchema(preferencesSchema);
+  fastify.addSchema({ $id: 'AdminTitle', type: 'object', properties: adminTitleProperties });
+  fastify.addSchema({ $id: 'AdminCategory', type: 'object', properties: adminCategoryProperties });
+  fastify.addSchema({ $id: 'AdminPlan', type: 'object', properties: adminPlanProperties });
+  fastify.addSchema({ $id: 'AdminNotification', type: 'object', properties: adminNotificationProperties });
+  fastify.addSchema({ $id: 'AdminViewer', type: 'object', properties: adminUserProperties });
+  fastify.addSchema({ $id: 'AdminSubscription', type: 'object', properties: adminSubscriptionProperties });
+}

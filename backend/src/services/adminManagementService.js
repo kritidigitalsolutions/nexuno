@@ -1,0 +1,211 @@
+import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js';
+import { AppUser } from '../models/AppUser.js';
+import { CYCLE_DAYS, Plan, VIDEO_QUALITIES } from '../models/Plan.js';
+import { Subscription } from '../models/Subscription.js';
+import { isObjectId } from './subscriptionService.js';
+
+const toIso = value => (value ? new Date(value).toISOString() : null);
+const toDay = value => (value ? new Date(value).toISOString().slice(0, 10) : '');
+const CYCLE_LABELS = { monthly: 'Monthly', yearly: 'Yearly' };
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Plan in the Studio Panel's shape (`amount`, `cycle` label, `quality`, `kids`, `state`). */
+export function formatAdminPlan(plan) {
+  return {
+    id: String(plan._id),
+    name: plan.name,
+    amount: plan.price,
+    currency: plan.currency,
+    cycle: CYCLE_LABELS[plan.cycle],
+    durationDays: plan.durationDays,
+    quality: plan.videoQuality,
+    screens: plan.screens,
+    devices: plan.devices,
+    downloads: plan.downloads,
+    kids: plan.kidsProfiles,
+    features: plan.features || [],
+    recommended: Boolean(plan.isRecommended),
+    sortOrder: plan.sortOrder,
+    state: plan.isActive ? 'Active' : 'Archived',
+    description: plan.description || '',
+    updatedAt: toIso(plan.updatedAt),
+  };
+}
+
+function formatAdminUser(user, subscription) {
+  return {
+    id: String(user._id),
+    accountId: user.accountId,
+    name: user.fullName || user.profileName || '',
+    email: user.email || '',
+    mobile: user.mobile ? `${user.countryCode || ''} ${user.mobile}` : '',
+    country: user.country || '',
+    language: user.preferences?.language?.appLanguage || 'English',
+    joined: toDay(user.createdAt),
+    state: user.status === 'blocked' ? 'Suspended' : 'Active',
+    plan: subscription?.planName || null,
+    planExpiresAt: toIso(subscription?.endDate),
+    lastLoginAt: toIso(user.lastLoginAt),
+    lastActiveAt: toIso(user.lastActiveAt),
+    loginCount: user.loginCount || 0,
+  };
+}
+
+const SUBSCRIPTION_STATE = { pending: 'Pending', active: 'Active', cancelled: 'Canceled', expired: 'Expired', failed: 'Failed' };
+
+function formatAdminSubscription(row) {
+  return {
+    id: String(row._id),
+    user: String(row.user?._id ?? row.user),
+    userName: row.user?.fullName ?? null,
+    plan: String(row.plan),
+    planName: row.planName,
+    state: SUBSCRIPTION_STATE[row.status],
+    amount: row.amount,
+    taxAmount: row.taxAmount,
+    totalAmount: row.totalAmount,
+    currency: row.currency,
+    paymentMethod: row.paymentMethod,
+    paymentGateway: row.paymentGateway,
+    invoiceNumber: row.invoiceNumber || null,
+    subscribedAt: toDay(row.startDate || row.createdAt),
+    expiresAt: toDay(row.endDate),
+  };
+}
+
+/**
+ * Studio Panel membership pages: plans, users (block / unblock) and subscriptions (list, grant).
+ */
+export function createAdminManagementService({ subscriptions, sessions, now = () => Date.now() }) {
+  async function readPlan(body, existing) {
+    const patch = {};
+    if (body.name !== undefined) {
+      patch.name = String(body.name).trim();
+      if (patch.name.length < 2 || patch.name.length > 60) throw new ValidationError('Enter a plan name (2–60 characters).');
+    }
+    if (body.amount !== undefined) {
+      const amount = Number(body.amount);
+      if (!Number.isFinite(amount) || amount < 0) throw new ValidationError('Enter a price of 0 or more.');
+      patch.price = Math.round(amount * 100) / 100;
+    }
+    if (body.cycle !== undefined) {
+      patch.cycle = Object.keys(CYCLE_LABELS).find(key => CYCLE_LABELS[key] === body.cycle || key === body.cycle);
+      if (!patch.cycle) throw new ValidationError('cycle must be Monthly or Yearly.');
+      if (body.durationDays === undefined) patch.durationDays = CYCLE_DAYS[patch.cycle];
+    }
+    if (body.durationDays !== undefined) {
+      if (!Number.isInteger(body.durationDays) || body.durationDays < 1) throw new ValidationError('durationDays must be a positive whole number.');
+      patch.durationDays = body.durationDays;
+    }
+    if (body.quality !== undefined) {
+      if (!VIDEO_QUALITIES.includes(body.quality)) throw new ValidationError(`quality must be one of: ${VIDEO_QUALITIES.join(', ')}.`);
+      patch.videoQuality = body.quality;
+    }
+    for (const [key, field] of [['screens', 'screens'], ['devices', 'devices']]) {
+      if (body[key] !== undefined) {
+        if (!Number.isInteger(Number(body[key])) || Number(body[key]) < 1) throw new ValidationError(`${key} must be 1 or more.`);
+        patch[field] = Number(body[key]);
+      }
+    }
+    if (body.downloads !== undefined) patch.downloads = Boolean(body.downloads);
+    if (body.kids !== undefined) patch.kidsProfiles = Boolean(body.kids);
+    if (body.recommended !== undefined) patch.isRecommended = Boolean(body.recommended);
+    if (body.sortOrder !== undefined) patch.sortOrder = Number(body.sortOrder) || 0;
+    if (body.features !== undefined) patch.features = body.features.map(item => String(item).trim()).filter(Boolean);
+    if (body.description !== undefined) patch.description = String(body.description).trim().slice(0, 300);
+    if (body.state !== undefined) {
+      if (!['Active', 'Archived'].includes(body.state)) throw new ValidationError('state must be Active or Archived.');
+      patch.isActive = body.state === 'Active';
+    }
+    if (!existing) {
+      if (!patch.name || patch.price === undefined) throw new ValidationError('Enter a plan name and price.');
+      patch.cycle ??= 'monthly';
+      patch.durationDays ??= CYCLE_DAYS[patch.cycle];
+    }
+    if (patch.name && (await Plan.exists({ name: patch.name, _id: { $ne: existing?._id } }))) {
+      throw new ConflictError('A plan with this name already exists.', 'PLAN_EXISTS');
+    }
+    return patch;
+  }
+
+  async function loadUser(id) {
+    const user = isObjectId(id) ? await AppUser.findById(id).lean() : null;
+    if (!user) throw new NotFoundError('This viewer account was not found.', 'USER_NOT_FOUND');
+    return user;
+  }
+
+  return {
+    async listPlans() {
+      return (await Plan.find().sort({ sortOrder: 1, price: 1 }).lean()).map(formatAdminPlan);
+    },
+
+    async createPlan(body) {
+      return formatAdminPlan((await Plan.create(await readPlan(body, null))).toObject());
+    },
+
+    async updatePlan(id, body) {
+      const existing = isObjectId(id) ? await Plan.findById(id).lean() : null;
+      if (!existing) throw new NotFoundError('This plan was not found.', 'PLAN_NOT_FOUND');
+      return formatAdminPlan(await Plan.findByIdAndUpdate(id, { $set: await readPlan(body, existing) }, { new: true, runValidators: true }).lean());
+    },
+
+    /** Users page: search by name, email, mobile or account id; filter by Active / Suspended. */
+    async listUsers({ q, state, page = 1, limit = 50 } = {}) {
+      const filter = {};
+      if (q) {
+        const pattern = new RegExp(escapeRegex(String(q).trim()), 'i');
+        filter.$or = [{ fullName: pattern }, { email: pattern }, { mobile: pattern }, { accountId: pattern }];
+      }
+      if (state) filter.status = state === 'Suspended' ? 'blocked' : 'active';
+      const size = Math.min(200, Math.max(1, Number(limit) || 50));
+      const skip = (Math.max(1, Number(page) || 1) - 1) * size;
+      const [rows, total] = await Promise.all([
+        AppUser.find(filter, '-passwordHash -preferences.parental').sort({ createdAt: -1 }).skip(skip).limit(size).lean(),
+        AppUser.countDocuments(filter),
+      ]);
+      const active = await Subscription.find({
+        user: { $in: rows.map(row => row._id) },
+        status: 'active',
+        endDate: { $gt: new Date(now()) },
+      }).lean();
+      const byUser = new Map(active.map(row => [String(row.user), row]));
+      return { items: rows.map(row => formatAdminUser(row, byUser.get(String(row._id)))), total, page: Number(page) || 1, limit: size };
+    },
+
+    /** Block / Unblock. Suspending ends every session of the user. */
+    async updateUser(id, { state }) {
+      const user = await loadUser(id);
+      if (!['Active', 'Suspended'].includes(state)) throw new ValidationError('state must be Active or Suspended.');
+      const updated = await AppUser.findByIdAndUpdate(
+        user._id,
+        { $set: { status: state === 'Suspended' ? 'blocked' : 'active' } },
+        { new: true }
+      ).lean();
+      if (state === 'Suspended') await sessions.revokeAll('user', String(user._id));
+      return formatAdminUser(updated, await subscriptions.getActive(user._id));
+    },
+
+    async listSubscriptions({ state, userId } = {}) {
+      const filter = {};
+      if (state) {
+        const status = Object.keys(SUBSCRIPTION_STATE).find(key => SUBSCRIPTION_STATE[key] === state);
+        if (!status) throw new ValidationError(`state must be one of: ${Object.values(SUBSCRIPTION_STATE).join(', ')}.`);
+        filter.status = status;
+      }
+      if (userId) {
+        if (!isObjectId(userId)) throw new ValidationError('userId is not valid.');
+        filter.user = userId;
+      }
+      const rows = await Subscription.find(filter).sort({ createdAt: -1 }).limit(500).populate('user', 'fullName').lean();
+      return rows.map(formatAdminSubscription);
+    },
+
+    /** Viewer plan editor: gives the user a plan now (no payment); the current plan is replaced. */
+    async grantSubscription({ userId, planId }, adminId) {
+      const user = await loadUser(userId);
+      if (user.status !== 'active') throw new ValidationError('Only active accounts can receive a plan.', 'USER_SUSPENDED');
+      const row = await subscriptions.grant(user._id, planId, adminId);
+      return formatAdminSubscription({ ...row, user: { _id: user._id, fullName: user.fullName } });
+    },
+  };
+}

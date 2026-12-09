@@ -1,24 +1,29 @@
 import { createHash, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import bcrypt from 'bcryptjs';
 
 const scrypt = promisify(scryptCallback);
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
-const KEY_LENGTH = 64;
+
+const BCRYPT_ROUNDS = 12;
 
 /**
- * Hashes a password with scrypt and a random salt. Format: `scrypt$<salt>$<key>` (base64url).
+ * Hashes a password with bcrypt (same technique as the reference backend).
  */
 export async function hashPassword(password) {
-  const salt = randomBytes(16);
-  const key = await scrypt(String(password), salt, KEY_LENGTH, SCRYPT_PARAMS);
-  return `scrypt$${salt.toString('base64url')}$${key.toString('base64url')}`;
+  return bcrypt.hash(String(password), BCRYPT_ROUNDS);
 }
 
+/** True when a stored hash is from the old scrypt scheme and should be re-hashed with bcrypt. */
+export const needsRehash = storedHash => typeof storedHash === 'string' && !storedHash.startsWith('$2');
+
 /**
- * Verifies a password against a stored scrypt hash in constant time.
+ * Verifies a password against a stored bcrypt hash. Accounts created before the bcrypt switch
+ * still have `scrypt$<salt>$<key>` hashes; those are checked with scrypt in constant time.
  */
 export async function verifyPassword(password, storedHash) {
   if (typeof storedHash !== 'string') return false;
+  if (storedHash.startsWith('$2')) return bcrypt.compare(String(password ?? ''), storedHash);
   const [scheme, salt, key] = storedHash.split('$');
   if (scheme !== 'scrypt' || !salt || !key) return false;
   const expected = Buffer.from(key, 'base64url');

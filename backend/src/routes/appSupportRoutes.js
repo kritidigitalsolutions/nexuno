@@ -24,6 +24,9 @@ export function createAppSupportRoutes(appSupportService) {
       '/terms-and-conditions',
       {
         schema: {
+          tags: ['App Content'],
+          summary: 'Get Terms & Conditions',
+          description: 'Published Terms & Conditions for the app.',
           response: {
             200: {
               type: 'object',
@@ -71,6 +74,9 @@ export function createAppSupportRoutes(appSupportService) {
       '/faqs',
       {
         schema: {
+          tags: ['App Content'],
+          summary: 'List FAQs',
+          description: 'Published FAQs. Optional `category` and `search`.',
           querystring: {
             type: 'object',
             properties: {
@@ -103,6 +109,9 @@ export function createAppSupportRoutes(appSupportService) {
       '/help-support',
       {
         schema: {
+          tags: ['App Content'],
+          summary: 'Get Help & Support screen',
+          description: 'Banner text, support email, issue types and FAQs.',
           querystring: {
             type: 'object',
             properties: {
@@ -145,6 +154,9 @@ export function createAppSupportRoutes(appSupportService) {
       '/help-support',
       {
         schema: {
+          tags: ['App Content'],
+          summary: 'Submit Contact Support ticket',
+          description: 'Contact Support form.',
           body: {
             type: 'object',
             required: ['subject', 'email', 'message'],

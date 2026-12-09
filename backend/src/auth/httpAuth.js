@@ -1,4 +1,4 @@
-import { UnauthorizedError } from '../errors/AppError.js';
+import { ForbiddenError, UnauthorizedError } from '../errors/AppError.js';
 
 export const ADMIN_SESSION_COOKIE = 'bhiyu_admin_session';
 
@@ -48,9 +48,10 @@ export const readAdminToken = request =>
   readBearerToken(request) || readCookie(request.headers.cookie, ADMIN_SESSION_COOKIE);
 
 /**
- * Route preHandlers that resolve the caller's session. Admin sessions accept the Studio cookie or a
- * Bearer token; app-user sessions accept a Bearer token. Sessions are typed, so a user token never
- * authorizes an admin route.
+ * Route preHandlers that resolve the caller's session (the reference backend's isAuth / isAdmin).
+ * Access tokens are JWTs whose `role` claim must match: USER for app routes, ADMIN for Studio
+ * routes. Admin sessions accept the Studio cookie or a Bearer token; app-user sessions accept a
+ * Bearer token. A user token never authorizes an admin route.
  */
 export function createAuthGuards({ adminAuthService, userAuthService }) {
   return {
@@ -65,11 +66,17 @@ export function createAuthGuards({ adminAuthService, userAuthService }) {
 
     async requireUser(request) {
       const token = readBearerToken(request);
-      const user = token ? await userAuthService.authenticate(token) : null;
-      if (!user) {
-        throw new UnauthorizedError('Your session has expired. Sign in to continue.', 'USER_AUTH_REQUIRED');
+      const result = token ? await userAuthService.authenticate(token) : null;
+      if (result?.expired) {
+        throw new UnauthorizedError('Your access token has expired. Use the refresh token to get a new one.', 'TOKEN_EXPIRED');
       }
-      request.auth = { token, user };
+      if (result?.blocked) {
+        throw new ForbiddenError('This account is suspended. Contact support for help.', 'ACCOUNT_SUSPENDED');
+      }
+      if (!result) {
+        throw new UnauthorizedError('Sign in to continue.', 'USER_AUTH_REQUIRED');
+      }
+      request.auth = { token, user: result.user };
     },
   };
 }

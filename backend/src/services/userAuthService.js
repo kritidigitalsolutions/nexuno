@@ -1,42 +1,30 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { generateOtp, safeEqual, sha256 } from '../auth/crypto.js';
+import { createSessionToken, generateOtp, hashPassword, needsRehash, safeEqual, sha256, verifyPassword } from '../auth/crypto.js';
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
   TooManyRequestsError,
+  UnauthorizedError,
   ValidationError,
 } from '../errors/AppError.js';
-import { PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
+import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
 
 export const OTP_LENGTH = 4;
-const DEFAULT_OTP_POLICY = {
-  ttlMs: 5 * 60 * 1000,
-  resendCooldownMs: 30 * 1000,
-  maxResends: 3,
-  maxAttempts: 5,
-  // Max OTP requests per mobile number / email in the window below.
-  maxRequestsPerWindow: 5,
-  windowMs: 15 * 60 * 1000,
-};
+const OTP_TTL_MS = 5 * 60 * 1000;
+const RESEND_COOLDOWN_MS = 30 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+const VERIFICATION_TTL_MS = 10 * 60 * 1000;
+const MAX_PASSWORD_ATTEMPTS = 5;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const COUNTRY_CODE_PATTERN = /^\+[1-9]\d{0,3}$/;
 const COUNTRY_BY_CODE = { '+91': 'India', '+1': 'United States', '+44': 'United Kingdom' };
-const AVATAR_IDS = new Set(PROFILE_AVATARS.map(item => item.id));
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
 
 export function formatUser(user) {
-  const profiles = (user.profiles || []).map(profile => ({
-    id: profile.profileId,
-    name: profile.name,
-    avatar: profile.avatar,
-    type: profile.type,
-    isPrimary: Boolean(profile.isPrimary),
-    createdAt: toIso(profile.createdAt),
-  }));
   return {
     id: String(user.id),
     accountId: user.accountId,
@@ -45,73 +33,94 @@ export function formatUser(user) {
     countryCode: user.countryCode || null,
     mobile: user.mobile || null,
     country: user.country || '',
-    emailVerified: Boolean(user.emailVerified),
-    mobileVerified: Boolean(user.mobileVerified),
-    authProviders: user.authProviders || [],
-    status: user.status,
-    profileSetupRequired: profiles.length === 0,
-    profiles,
+    profile: {
+      name: user.profileName || user.fullName || '',
+      avatar: user.avatar || null,
+      type: user.profileType || 'Personal',
+      dateOfBirth: user.dateOfBirth || null,
+    },
+    profileSetupRequired: !user.profileCompleted,
     createdAt: toIso(user.createdAt),
     lastLoginAt: toIso(user.lastLoginAt),
   };
 }
 
-function cleanFullName(value, { required }) {
+function cleanName(value, label = 'full name') {
   const name = String(value || '').trim().replace(/\s+/g, ' ');
-  if (!name) {
-    if (required) throw new ValidationError('Enter your full name.');
-    return '';
-  }
-  if (name.length < 2 || name.length > 80) throw new ValidationError('Full name must be 2–80 characters.');
+  if (name.length < 2 || name.length > 80) throw new ValidationError(`Enter your ${label} (2–80 characters).`);
   return name;
 }
 
-/**
- * Normalizes the contact identity for a mobile/email OTP request.
- */
-function readIdentity({ channel, countryCode = '+91', mobile, email }) {
-  if (channel === 'mobile') {
-    const code = String(countryCode || '+91').trim();
-    if (!COUNTRY_CODE_PATTERN.test(code)) throw new ValidationError('Select a valid country code.');
-    const digits = String(mobile || '').replace(/[\s-]/g, '');
-    const valid = code === '+91' ? /^\d{10}$/.test(digits) : /^\d{6,14}$/.test(digits);
-    if (!valid) {
-      throw new ValidationError(
-        code === '+91' ? 'Enter a valid 10-digit mobile number.' : 'Enter a valid mobile number.'
-      );
-    }
-    return { channel, countryCode: code, mobile: digits, destination: `${code}${digits}`, display: `${code} ${digits}` };
+function cleanMobile(countryCode, mobile) {
+  const code = String(countryCode || '+91').trim();
+  if (!COUNTRY_CODE_PATTERN.test(code)) throw new ValidationError('Select a valid country code.');
+  const digits = String(mobile || '').replace(/[\s-]/g, '');
+  const valid = code === '+91' ? /^\d{10}$/.test(digits) : /^\d{6,14}$/.test(digits);
+  if (!valid) {
+    throw new ValidationError(code === '+91' ? 'Enter a valid 10-digit mobile number.' : 'Enter a valid mobile number.');
   }
-  if (channel === 'email') {
-    const address = String(email || '').trim().toLowerCase();
-    if (!EMAIL_PATTERN.test(address) || address.length > 254) {
-      throw new ValidationError('Enter a valid email address.');
-    }
-    return { channel, email: address, destination: address, display: address };
+  return { countryCode: code, mobile: digits };
+}
+
+function cleanEmail(email) {
+  const address = String(email || '').trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(address) || address.length > 254) throw new ValidationError('Enter a valid email address.');
+  return address;
+}
+
+/** Mobile number when given, otherwise email. */
+function readIdentity({ countryCode, mobile, email }) {
+  if (mobile) {
+    const clean = cleanMobile(countryCode, mobile);
+    return { ...clean, destination: `${clean.countryCode}${clean.mobile}`, display: `${clean.countryCode} ${clean.mobile}` };
   }
-  throw new ValidationError('Choose mobile or email to continue.');
+  if (email) {
+    const address = cleanEmail(email);
+    return { email: address, destination: address, display: address };
+  }
+  throw new ValidationError('Enter your mobile number or email address.');
+}
+
+/** "Use at least 8 characters with a mix of letters, numbers and symbols." */
+function cleanPassword(password, confirmPassword) {
+  const value = String(password || '');
+  // bcrypt reads at most 72 bytes, so longer passwords are refused rather than cut short.
+  if (value.length < 8 || Buffer.byteLength(value) > 72 || !/[A-Za-z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value)) {
+    throw new ValidationError('Use at least 8 characters with a mix of letters, numbers and symbols.', 'WEAK_PASSWORD');
+  }
+  if (confirmPassword !== undefined && confirmPassword !== value) {
+    throw new ValidationError('Passwords do not match.', 'PASSWORD_MISMATCH');
+  }
+  return value;
+}
+
+function cleanDateOfBirth(value, now) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  const date = match ? new Date(Date.UTC(+match[1], +match[2] - 1, +match[3])) : null;
+  if (!date || date.getUTCDate() !== +match[3] || date.getTime() > now || +match[1] < 1900) {
+    throw new ValidationError('Enter a valid date of birth (YYYY-MM-DD).');
+  }
+  return match[0];
 }
 
 /**
- * Consumer-app authentication from the "Welcome to Bhiyu" screens: Login / Sign Up with a
- * mobile or email one-time password, Google quick sign-in, and first profile setup.
+ * App user authentication, following the app screens:
+ *
+ * Sign Up: Send OTP → Verify OTP → Create Password → Set up your profile
+ * Login:   Send OTP → Verify OTP → Enter Password (or Forgot Password → new password)
  */
 export function createUserAuthService({
   store,
   sessions,
-  sessionTtlMs,
+  accessTtlMs,
+  refreshTtlMs,
   otpSender = null,
-  verifyGoogleIdToken = null,
   exposeDevOtp = false,
-  otpPolicy = {},
+  activity = { recordLogin() {}, touch() {} },
   now = () => Date.now(),
 }) {
-  const policy = { ...DEFAULT_OTP_POLICY, ...otpPolicy };
-
   const findByIdentity = identity =>
-    identity.channel === 'mobile'
-      ? store.findUserByMobile(identity.countryCode, identity.mobile)
-      : store.findUserByEmail(identity.email);
+    identity.mobile ? store.findUserByMobile(identity.countryCode, identity.mobile) : store.findUserByEmail(identity.email);
 
   function assertActive(user) {
     if (user.status !== 'active') {
@@ -127,97 +136,88 @@ export function createUserAuthService({
     throw new ServiceUnavailableError('Could not create the account right now. Try again.', 'ACCOUNT_ID_UNAVAILABLE');
   }
 
-  async function deliver(otpRequest, otp) {
-    await otpSender.send({
-      channel: otpRequest.channel,
-      destination: otpRequest.destination,
-      purpose: otpRequest.purpose,
-      otp,
-    });
-  }
-
-  function otpResponse(otpRequest, otp, display) {
-    return {
-      requestId: otpRequest.requestId,
-      channel: otpRequest.channel,
-      purpose: otpRequest.purpose,
-      destination: display,
-      otpLength: OTP_LENGTH,
-      expiresInSeconds: Math.round(policy.ttlMs / 1000),
-      resendAfterSeconds: Math.round(policy.resendCooldownMs / 1000),
-      resendsRemaining: Math.max(0, policy.maxResends - (otpRequest.resendCount || 0)),
-      ...(exposeDevOtp ? { devOtp: otp } : {}),
-    };
-  }
-
-  const displayFor = otpRequest =>
-    otpRequest.channel === 'mobile' ? `${otpRequest.countryCode} ${otpRequest.mobile}` : otpRequest.email;
-
-  async function startSession(user, { isNewUser }, meta) {
-    const session = await sessions.issue('user', user.id, sessionTtlMs, meta);
+  async function startSession(user, meta, event) {
+    const session = await sessions.issue('user', user.id, accessTtlMs, meta, { refreshTtlMs });
+    activity.recordLogin(user, event, meta);
     const formatted = formatUser(user);
-    return {
-      ...session,
-      isNewUser,
-      profileSetupRequired: formatted.profileSetupRequired,
-      user: formatted,
-    };
+    return { ...session, profileSetupRequired: formatted.profileSetupRequired, user: formatted };
   }
 
-  function requireOtpDelivery() {
-    if (!otpSender) {
-      throw new ServiceUnavailableError(
-        'OTP delivery is not configured on this server.',
-        'OTP_DELIVERY_NOT_CONFIGURED'
-      );
+  /** Finds the verified OTP behind a verification token, for the expected purpose. */
+  async function readVerification(verificationToken, purpose) {
+    const otp = verificationToken ? await store.findOtpByVerificationHash(sha256(verificationToken)) : null;
+    if (!otp || otp.purpose !== purpose || new Date(otp.verificationExpiresAt).getTime() <= now()) {
+      throw new UnauthorizedError('Your verification has expired. Request a new OTP.', 'VERIFICATION_EXPIRED');
+    }
+    return otp;
+  }
+
+  async function finishVerification(otp) {
+    if (!(await store.consumeOtp(otp.requestId))) {
+      throw new UnauthorizedError('Your verification has expired. Request a new OTP.', 'VERIFICATION_EXPIRED');
     }
   }
 
-  return {
-    getProfileOptions() {
-      return { avatars: PROFILE_AVATARS, profileTypes: PROFILE_TYPES, defaultProfileType: PROFILE_TYPES[0] };
-    },
+  /** Applies email / mobile changes, keeping at least one way to sign in. */
+  async function contactPatch(user, { email, countryCode, mobile }) {
+    const patch = {};
+    const unset = [];
+    if (email !== undefined) {
+      if (email === '') unset.push('email');
+      else {
+        patch.email = cleanEmail(email);
+        const owner = await store.findUserByEmail(patch.email);
+        if (owner && owner.id !== user.id) throw new ConflictError('This email address is already in use.', 'EMAIL_TAKEN');
+      }
+    }
+    if (mobile !== undefined) {
+      if (mobile === '') unset.push('mobile', 'countryCode');
+      else {
+        Object.assign(patch, cleanMobile(countryCode ?? user.countryCode, mobile));
+        const owner = await store.findUserByMobile(patch.countryCode, patch.mobile);
+        if (owner && owner.id !== user.id) throw new ConflictError('This mobile number is already in use.', 'MOBILE_TAKEN');
+      }
+    }
+    const hasEmail = unset.includes('email') ? false : Boolean(patch.email || user.email);
+    const hasMobile = unset.includes('mobile') ? false : Boolean(patch.mobile || user.mobile);
+    if (!hasEmail && !hasMobile) throw new ValidationError('Keep a mobile number or email address on your account.');
+    return { patch, unset };
+  }
 
+  return {
     /**
-     * Login → "Send Login OTP" and Sign Up → "Send Sign Up OTP" (mobile or email).
+     * Sign Up → "Send Sign Up OTP" / Login → "Send Login OTP". Calling it again resends a new code.
      */
-    async sendOtp({ channel, purpose, countryCode, mobile, email, fullName }) {
-      requireOtpDelivery();
-      const identity = readIdentity({ channel, countryCode, mobile, email });
-      const name = cleanFullName(fullName, { required: purpose === 'signup' });
+    async sendOtp({ purpose, fullName, countryCode, mobile, email }) {
+      if (!otpSender) {
+        throw new ServiceUnavailableError('OTP delivery is not configured on this server.', 'OTP_DELIVERY_NOT_CONFIGURED');
+      }
+      const identity = readIdentity({ countryCode, mobile, email });
+      const name = purpose === 'signup' ? cleanName(fullName) : '';
       const existing = await findByIdentity(identity);
 
-      if (purpose === 'login' && !existing) {
-        throw new NotFoundError(
-          channel === 'mobile'
-            ? 'No Bhiyu account uses this mobile number. Create an account to continue.'
-            : 'No Bhiyu account uses this email address. Create an account to continue.',
-          'ACCOUNT_NOT_FOUND'
-        );
-      }
       if (purpose === 'signup' && existing) {
-        throw new ConflictError(
-          channel === 'mobile'
-            ? 'This mobile number is already registered. Log in instead.'
-            : 'This email address is already registered. Log in instead.',
-          'ACCOUNT_EXISTS'
-        );
+        throw new ConflictError('This account is already registered. Log in instead.', 'ACCOUNT_EXISTS');
       }
-      if (existing) assertActive(existing);
+      if (purpose === 'login') {
+        if (!existing) throw new NotFoundError('No account found. Create an account to continue.', 'ACCOUNT_NOT_FOUND');
+        assertActive(existing);
+      }
 
-      const recent = await store.countOtpsSince(identity.destination, new Date(now() - policy.windowMs));
-      if (recent >= policy.maxRequestsPerWindow) {
-        throw new TooManyRequestsError('Too many code requests. Try again in a few minutes.', 'OTP_RATE_LIMITED', {
-          retryAfterSeconds: Math.round(policy.windowMs / 1000),
+      const previous = await store.findLatestOtp(identity.destination, purpose);
+      const waitMs = previous ? new Date(previous.lastSentAt).getTime() + RESEND_COOLDOWN_MS - now() : 0;
+      if (waitMs > 0) {
+        const retryAfterSeconds = Math.ceil(waitMs / 1000);
+        throw new TooManyRequestsError(`Wait ${retryAfterSeconds} seconds before requesting a new code.`, 'OTP_RESEND_TOO_SOON', {
+          retryAfterSeconds,
         });
       }
+      if (previous) await store.consumeOtp(previous.requestId);
 
       const otp = generateOtp(OTP_LENGTH);
       const requestId = randomUUID();
-      const sentAt = new Date(now());
-      const otpRequest = await store.createOtp({
+      await store.createOtp({
         requestId,
-        channel: identity.channel,
         purpose,
         destination: identity.destination,
         countryCode: identity.countryCode,
@@ -225,194 +225,265 @@ export function createUserAuthService({
         email: identity.email,
         fullName: name,
         otpHash: sha256(`${requestId}:${otp}`),
-        expiresAt: new Date(now() + policy.ttlMs),
+        expiresAt: new Date(now() + OTP_TTL_MS),
         attempts: 0,
-        resendCount: 0,
-        lastSentAt: sentAt,
+        lastSentAt: new Date(now()),
+        verifiedAt: null,
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+        passwordAttempts: 0,
         consumedAt: null,
       });
-      await deliver(otpRequest, otp);
-      return otpResponse(otpRequest, otp, identity.display);
+      await otpSender.send({ channel: identity.mobile ? 'mobile' : 'email', destination: identity.destination, purpose, otp });
+
+      return {
+        destination: identity.display,
+        otpLength: OTP_LENGTH,
+        expiresInSeconds: OTP_TTL_MS / 1000,
+        resendAfterSeconds: RESEND_COOLDOWN_MS / 1000,
+        ...(exposeDevOtp ? { devOtp: otp } : {}),
+      };
     },
 
     /**
-     * "Didn't receive the code? Resend Code" — issues a fresh code for the same request.
+     * "Verify & Continue". Returns a verificationToken for the next step
+     * (Create Password for signup, Enter Password for login).
      */
-    async resendOtp({ requestId }) {
-      requireOtpDelivery();
-      const otpRequest = await store.findOtp(String(requestId || ''));
-      if (!otpRequest || otpRequest.consumedAt) {
-        throw new NotFoundError('This verification request has ended. Request a new code.', 'OTP_REQUEST_NOT_FOUND');
+    async verifyOtp({ purpose, countryCode, mobile, email, otp }) {
+      const identity = readIdentity({ countryCode, mobile, email });
+      const record = await store.findLatestOtp(identity.destination, purpose);
+      if (!record || record.verifiedAt) {
+        throw new NotFoundError('No active code. Tap Resend Code to get a new one.', 'OTP_NOT_FOUND');
       }
-      const waitMs = new Date(otpRequest.lastSentAt).getTime() + policy.resendCooldownMs - now();
-      if (waitMs > 0) {
-        const retryAfterSeconds = Math.ceil(waitMs / 1000);
-        throw new TooManyRequestsError(`Wait ${retryAfterSeconds} seconds before requesting a new code.`, 'OTP_RESEND_TOO_SOON', {
-          retryAfterSeconds,
-        });
-      }
-      if ((otpRequest.resendCount || 0) >= policy.maxResends) {
-        throw new TooManyRequestsError('You have reached the resend limit. Start again to get a new code.', 'OTP_RESEND_LIMIT');
-      }
-
-      const otp = generateOtp(OTP_LENGTH);
-      const updated = await store.updateOtp(otpRequest.requestId, {
-        otpHash: sha256(`${otpRequest.requestId}:${otp}`),
-        expiresAt: new Date(now() + policy.ttlMs),
-        attempts: 0,
-        resendCount: (otpRequest.resendCount || 0) + 1,
-        lastSentAt: new Date(now()),
-      });
-      await deliver(updated, otp);
-      return otpResponse(updated, otp, displayFor(updated));
-    },
-
-    /**
-     * "Verify & Continue" — checks the 4-digit code, then logs in or creates the account.
-     */
-    async verifyOtp({ requestId, otp }, meta = {}) {
-      const otpRequest = await store.findOtp(String(requestId || ''));
-      if (!otpRequest || otpRequest.consumedAt) {
-        throw new NotFoundError('This verification request has ended. Request a new code.', 'OTP_REQUEST_NOT_FOUND');
-      }
-      if (new Date(otpRequest.expiresAt).getTime() <= now()) {
+      if (new Date(record.expiresAt).getTime() <= now()) {
         throw new ValidationError('This code has expired. Tap Resend Code to get a new one.', 'OTP_EXPIRED');
       }
-      if ((otpRequest.attempts || 0) >= policy.maxAttempts) {
+      if ((record.attempts || 0) >= MAX_OTP_ATTEMPTS) {
         throw new TooManyRequestsError('Too many incorrect codes. Tap Resend Code to get a new one.', 'OTP_TOO_MANY_ATTEMPTS');
       }
-
       const code = String(otp || '').trim();
-      if (!/^\d+$/.test(code) || !safeEqual(sha256(`${otpRequest.requestId}:${code}`), otpRequest.otpHash)) {
-        const updated = await store.incrementOtpAttempts(otpRequest.requestId);
-        const attemptsRemaining = Math.max(0, policy.maxAttempts - (updated?.attempts ?? policy.maxAttempts));
-        throw new ValidationError('That code is not correct. Check it and try again.', 'OTP_INVALID', { attemptsRemaining });
-      }
-      if (!(await store.consumeOtp(otpRequest.requestId))) {
-        throw new NotFoundError('This verification request has ended. Request a new code.', 'OTP_REQUEST_NOT_FOUND');
-      }
-
-      const identity = {
-        channel: otpRequest.channel,
-        countryCode: otpRequest.countryCode,
-        mobile: otpRequest.mobile,
-        email: otpRequest.email,
-      };
-      const verifiedField = otpRequest.channel === 'mobile' ? 'mobileVerified' : 'emailVerified';
-      const existing = await findByIdentity(identity);
-
-      if (otpRequest.purpose === 'login') {
-        if (!existing) throw new NotFoundError('This account no longer exists. Create an account to continue.', 'ACCOUNT_NOT_FOUND');
-        assertActive(existing);
-        const user = await store.updateUser(existing.id, { [verifiedField]: true, lastLoginAt: new Date(now()) });
-        return startSession(user, { isNewUser: false }, meta);
+      if (!safeEqual(sha256(`${record.requestId}:${code}`), record.otpHash)) {
+        const attempts = (record.attempts || 0) + 1;
+        await store.updateOtp(record.requestId, { attempts });
+        throw new ValidationError('That code is not correct. Check it and try again.', 'OTP_INVALID', {
+          attemptsRemaining: Math.max(0, MAX_OTP_ATTEMPTS - attempts),
+        });
       }
 
-      if (existing) {
-        throw new ConflictError('This account is already registered. Log in instead.', 'ACCOUNT_EXISTS');
-      }
-      const user = await store.createUser({
-        accountId: await newAccountId(),
-        fullName: otpRequest.fullName || '',
-        ...(otpRequest.channel === 'mobile'
-          ? { countryCode: otpRequest.countryCode, mobile: otpRequest.mobile, country: COUNTRY_BY_CODE[otpRequest.countryCode] || '' }
-          : { email: otpRequest.email, country: '' }),
-        emailVerified: otpRequest.channel === 'email',
-        mobileVerified: otpRequest.channel === 'mobile',
-        authProviders: [otpRequest.channel],
-        status: 'active',
-        profiles: [],
-        lastLoginAt: new Date(now()),
+      const verificationToken = createSessionToken();
+      await store.updateOtp(record.requestId, {
+        verifiedAt: new Date(now()),
+        verificationTokenHash: sha256(verificationToken),
+        verificationExpiresAt: new Date(now() + VERIFICATION_TTL_MS),
       });
-      return startSession(user, { isNewUser: true }, meta);
+      return { verificationToken, expiresInSeconds: VERIFICATION_TTL_MS / 1000 };
     },
 
     /**
-     * "Continue with Google" — signs in, links Google to an account with the same verified email,
-     * or creates a new account.
+     * Sign Up → "Create Password" → Continue. Creates the account and signs in.
      */
-    async signInWithGoogle({ idToken }, meta = {}) {
-      if (!verifyGoogleIdToken) {
-        throw new ServiceUnavailableError('Google sign-in is not configured on this server.', 'GOOGLE_SIGNIN_NOT_CONFIGURED');
+    async register({ verificationToken, password, confirmPassword }, meta = {}) {
+      const otp = await readVerification(verificationToken, 'signup');
+      const cleanPasswordValue = cleanPassword(password, confirmPassword);
+      const identity = { countryCode: otp.countryCode, mobile: otp.mobile, email: otp.email };
+      if (await findByIdentity(identity)) {
+        throw new ConflictError('This account is already registered. Log in instead.', 'ACCOUNT_EXISTS');
       }
-      const claims = await verifyGoogleIdToken(String(idToken || ''));
+      await finishVerification(otp);
 
-      let user = await store.findUserByGoogleId(claims.sub);
-      if (user) {
-        assertActive(user);
-        user = await store.updateUser(user.id, { lastLoginAt: new Date(now()) });
-        return startSession(user, { isNewUser: false }, meta);
-      }
-
-      if (claims.email && claims.emailVerified) {
-        const byEmail = await store.findUserByEmail(claims.email);
-        if (byEmail) {
-          assertActive(byEmail);
-          user = await store.updateUser(byEmail.id, {
-            googleId: claims.sub,
-            emailVerified: true,
-            authProviders: [...new Set([...(byEmail.authProviders || []), 'google'])],
-            fullName: byEmail.fullName || claims.name || '',
-            lastLoginAt: new Date(now()),
-          });
-          return startSession(user, { isNewUser: false }, meta);
-        }
-      }
-
-      user = await store.createUser({
+      const user = await store.createUser({
         accountId: await newAccountId(),
-        fullName: String(claims.name || '').trim().slice(0, 80),
-        ...(claims.email && claims.emailVerified ? { email: claims.email, emailVerified: true } : {}),
-        googleId: claims.sub,
-        country: '',
-        authProviders: ['google'],
+        fullName: otp.fullName,
+        ...(otp.mobile
+          ? { countryCode: otp.countryCode, mobile: otp.mobile, country: COUNTRY_BY_CODE[otp.countryCode] || '' }
+          : { email: otp.email, country: '' }),
+        passwordHash: await hashPassword(cleanPasswordValue),
+        profileName: '',
+        avatar: '',
+        profileType: 'Personal',
+        dateOfBirth: '',
+        profileCompleted: false,
         status: 'active',
-        profiles: [],
         lastLoginAt: new Date(now()),
+        passwordChangedAt: null,
       });
-      return startSession(user, { isNewUser: true }, meta);
+      return startSession(user, meta, 'signup');
     },
 
-    /** Returns the formatted user for a valid session token, or null. */
+    /**
+     * Login → "Enter Password" → Sign In.
+     */
+    async login({ verificationToken, password }, meta = {}) {
+      const otp = await readVerification(verificationToken, 'login');
+      const user = await findByIdentity({ countryCode: otp.countryCode, mobile: otp.mobile, email: otp.email });
+      if (!user) throw new NotFoundError('No account found. Create an account to continue.', 'ACCOUNT_NOT_FOUND');
+      assertActive(user);
+
+      if (!(await verifyPassword(password, user.passwordHash))) {
+        const attempts = (otp.passwordAttempts || 0) + 1;
+        if (attempts >= MAX_PASSWORD_ATTEMPTS) {
+          await store.consumeOtp(otp.requestId);
+          throw new TooManyRequestsError('Too many incorrect passwords. Request a new OTP to try again.', 'TOO_MANY_PASSWORD_ATTEMPTS');
+        }
+        await store.updateOtp(otp.requestId, { passwordAttempts: attempts });
+        throw new UnauthorizedError('Incorrect password. Try again or tap Forgot Password.', 'INVALID_PASSWORD', {
+          attemptsRemaining: MAX_PASSWORD_ATTEMPTS - attempts,
+        });
+      }
+
+      await finishVerification(otp);
+      const updated = await store.updateUser(user.id, {
+        lastLoginAt: new Date(now()),
+        // Accounts from before the bcrypt switch move to bcrypt on their next login.
+        ...(needsRehash(user.passwordHash) ? { passwordHash: await hashPassword(password) } : {}),
+      });
+      return startSession(updated, meta, 'login');
+    },
+
+    /**
+     * Login → Enter Password → "Forgot Password?". The login OTP already proved the user owns the
+     * mobile/email, so the same verificationToken sets a new password, signs out other devices
+     * and signs in.
+     */
+    async resetPassword({ verificationToken, password, confirmPassword }, meta = {}) {
+      const otp = await readVerification(verificationToken, 'login');
+      const cleanPasswordValue = cleanPassword(password, confirmPassword);
+      const user = await findByIdentity({ countryCode: otp.countryCode, mobile: otp.mobile, email: otp.email });
+      if (!user) throw new NotFoundError('No account found. Create an account to continue.', 'ACCOUNT_NOT_FOUND');
+      assertActive(user);
+      await finishVerification(otp);
+
+      const updated = await store.updateUser(user.id, {
+        passwordHash: await hashPassword(cleanPasswordValue),
+        passwordChangedAt: new Date(now()),
+        lastLoginAt: new Date(now()),
+      });
+      await sessions.revokeAll('user', user.id);
+      return startSession(updated, meta, 'password_reset');
+    },
+
+    /**
+     * Resolves an access token: `{ user }` when valid, `{ expired: true }` when the access token
+     * has expired (the app should call refresh-token), or null.
+     */
     async authenticate(token) {
       const session = await sessions.resolve('user', token);
       if (!session) return null;
+      if (session.accessExpired) return { expired: true };
       const user = await store.findUserById(session.subjectId);
-      return user && user.status === 'active' ? formatUser(user) : null;
+      if (!user) return null;
+      if (user.status !== 'active') return { blocked: true };
+      activity.touch(user.id);
+      return { user: formatUser(user) };
     },
 
     /**
-     * "Set up your profile" → Continue. Creates the primary viewing profile once per account.
+     * Refresh Token — exchanges a refresh token for a new access token and a new refresh token.
+     * The old refresh token stops working.
      */
-    async setupProfile(userId, { avatar, name, profileType = PROFILE_TYPES[0] }) {
-      if (!AVATAR_IDS.has(avatar)) {
-        throw new ValidationError(`Choose an avatar. Allowed values: ${[...AVATAR_IDS].join(', ')}.`);
+    async refreshToken(refreshToken) {
+      if (!refreshToken) {
+        throw new UnauthorizedError('Send the refresh token as a Bearer token.', 'REFRESH_TOKEN_REQUIRED');
       }
-      if (!PROFILE_TYPES.includes(profileType)) {
-        throw new ValidationError(`Invalid profile type. Allowed values: ${PROFILE_TYPES.join(', ')}.`);
+      const tokens = await sessions.refresh('user', refreshToken, accessTtlMs, refreshTtlMs);
+      if (!tokens) {
+        throw new UnauthorizedError('Your session has ended. Log in again.', 'REFRESH_TOKEN_INVALID');
       }
-      const profileName = cleanFullName(name, { required: true });
-      const user = await store.findUserById(userId);
-      if (!user) throw new NotFoundError('Account not found.', 'ACCOUNT_NOT_FOUND');
-
-      const updated = await store.setFirstProfile(
-        user.id,
-        {
-          profileId: randomUUID(),
-          name: profileName,
-          avatar,
-          type: profileType,
-          isPrimary: true,
-          createdAt: new Date(now()),
-        },
-        user.fullName ? {} : { fullName: profileName }
-      );
-      if (!updated) {
-        throw new ConflictError('Your profile is already set up.', 'PROFILE_ALREADY_SETUP');
+      const { subjectId, ...rest } = tokens;
+      const user = await store.findUserById(subjectId);
+      if (!user || user.status !== 'active') {
+        await sessions.revoke(rest.token);
+        throw new UnauthorizedError('Your session has ended. Log in again.', 'REFRESH_TOKEN_INVALID');
       }
-      return formatUser(updated);
+      return rest;
     },
 
-    logout: token => sessions.revoke(token),
+    /**
+     * "Set up your profile" → Continue.
+     */
+    async setupProfile(userId, { avatar, fullName, profileType = 'Personal' }) {
+      if (!PROFILE_AVATARS.includes(avatar)) {
+        throw new ValidationError(`Choose an avatar: ${PROFILE_AVATARS.join(', ')}.`);
+      }
+      if (!PROFILE_TYPES.includes(profileType)) {
+        throw new ValidationError(`Profile type must be ${PROFILE_TYPES.join(' or ')}.`);
+      }
+      const name = cleanName(fullName);
+      const user = await store.findUserById(userId);
+      return formatUser(
+        await store.updateUser(user.id, {
+          avatar,
+          profileName: name,
+          profileType,
+          profileCompleted: true,
+          ...(user.fullName ? {} : { fullName: name }),
+        })
+      );
+    },
+
+    async getProfile(userId) {
+      return formatUser(await store.findUserById(userId));
+    },
+
+    /**
+     * Edit Profile — one API for both the "Edit Profile" and the account "Update Information"
+     * screens. Send only the fields that changed.
+     */
+    async editProfile(userId, { fullName, profileName, avatar, email, countryCode, mobile, country, dateOfBirth }) {
+      const user = await store.findUserById(userId);
+      const { patch, unset } = await contactPatch(user, { email, countryCode, mobile });
+      if (fullName !== undefined) patch.fullName = cleanName(fullName);
+      if (profileName !== undefined) patch.profileName = cleanName(profileName, 'profile name');
+      if (country !== undefined) {
+        if (!COUNTRIES.includes(country)) throw new ValidationError(`Country must be one of: ${COUNTRIES.join(', ')}.`);
+        patch.country = country;
+      }
+      if (avatar !== undefined) {
+        if (!PROFILE_AVATARS.includes(avatar)) throw new ValidationError(`Choose an avatar: ${PROFILE_AVATARS.join(', ')}.`);
+        patch.avatar = avatar;
+      }
+      if (dateOfBirth !== undefined) {
+        if (dateOfBirth === '') patch.dateOfBirth = '';
+        else patch.dateOfBirth = cleanDateOfBirth(dateOfBirth, now());
+      }
+      return formatUser(await store.updateUser(user.id, patch, unset));
+    },
+
+    /** Ends the session of a Bearer token, which may be the access token or the refresh token. */
+    async logout(bearerToken) {
+      if (!bearerToken) return;
+      await sessions.revoke(bearerToken);
+      await sessions.revokeByRefreshToken(bearerToken);
+    },
+
+    /**
+     * Privacy & Security → Change Password. Signs out every other device; the caller's session
+     * stays signed in.
+     */
+    async changePassword(userId, currentToken, { currentPassword, newPassword, confirmPassword }) {
+      const user = await store.findUserById(userId);
+      if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+        throw new UnauthorizedError('Your current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
+      }
+      const value = cleanPassword(newPassword, confirmPassword);
+      if (await verifyPassword(value, user.passwordHash)) {
+        throw new ValidationError('Choose a new password that is different from your current one.', 'PASSWORD_UNCHANGED');
+      }
+      await store.updateUser(user.id, { passwordHash: await hashPassword(value), passwordChangedAt: new Date(now()) });
+      await sessions.revokeAll('user', user.id, currentToken);
+    },
+
+    /** Privacy & Security → Delete Account. Ends every session and deletes the account. */
+    async deleteAccount(userId) {
+      await sessions.revokeAll('user', userId);
+      await store.deleteUser(userId);
+    },
+
+    /** Saves the device's Firebase Cloud Messaging token for push notifications. */
+    async setDeviceToken(userId, fcmToken) {
+      const token = String(fcmToken || '').trim();
+      if (token.length > 4096) throw new ValidationError('The device token is too long.');
+      await store.updateUser(userId, { fcmToken: token });
+    },
   };
 }

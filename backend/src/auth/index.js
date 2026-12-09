@@ -1,11 +1,13 @@
 import { createAdminAuthService } from '../services/adminAuthService.js';
 import { createUserAuthService } from '../services/userAuthService.js';
 import { createMemoryAuthStore } from '../storage/authStore.js';
-import { createConsoleOtpSender, createGoogleTokenVerifier } from './providers.js';
+import { createDevJwtSecret, createJwtService } from './jwt.js';
+import { createConsoleOtpSender } from './providers.js';
 import { createSessionService } from './sessions.js';
 
 export const DEFAULT_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-export const DEFAULT_USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const DEFAULT_USER_ACCESS_TTL_MS = 60 * 60 * 1000;
+export const DEFAULT_USER_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Builds the admin and app-user auth services over one auth store.
@@ -18,12 +20,13 @@ export function createAuthServices({
   store = createMemoryAuthStore(),
   config = {},
   otpSender,
-  verifyGoogleIdToken,
+  activity,
   logger = console,
   now = () => Date.now(),
 } = {}) {
   const isProduction = config.nodeEnv === 'production';
-  const sessions = createSessionService(store, { now });
+  const jwt = createJwtService({ secret: config.jwtSecret || createDevJwtSecret() });
+  const sessions = createSessionService(store, { jwt, now });
 
   const admin = createAdminAuthService({
     store,
@@ -35,12 +38,11 @@ export function createAuthServices({
   const user = createUserAuthService({
     store,
     sessions,
-    sessionTtlMs: config.userSessionTtlMs ?? DEFAULT_USER_SESSION_TTL_MS,
+    accessTtlMs: config.userAccessTtlMs ?? DEFAULT_USER_ACCESS_TTL_MS,
+    refreshTtlMs: config.userRefreshTtlMs ?? DEFAULT_USER_REFRESH_TTL_MS,
     otpSender: otpSender === undefined ? (isProduction ? null : createConsoleOtpSender(logger)) : otpSender,
-    verifyGoogleIdToken:
-      verifyGoogleIdToken === undefined ? createGoogleTokenVerifier(config.googleClientIds) : verifyGoogleIdToken,
     exposeDevOtp: !isProduction && Boolean(config.exposeDevOtp ?? true),
-    otpPolicy: config.otpPolicy,
+    activity,
     now,
   });
 

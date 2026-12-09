@@ -55,37 +55,41 @@ export function createMongoAuthStore({
     findUserByAccountId: async accountId => withId(await UserModel.findOne({ accountId }).lean()),
     findUserByEmail: async email => withId(await UserModel.findOne({ email }).lean()),
     findUserByMobile: async (countryCode, mobile) => withId(await UserModel.findOne({ countryCode, mobile }).lean()),
-    findUserByGoogleId: async googleId => withId(await UserModel.findOne({ googleId }).lean()),
     createUser: payload => guardDuplicates(async () => withId((await UserModel.create(payload)).toObject())),
-    updateUser: (id, patch) =>
+    deleteUser: async id => {
+      await UserModel.deleteOne({ _id: id });
+    },
+    updateUser: (id, patch, unset = []) =>
       guardDuplicates(async () =>
-        withId(await UserModel.findByIdAndUpdate(id, { $set: patch }, { new: true, runValidators: true }).lean())
-      ),
-    /** Adds the first profile only if the account has none yet (atomic). Returns null otherwise. */
-    setFirstProfile: async (id, profile, patch = {}) =>
-      withId(
-        await UserModel.findOneAndUpdate(
-          { _id: id, 'profiles.0': { $exists: false } },
-          { $set: { ...patch, profiles: [profile] } },
-          { new: true, runValidators: true }
-        ).lean()
+        withId(
+          await UserModel.findByIdAndUpdate(
+            id,
+            { $set: patch, ...(unset.length ? { $unset: Object.fromEntries(unset.map(key => [key, 1])) } : {}) },
+            { new: true, runValidators: true }
+          ).lean()
+        )
       ),
 
     createOtp: async payload => withId((await OtpModel.create(payload)).toObject()),
-    findOtp: async requestId => withId(await OtpModel.findOne({ requestId }).lean()),
+    /** Newest unused OTP for this mobile/email and purpose. */
+    findLatestOtp: async (destination, purpose) =>
+      withId(await OtpModel.findOne({ destination, purpose, consumedAt: null }).sort({ createdAt: -1 }).lean()),
+    findOtpByVerificationHash: async verificationTokenHash =>
+      withId(await OtpModel.findOne({ verificationTokenHash, consumedAt: null }).lean()),
     updateOtp: async (requestId, patch) =>
       withId(await OtpModel.findOneAndUpdate({ requestId }, { $set: patch }, { new: true }).lean()),
-    incrementOtpAttempts: async requestId =>
-      withId(await OtpModel.findOneAndUpdate({ requestId }, { $inc: { attempts: 1 } }, { new: true }).lean()),
-    /** Marks an OTP request as used exactly once. Returns false if it was already consumed. */
+    /** Marks an OTP as used exactly once. Returns false if it was already used. */
     consumeOtp: async requestId =>
       Boolean(
         await OtpModel.findOneAndUpdate({ requestId, consumedAt: null }, { $set: { consumedAt: new Date() } }).lean()
       ),
-    countOtpsSince: (destination, since) => OtpModel.countDocuments({ destination, createdAt: { $gte: since } }),
 
     createSession: async payload => withId((await SessionModel.create(payload)).toObject()),
     findSessionByHash: async tokenHash => withId(await SessionModel.findOne({ tokenHash }).lean()),
+    findSessionByRefreshHash: async refreshTokenHash => withId(await SessionModel.findOne({ refreshTokenHash }).lean()),
+    /** Replaces the tokens of the session that owns `refreshTokenHash`, atomically. */
+    rotateSession: async (refreshTokenHash, patch) =>
+      withId(await SessionModel.findOneAndUpdate({ refreshTokenHash }, { $set: patch }, { new: true }).lean()),
     deleteSessionByHash: tokenHash => SessionModel.deleteOne({ tokenHash }),
     deleteSessionsForSubject: (subjectType, subjectId, keepHash) =>
       SessionModel.deleteMany({
@@ -120,7 +124,7 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
     // Drop expired OTPs and sessions so the file does not grow forever.
     const current = now();
     state.otps = state.otps.filter(item => new Date(item.expiresAt).getTime() + 3600_000 > current);
-    state.sessions = state.sessions.filter(item => new Date(item.expiresAt).getTime() > current);
+    state.sessions = state.sessions.filter(item => new Date(item.purgeAt ?? item.expiresAt).getTime() > current);
     mkdirSync(path.dirname(resolvedPath), { recursive: true });
     writeFileSync(resolvedPath, JSON.stringify(state, null, 2), 'utf8');
   }
@@ -141,12 +145,13 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
   }
 
   const adminKeys = ['email'];
-  const userKeys = ['accountId', 'email', ['countryCode', 'mobile'], 'googleId'];
+  const userKeys = ['accountId', 'email', ['countryCode', 'mobile']];
 
-  function update(collection, keys, id, patch) {
+  function update(collection, keys, id, patch, unset = []) {
     const index = collection.findIndex(item => item.id === id);
     if (index < 0) return null;
     const next = { ...collection[index], ...patch, updatedAt: stamp() };
+    for (const key of unset) delete next[key];
     assertUnique(collection, next, keys);
     collection[index] = next;
     persist();
@@ -160,6 +165,8 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
     persist();
     return copy(record);
   }
+
+  const findOtp = requestId => state.otps.find(item => item.requestId === requestId);
 
   return {
     filePath: resolvedPath,
@@ -175,36 +182,41 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
     findUserByEmail: async email => copy(state.users.find(item => item.email === email)),
     findUserByMobile: async (countryCode, mobile) =>
       copy(state.users.find(item => item.countryCode === countryCode && item.mobile === mobile)),
-    findUserByGoogleId: async googleId => copy(state.users.find(item => item.googleId === googleId)),
     createUser: async payload => insert(state.users, userKeys, payload),
-    updateUser: async (id, patch) => update(state.users, userKeys, id, patch),
-    setFirstProfile: async (id, profile, patch = {}) => {
-      const user = state.users.find(item => item.id === id);
-      if (!user || (user.profiles || []).length > 0) return null;
-      return update(state.users, userKeys, id, { ...patch, profiles: [structuredClone(profile)] });
+    updateUser: async (id, patch, unset = []) => update(state.users, userKeys, id, patch, unset),
+    deleteUser: async id => {
+      state.users = state.users.filter(item => item.id !== id);
+      persist();
     },
 
     createOtp: async payload => insert(state.otps, [], payload),
-    findOtp: async requestId => copy(state.otps.find(item => item.requestId === requestId)),
+    findLatestOtp: async (destination, purpose) => {
+      const matches = state.otps.filter(
+        item => item.destination === destination && item.purpose === purpose && !item.consumedAt
+      );
+      return copy(matches.at(-1));
+    },
+    findOtpByVerificationHash: async verificationTokenHash =>
+      copy(state.otps.find(item => item.verificationTokenHash === verificationTokenHash && !item.consumedAt)),
     updateOtp: async (requestId, patch) => {
-      const item = state.otps.find(entry => entry.requestId === requestId);
+      const item = findOtp(requestId);
       return item ? update(state.otps, [], item.id, patch) : null;
     },
-    incrementOtpAttempts: async requestId => {
-      const item = state.otps.find(entry => entry.requestId === requestId);
-      return item ? update(state.otps, [], item.id, { attempts: (item.attempts || 0) + 1 }) : null;
-    },
     consumeOtp: async requestId => {
-      const item = state.otps.find(entry => entry.requestId === requestId);
+      const item = findOtp(requestId);
       if (!item || item.consumedAt) return false;
       update(state.otps, [], item.id, { consumedAt: stamp() });
       return true;
     },
-    countOtpsSince: async (destination, since) =>
-      state.otps.filter(item => item.destination === destination && new Date(item.createdAt) >= since).length,
 
     createSession: async payload => insert(state.sessions, [], payload),
     findSessionByHash: async tokenHash => copy(state.sessions.find(item => item.tokenHash === tokenHash)),
+    findSessionByRefreshHash: async refreshTokenHash =>
+      copy(state.sessions.find(item => item.refreshTokenHash === refreshTokenHash)),
+    rotateSession: async (refreshTokenHash, patch) => {
+      const item = state.sessions.find(entry => entry.refreshTokenHash === refreshTokenHash);
+      return item ? update(state.sessions, [], item.id, patch) : null;
+    },
     deleteSessionByHash: async tokenHash => {
       state.sessions = state.sessions.filter(item => item.tokenHash !== tokenHash);
       persist();

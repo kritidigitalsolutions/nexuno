@@ -1,0 +1,337 @@
+import { ForbiddenError, NotFoundError, ValidationError } from '../errors/AppError.js';
+import { Category } from '../models/Category.js';
+import { Content, CONTENT_TYPES } from '../models/Content.js';
+import { Episode } from '../models/Episode.js';
+import { Watchlist } from '../models/Watchlist.js';
+import { WatchProgress } from '../models/WatchProgress.js';
+import { isObjectId } from './subscriptionService.js';
+
+const toIso = value => (value ? new Date(value).toISOString() : null);
+const media = asset => (asset?.url ? { url: asset.url, format: asset.format || 'auto' } : null);
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SORTS = {
+  popular: { views: -1, priority: -1, createdAt: -1 },
+  latest: { releaseDate: -1, createdAt: -1 },
+  title: { title: 1 },
+  featured: { priority: -1, createdAt: -1 },
+};
+const CARD_FIELDS =
+  'title slug type media.poster media.thumbnail ageRating releaseYear language genres access runtimeMinutes totalSeasons totalEpisodes';
+
+/** Only published titles, and scheduled titles whose release time has passed, reach the app. */
+export const visibleFilter = at => ({
+  $or: [{ status: 'published' }, { status: 'scheduled', publishAt: { $lte: at } }],
+});
+
+export function formatCard(content) {
+  return {
+    id: String(content._id),
+    slug: content.slug,
+    title: content.title,
+    type: content.type,
+    poster: media(content.media?.poster),
+    thumbnail: media(content.media?.thumbnail),
+    ageRating: content.ageRating || null,
+    releaseYear: content.releaseYear ?? null,
+    language: content.language || null,
+    genres: content.genres || [],
+    access: content.access,
+    runtimeMinutes: content.runtimeMinutes || 0,
+    totalSeasons: content.totalSeasons || 0,
+    totalEpisodes: content.totalEpisodes || 0,
+  };
+}
+
+export function formatEpisode(episode) {
+  return {
+    id: String(episode._id),
+    seasonNumber: episode.seasonNumber,
+    episodeNumber: episode.episodeNumber,
+    title: episode.title,
+    description: episode.description || '',
+    runtimeMinutes: episode.runtimeMinutes || 0,
+    thumbnail: media(episode.thumbnail),
+  };
+}
+
+function formatProgress(progress) {
+  return progress
+    ? {
+        episodeId: progress.episode ? String(progress.episode) : null,
+        positionSeconds: progress.positionSeconds,
+        durationSeconds: progress.durationSeconds,
+        completed: progress.completed,
+        lastWatchedAt: toIso(progress.lastWatchedAt),
+      }
+    : null;
+}
+
+function readPaging({ page = 1, limit = 20 } = {}) {
+  const pageNumber = Math.max(1, Math.floor(Number(page) || 1));
+  const size = Math.min(50, Math.max(1, Math.floor(Number(limit) || 20)));
+  return { page: pageNumber, limit: size, skip: (pageNumber - 1) * size };
+}
+
+/**
+ * The app's catalog: home screen, browse ("See All"), title details, episodes, More Like This,
+ * search and playback. Playback runs the reference backend's protectSubscription check: titles
+ * with `access: subscription` need an active plan.
+ */
+export function createCatalogService({ subscriptions, preferences, now = () => Date.now() }) {
+  const visible = () => visibleFilter(new Date(now()));
+
+  async function findCategoryBySlug(slug) {
+    const category = await Category.findOne({ slug, isActive: true }).lean();
+    if (!category) throw new NotFoundError('This category was not found.', 'CATEGORY_NOT_FOUND');
+    return category;
+  }
+
+  async function findVisible(idOrSlug) {
+    const key = String(idOrSlug || '');
+    const match = isObjectId(key) ? { _id: key } : { slug: key };
+    const content = await Content.findOne({ ...match, ...visible() }).lean();
+    if (!content) throw new NotFoundError('This title is not available.', 'CONTENT_NOT_FOUND');
+    return content;
+  }
+
+  async function cards(filter, sort, limit, skip = 0) {
+    const rows = await Content.find({ ...filter, ...visible() }, CARD_FIELDS).sort(sort).skip(skip).limit(limit).lean();
+    return rows.map(formatCard);
+  }
+
+  /** A category row: curated titles first, in their set order, then the newest of the rest. */
+  async function categoryRow(category, limit) {
+    const curated = [...(category.curatedItems || [])].sort((a, b) => a.position - b.position).map(item => item.contentId);
+    const pinned = curated.length
+      ? await Content.find({ _id: { $in: curated }, ...visible() }, CARD_FIELDS).lean()
+      : [];
+    const byId = new Map(pinned.map(item => [String(item._id), item]));
+    const items = curated.map(id => byId.get(String(id))).filter(Boolean).map(formatCard);
+    if (items.length < limit) {
+      items.push(
+        ...(await cards({ categories: category._id, _id: { $nin: curated } }, SORTS.featured, limit - items.length))
+      );
+    }
+    return { id: String(category._id), name: category.name, slug: category.slug, items: items.slice(0, limit) };
+  }
+
+  async function continueWatching(userId, filter = {}, limit = 10) {
+    const rows = await WatchProgress.find({ user: userId, completed: false, positionSeconds: { $gt: 0 } })
+      .sort({ lastWatchedAt: -1 })
+      .limit(50)
+      .lean();
+    if (!rows.length) return [];
+    const contents = await Content.find({ _id: { $in: rows.map(row => row.content) }, ...filter, ...visible() }, CARD_FIELDS).lean();
+    const byId = new Map(contents.map(item => [String(item._id), item]));
+    return rows
+      .filter(row => byId.has(String(row.content)))
+      .slice(0, limit)
+      .map(row => ({ ...formatCard(byId.get(String(row.content))), progress: formatProgress(row) }));
+  }
+
+  async function playable(userId, idOrSlug, episodeId, { pin, purpose }) {
+    const content = await findVisible(idOrSlug);
+    let episode = null;
+    if (content.type === 'series') {
+      episode = isObjectId(episodeId)
+        ? await Episode.findOne({ _id: episodeId, contentId: content._id }).lean()
+        : await Episode.findOne({ contentId: content._id }).sort({ seasonNumber: 1, episodeNumber: 1 }).lean();
+      if (!episode) throw new NotFoundError('This episode is not available.', 'EPISODE_NOT_FOUND');
+    }
+    const video = media(episode ? episode.video : content.media?.video);
+    if (!video) throw new NotFoundError('This title has no video yet.', 'VIDEO_NOT_AVAILABLE');
+
+    const active = await subscriptions.getActive(userId);
+    if (content.access !== 'free' && !active) {
+      throw new ForbiddenError('Subscribe to a plan to watch this title.', 'SUBSCRIPTION_REQUIRED');
+    }
+    if (purpose === 'download' && !active?.plan?.downloads) {
+      throw new ForbiddenError('Your plan does not include downloads.', 'DOWNLOADS_NOT_INCLUDED');
+    }
+    await preferences.assertCanWatch(userId, content.ageRating, pin);
+    return { content, episode, video };
+  }
+
+  return {
+    formatCard,
+
+    async listCategories() {
+      const rows = await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean();
+      return rows.map(row => ({ id: String(row._id), name: row.name, slug: row.slug, description: row.description || '' }));
+    },
+
+    /**
+     * Home screen. Without `category` it is the "For You" tab: hero banners, Continue Watching,
+     * Trending Now (top 10) and one row per category. With a category slug (Movies, Web Series,
+     * Originals...) every list is limited to that category.
+     */
+    async home(userId, { category } = {}) {
+      const selected = category ? await findCategoryBySlug(category) : null;
+      const filter = selected ? { categories: selected._id } : {};
+      const [categories, banners, watching, trending] = await Promise.all([
+        this.listCategories(),
+        Content.find({ ...filter, isFeatured: true, ...visible() })
+          .sort({ bannerPriority: 1, priority: -1, createdAt: -1 })
+          .limit(5)
+          .lean(),
+        continueWatching(userId, filter),
+        cards(filter, SORTS.popular, 10),
+      ]);
+      const rows = selected
+        ? [
+            { id: `${selected.slug}-popular`, name: `Popular ${selected.name}`, slug: selected.slug, items: await cards(filter, SORTS.popular, 20) },
+            { id: `${selected.slug}-latest`, name: `New in ${selected.name}`, slug: selected.slug, items: await cards(filter, SORTS.latest, 20) },
+          ]
+        : await Promise.all(
+            (await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean()).map(row => categoryRow(row, 12))
+          );
+      return {
+        categories,
+        selectedCategory: selected ? selected.slug : null,
+        banners: banners.map(item => ({ ...formatCard(item), description: item.description || '', trailer: media(item.media?.trailer) })),
+        continueWatching: watching,
+        trending,
+        sections: rows.filter(row => row.items.length),
+      };
+    },
+
+    /** Browse / "See All": filter by type, category, genre or language; sort by popular, latest or title. */
+    async list(query = {}) {
+      const { page, limit, skip } = readPaging(query);
+      const filter = {};
+      if (query.type) {
+        if (!CONTENT_TYPES.includes(query.type)) throw new ValidationError(`type must be one of: ${CONTENT_TYPES.join(', ')}.`);
+        filter.type = query.type;
+      }
+      if (query.category) filter.categories = (await findCategoryBySlug(query.category))._id;
+      if (query.genre) filter.genres = new RegExp(`^${escapeRegex(query.genre)}$`, 'i');
+      if (query.language) filter.language = new RegExp(`^${escapeRegex(query.language)}$`, 'i');
+      const sort = SORTS[query.sort || 'popular'] || SORTS.popular;
+      const [items, total] = await Promise.all([
+        cards(filter, sort, limit, skip),
+        Content.countDocuments({ ...filter, ...visible() }),
+      ]);
+      return { items, page, limit, total, hasMore: skip + items.length < total };
+    },
+
+    /** Title details: info, seasons, trailer, subtitles, My List state and where the user stopped. */
+    async detail(userId, idOrSlug) {
+      const content = await findVisible(idOrSlug);
+      const [seasons, categories, inWatchlist, progress, active] = await Promise.all([
+        content.type === 'series'
+          ? Episode.aggregate([
+              { $match: { contentId: content._id } },
+              { $group: { _id: '$seasonNumber', episodeCount: { $sum: 1 } } },
+              { $sort: { _id: 1 } },
+            ])
+          : [],
+        Category.find({ _id: { $in: content.categories || [] }, isActive: true }, 'name slug').lean(),
+        Watchlist.exists({ user: userId, content: content._id }),
+        WatchProgress.findOne({ user: userId, content: content._id }).lean(),
+        content.access === 'free' ? null : subscriptions.getActive(userId),
+      ]);
+      return {
+        ...formatCard(content),
+        description: content.description || '',
+        originalTitle: content.originalTitle || '',
+        releaseDate: toIso(content.releaseDate),
+        tags: content.tags || [],
+        cast: (content.cast || []).map(member => ({ name: member.name, role: member.role || '', image: member.image || '' })),
+        director: content.director || '',
+        producer: content.producer || '',
+        trailer: media(content.media?.trailer),
+        subtitles: (content.subtitles || []).map(track => ({ language: track.language, label: track.label || track.language })),
+        categories: categories.map(row => ({ id: String(row._id), name: row.name, slug: row.slug })),
+        seasons: seasons.map(row => ({ seasonNumber: row._id, episodeCount: row.episodeCount })),
+        inWatchlist: Boolean(inWatchlist),
+        progress: formatProgress(progress),
+        locked: content.access !== 'free' && !active,
+      };
+    },
+
+    async episodes(idOrSlug, { season } = {}) {
+      const content = await findVisible(idOrSlug);
+      if (content.type !== 'series') return [];
+      const filter = { contentId: content._id };
+      if (season !== undefined) filter.seasonNumber = Number(season);
+      const rows = await Episode.find(filter).sort({ seasonNumber: 1, episodeNumber: 1 }).lean();
+      return rows.map(formatEpisode);
+    },
+
+    /** "More Like This": titles that share a category or genre, most watched first. */
+    async similar(idOrSlug, { limit = 12 } = {}) {
+      const content = await findVisible(idOrSlug);
+      const or = [];
+      if (content.categories?.length) or.push({ categories: { $in: content.categories } });
+      if (content.genres?.length) or.push({ genres: { $in: content.genres } });
+      const filter = { _id: { $ne: content._id }, ...(or.length ? { $and: [{ $or: or }] } : {}) };
+      return cards(filter, SORTS.popular, Math.min(30, Number(limit) || 12));
+    },
+
+    /** Search by title, cast, genre or tag. An empty query returns "Suggested for you". */
+    async search(query = {}) {
+      const q = String(query.q || '').trim().slice(0, 80);
+      const { page, limit, skip } = readPaging(query);
+      if (!q) {
+        return { query: '', items: await cards({}, SORTS.popular, limit), page: 1, limit, total: null, hasMore: false };
+      }
+      const pattern = new RegExp(escapeRegex(q), 'i');
+      const filter = { $and: [{ $or: [{ title: pattern }, { 'cast.name': pattern }, { genres: pattern }, { tags: pattern }] }] };
+      const [items, total] = await Promise.all([
+        cards(filter, SORTS.popular, limit, skip),
+        Content.countDocuments({ ...filter, ...visible() }),
+      ]);
+      return { query: q, items, page, limit, total, hasMore: skip + items.length < total };
+    },
+
+    /**
+     * "Play Now": returns the stream URL after the subscription and parental-control checks, and
+     * counts a view. For a series without `episodeId` it starts at the first episode.
+     */
+    async play(userId, idOrSlug, { episodeId, pin } = {}) {
+      const { content, episode, video } = await playable(userId, idOrSlug, episodeId, { pin, purpose: 'play' });
+      const [progress, nextEpisode] = await Promise.all([
+        WatchProgress.findOne({ user: userId, content: content._id }).lean(),
+        episode
+          ? Episode.findOne({
+              contentId: content._id,
+              $or: [
+                { seasonNumber: episode.seasonNumber, episodeNumber: { $gt: episode.episodeNumber } },
+                { seasonNumber: { $gt: episode.seasonNumber } },
+              ],
+            })
+              .sort({ seasonNumber: 1, episodeNumber: 1 })
+              .lean()
+          : null,
+        Content.updateOne({ _id: content._id }, { $inc: { views: 1 } }),
+      ]);
+      const resume = progress && !progress.completed && String(progress.episode ?? '') === String(episode?._id ?? '');
+      return {
+        contentId: String(content._id),
+        title: content.title,
+        episode: episode ? formatEpisode(episode) : null,
+        video,
+        subtitles: (content.subtitles || []).map(track => ({
+          language: track.language,
+          label: track.label || track.language,
+          url: track.file?.url,
+        })),
+        resumeFromSeconds: resume ? progress.positionSeconds : 0,
+        nextEpisode: nextEpisode ? formatEpisode(nextEpisode) : null,
+      };
+    },
+
+    /** "Download": the file URL for offline viewing, when the user's plan includes downloads. */
+    async download(userId, idOrSlug, { episodeId, pin } = {}) {
+      const { content, episode, video } = await playable(userId, idOrSlug, episodeId, { pin, purpose: 'download' });
+      return {
+        contentId: String(content._id),
+        title: content.title,
+        episode: episode ? formatEpisode(episode) : null,
+        video,
+        poster: media(content.media?.poster),
+      };
+    },
+  };
+}

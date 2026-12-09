@@ -1,11 +1,13 @@
 import { loadConfig } from './config/env.js';
 import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { seedAppSupportData } from './seeds/seed.js';
+import { seedCatalogData } from './seeds/catalogSeed.js';
 import { createAppSupportService } from './services/appSupportService.js';
 import { createLocalSupportStore } from './storage/localSupportStore.js';
 import { buildApp } from './app.js';
 import { createAuthServices } from './auth/index.js';
 import { createMemoryAuthStore, createMongoAuthStore } from './storage/authStore.js';
+import { createMongoActivityTracker } from './services/activityService.js';
 
 function maskMongoUri(uri) {
   return String(uri).replace(/\/\/([^:@]+):([^@]+)@/, '//$1:***@');
@@ -52,11 +54,17 @@ async function startServer() {
     if (seedResult.termsSeeded || seedResult.faqsCreated > 0) {
       console.log('Seeded initial app data:', seedResult);
     }
+    if (storageMode === 'mongodb') {
+      const catalogSeed = await seedCatalogData();
+      if (catalogSeed.categoriesCreated || catalogSeed.plansCreated) console.log('Seeded default catalog data:', catalogSeed);
+    }
   }
 
   const authServices = createAuthServices({
     store: authStore ?? createMongoAuthStore(),
     config,
+    // Login logs and last-active tracking need MongoDB.
+    activity: storageMode === 'mongodb' ? createMongoActivityTracker() : undefined,
   });
   const bootstrap = await authServices.admin.ensureBootstrapAdmin(config.bootstrapAdmin);
   if (bootstrap.created) {

@@ -1,4 +1,7 @@
 import { adminSessionCookie, readAdminToken } from '../auth/httpAuth.js';
+import { errors } from '../docs/apiDocs.js';
+
+const TAGS = ['Admin Auth'];
 
 const adminSchema = {
   type: 'object',
@@ -33,6 +36,10 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
       '/login',
       {
         schema: {
+          tags: TAGS,
+          summary: 'Admin Login',
+          description:
+            'Studio Panel sign in. Returns a Bearer token and sets the HttpOnly `bhiyu_admin_session` cookie (8 hours). 5 wrong passwords lock the account for 15 minutes (`429 ADMIN_LOCKED`).',
           body: {
             type: 'object',
             required: ['email', 'password'],
@@ -42,6 +49,7 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
             },
           },
           response: {
+            ...errors(400, 401, 403, 429),
             200: {
               type: 'object',
               properties: {
@@ -76,8 +84,13 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
       {
         preHandler: guards.requireAdmin,
         schema: {
+          tags: TAGS,
+          summary: 'Get Admin',
+          description: 'The signed-in admin.',
+          security: [{ adminToken: [] }],
           response: {
             200: { type: 'object', properties: { success: { type: 'boolean' }, data: adminSchema } },
+            ...errors(401),
           },
         },
       },
@@ -87,7 +100,14 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
     /**
      * POST /api/admin/auth/logout — always succeeds and clears the cookie.
      */
-    fastify.post('/logout', { schema: { response: { 200: messageSchema } } }, async (request, reply) => {
+    const logoutSchema = {
+      tags: TAGS,
+      summary: 'Admin Logout',
+      description: 'Ends the admin session and clears the cookie. Always returns 200.',
+      security: [{ adminToken: [] }],
+      response: { 200: messageSchema },
+    };
+    fastify.post('/logout', { schema: logoutSchema }, async (request, reply) => {
       await adminAuthService.logout(readAdminToken(request));
       reply.header('set-cookie', adminSessionCookie(null, { maxAgeSeconds: 0, secure: cookieSecure }));
       return { success: true, message: 'Signed out.' };
@@ -101,6 +121,11 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
       {
         preHandler: guards.requireAdmin,
         schema: {
+          tags: TAGS,
+          summary: 'Change Admin Email / Password',
+          description:
+            'Profile → Admin sign-in. Leave `newPassword` empty to keep the password (min 8 characters). A password change signs out other sessions.',
+          security: [{ adminToken: [] }],
           body: {
             type: 'object',
             required: ['currentPassword'],
@@ -123,6 +148,7 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
                 },
               },
             },
+            ...errors(400, 401, 409),
           },
         },
       },

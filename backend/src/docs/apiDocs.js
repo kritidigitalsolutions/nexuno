@@ -1,0 +1,98 @@
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+
+export const API_DOCS_PATH = '/api/docs';
+
+/** Shared error body used in every route's 4xx/5xx responses. */
+export const errorSchema = {
+  $id: 'ApiError',
+  type: 'object',
+  properties: {
+    success: { type: 'boolean', examples: [false] },
+    message: { type: 'string', examples: ['Sign in to continue.'] },
+    code: { type: 'string', examples: ['USER_AUTH_REQUIRED'] },
+    details: { type: 'object', additionalProperties: true },
+  },
+};
+
+/** `errors(400, 401)` → response entries that reference the shared error schema. */
+export function errors(...codes) {
+  return Object.fromEntries(codes.map(code => [code, { $ref: 'ApiError#' }]));
+}
+
+/**
+ * Registers OpenAPI generation from the route schemas and serves Swagger UI at /api/docs
+ * (JSON spec at /api/docs/json). Must be registered before the routes.
+ */
+export async function registerApiDocs(fastify) {
+  await fastify.register(swagger, {
+    // Show shared schemas under their $id (e.g. ApiError) instead of def-0.
+    refResolver: {
+      buildLocalReference: (json, baseUri, fragment, index) => json.$id || `def-${index}`,
+    },
+    openapi: {
+      openapi: '3.0.3',
+      info: {
+        title: 'Bhiyu Universum API',
+        version: '1.0.0',
+        description: [
+          'Live API reference for the Bhiyu app and the Studio Panel. It is generated from the server code, so it always matches the running API.',
+          '',
+          '**How to try authenticated APIs**',
+          '1. Sign up or log in (User Auth) — the response has `token` and `refreshToken`.',
+          '2. Click **Authorize** and paste `token` into **userToken** (and `refreshToken` into **refreshToken**).',
+          '3. When an API returns `401 TOKEN_EXPIRED`, call **Refresh Token** and authorize again with the new tokens.',
+          '',
+          'Outside production, Send OTP returns the code as `devOtp`.',
+          '',
+          'Every error has the same body: `{ "success": false, "message": "...", "code": "...", "details": {} }`.',
+        ].join('\n'),
+      },
+      servers: [{ url: '/', description: 'This server' }],
+      tags: [
+        { name: 'User Auth', description: 'App sign up, login, forgot password and tokens' },
+        { name: 'User Profile', description: 'Set up / view / edit the signed-in user profile' },
+        { name: 'App Catalog', description: 'Home, browse, title details, search, play and download' },
+        { name: 'My List & History', description: 'My Watchlist, Continue Watching and Watch History' },
+        { name: 'Subscription & Billing', description: 'Plans, payment and Billing & Transactions' },
+        { name: 'Notifications', description: 'In-app notifications' },
+        { name: 'Account & Preferences', description: 'Playback, notification, language and parental settings; password; delete account' },
+        { name: 'Admin Auth', description: 'Studio Panel admin sign-in' },
+        { name: 'Admin Catalog', description: 'Studio Panel titles and categories' },
+        { name: 'Admin Membership', description: 'Studio Panel plans, notifications, viewers and subscriptions' },
+        { name: 'App Content', description: 'Terms & Conditions, FAQs, Help & Support' },
+        { name: 'Health', description: 'Service status' },
+      ],
+      components: {
+        securitySchemes: {
+          userToken: {
+            type: 'http',
+            scheme: 'bearer',
+            description: 'App user access token (`token` from login / sign up / refresh). Valid 1 hour.',
+          },
+          refreshToken: {
+            type: 'http',
+            scheme: 'bearer',
+            description: 'App user refresh token (`refreshToken`). Only for Refresh Token and Logout. Valid 30 days.',
+          },
+          adminToken: {
+            type: 'http',
+            scheme: 'bearer',
+            description: 'Studio admin token (`token` from Admin Login). The admin web app can use the session cookie instead.',
+          },
+        },
+      },
+    },
+  });
+
+  await fastify.register(swaggerUi, {
+    routePrefix: API_DOCS_PATH,
+    uiConfig: {
+      docExpansion: 'list',
+      deepLinking: true,
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      tryItOutEnabled: true,
+    },
+  });
+}

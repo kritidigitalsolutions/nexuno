@@ -1,31 +1,13 @@
 import mongoose from 'mongoose';
 
-/** Profile types offered on the "Set up your profile" screen. */
+/** Avatar choices on the "Set up your profile" / "Edit Profile" screens, in display order. */
+export const PROFILE_AVATARS = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4', 'avatar-5', 'avatar-6'];
+
+/** Profile types on the "Set up your profile" screen. */
 export const PROFILE_TYPES = ['Personal', 'Kids'];
 
-/** Avatar choices on the "Set up your profile" screen, in display order. */
-export const PROFILE_AVATARS = [
-  { id: 'avatar-1', label: 'Tiger' },
-  { id: 'avatar-2', label: 'Friend' },
-  { id: 'avatar-3', label: 'Duck' },
-  { id: 'avatar-4', label: 'Hacker' },
-  { id: 'avatar-5', label: 'Reader' },
-  { id: 'avatar-6', label: 'Dino' },
-];
-
-export const AUTH_PROVIDERS = ['mobile', 'email', 'google'];
-
-const profileSchema = new mongoose.Schema(
-  {
-    profileId: { type: String, required: true },
-    name: { type: String, required: true, trim: true, maxlength: 80 },
-    avatar: { type: String, enum: PROFILE_AVATARS.map(item => item.id), required: true },
-    type: { type: String, enum: PROFILE_TYPES, default: 'Personal' },
-    isPrimary: { type: Boolean, default: false },
-    createdAt: { type: Date, default: Date.now },
-  },
-  { _id: false }
-);
+/** Country / Region options on the account screen. */
+export const COUNTRIES = ['India', 'United States', 'United Kingdom'];
 
 const appUserSchema = new mongoose.Schema(
   {
@@ -34,14 +16,29 @@ const appUserSchema = new mongoose.Schema(
     email: { type: String, trim: true, lowercase: true, maxlength: 254 },
     countryCode: { type: String, trim: true },
     mobile: { type: String, trim: true },
-    googleId: { type: String },
-    country: { type: String, trim: true, default: '' },
-    emailVerified: { type: Boolean, default: false },
-    mobileVerified: { type: Boolean, default: false },
-    authProviders: { type: [String], enum: AUTH_PROVIDERS, default: [] },
-    status: { type: String, enum: ['active', 'blocked'], default: 'active', index: true },
-    profiles: { type: [profileSchema], default: [] },
+    country: { type: String, enum: [...COUNTRIES, ''], default: '' },
+    passwordHash: { type: String, required: true },
+
+    // Profile ("Set up your profile" / "Edit Profile")
+    profileName: { type: String, trim: true, maxlength: 80, default: '' },
+    avatar: { type: String, enum: [...PROFILE_AVATARS, ''], default: '' },
+    profileType: { type: String, default: 'Personal' },
+    dateOfBirth: { type: String, default: '' },
+    profileCompleted: { type: Boolean, default: false },
+
+    status: { type: String, enum: ['active', 'blocked'], default: 'active' },
     lastLoginAt: { type: Date, default: null },
+    passwordChangedAt: { type: Date, default: null },
+
+    // Activity, as in the reference backend (throttled updates from the auth guard).
+    lastActiveAt: { type: Date, default: null },
+    loginCount: { type: Number, default: 0 },
+    // Firebase Cloud Messaging device token for push notifications.
+    fcmToken: { type: String, default: '' },
+
+    // Playback, notification, language and parental-control settings from My Space. Stored as one
+    // object; missing keys take the defaults in services/preferencesService.js.
+    preferences: { type: mongoose.Schema.Types.Mixed, default: undefined },
   },
   {
     collection: 'app_users',
@@ -49,12 +46,11 @@ const appUserSchema = new mongoose.Schema(
   }
 );
 
-// Each identity can belong to only one account; documents without that identity are ignored.
+// One account per email and per mobile number; accounts without that field are ignored.
 appUserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 appUserSchema.index(
   { countryCode: 1, mobile: 1 },
   { unique: true, partialFilterExpression: { mobile: { $type: 'string' } } }
 );
-appUserSchema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } });
 
 export const AppUser = mongoose.models.AppUser || mongoose.model('AppUser', appUserSchema);

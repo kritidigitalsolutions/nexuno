@@ -1,21 +1,27 @@
 import mongoose from 'mongoose';
 
+/**
+ * One OTP for signup or login. After the code is verified it holds a short-lived
+ * verification token (hashed) that the Create Password / Enter Password step uses.
+ */
 const otpRequestSchema = new mongoose.Schema(
   {
     requestId: { type: String, required: true, unique: true },
-    channel: { type: String, enum: ['mobile', 'email'], required: true },
-    purpose: { type: String, enum: ['login', 'signup'], required: true },
-    destination: { type: String, required: true, index: true },
+    purpose: { type: String, enum: ['signup', 'login'], required: true },
+    destination: { type: String, required: true },
     countryCode: { type: String },
     mobile: { type: String },
     email: { type: String },
     fullName: { type: String, default: '' },
     otpHash: { type: String, required: true },
-    // MongoDB removes the request one hour after it expires.
+    // MongoDB removes the record one hour after the code expires.
     expiresAt: { type: Date, required: true, expires: 3600 },
     attempts: { type: Number, default: 0 },
-    resendCount: { type: Number, default: 0 },
     lastSentAt: { type: Date, required: true },
+    verifiedAt: { type: Date, default: null },
+    verificationTokenHash: { type: String, default: null, index: true },
+    verificationExpiresAt: { type: Date, default: null },
+    passwordAttempts: { type: Number, default: 0 },
     consumedAt: { type: Date, default: null },
   },
   {
@@ -23,5 +29,7 @@ const otpRequestSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+otpRequestSchema.index({ destination: 1, purpose: 1, createdAt: -1 });
 
 export const OtpRequest = mongoose.models.OtpRequest || mongoose.model('OtpRequest', otpRequestSchema);

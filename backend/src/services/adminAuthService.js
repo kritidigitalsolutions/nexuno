@@ -1,4 +1,4 @@
-import { burnPasswordCheck, hashPassword, verifyPassword } from '../auth/crypto.js';
+import { burnPasswordCheck, hashPassword, needsRehash, verifyPassword } from '../auth/crypto.js';
 import {
   ConflictError,
   ForbiddenError,
@@ -97,6 +97,7 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
         failedLoginAttempts: 0,
         lockedUntil: null,
         lastLoginAt: new Date(now()),
+        ...(needsRehash(admin.passwordHash) ? { passwordHash: await hashPassword(password) } : {}),
       });
       return issueSession(updated, meta);
     },
@@ -104,7 +105,7 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
     /** Returns the formatted admin for a valid session token, or null. */
     async authenticate(token) {
       const session = await sessions.resolve('admin', token);
-      if (!session) return null;
+      if (!session || session.accessExpired) return null;
       const admin = await store.findAdminById(session.subjectId);
       return admin && admin.status === 'active' ? formatAdmin(admin) : null;
     },
