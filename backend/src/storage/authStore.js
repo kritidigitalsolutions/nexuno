@@ -54,6 +54,7 @@ export function createMongoAuthStore({
     findUserById: async id => withId(await UserModel.findById(id).lean()),
     findUserByAccountId: async accountId => withId(await UserModel.findOne({ accountId }).lean()),
     findUserByEmail: async email => withId(await UserModel.findOne({ email }).lean()),
+    findUserByGoogleId: async googleId => withId(await UserModel.findOne({ googleId }).lean()),
     findUserByMobile: async (countryCode, mobile) => withId(await UserModel.findOne({ countryCode, mobile }).lean()),
     createUser: payload => guardDuplicates(async () => withId((await UserModel.create(payload)).toObject())),
     deleteUser: async id => {
@@ -145,7 +146,7 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
   }
 
   const adminKeys = ['email'];
-  const userKeys = ['accountId', 'email', ['countryCode', 'mobile']];
+  const userKeys = ['accountId', 'email', 'googleId', ['countryCode', 'mobile']];
 
   function update(collection, keys, id, patch, unset = []) {
     const index = collection.findIndex(item => item.id === id);
@@ -180,6 +181,7 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
     findUserById: async id => copy(state.users.find(item => item.id === id)),
     findUserByAccountId: async accountId => copy(state.users.find(item => item.accountId === accountId)),
     findUserByEmail: async email => copy(state.users.find(item => item.email === email)),
+    findUserByGoogleId: async googleId => copy(state.users.find(item => item.googleId === googleId)),
     findUserByMobile: async (countryCode, mobile) =>
       copy(state.users.find(item => item.countryCode === countryCode && item.mobile === mobile)),
     createUser: async payload => insert(state.users, userKeys, payload),

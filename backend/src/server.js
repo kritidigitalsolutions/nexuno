@@ -8,6 +8,7 @@ import { buildApp } from './app.js';
 import { createAuthServices } from './auth/index.js';
 import { createMemoryAuthStore, createMongoAuthStore } from './storage/authStore.js';
 import { createMongoActivityTracker } from './services/activityService.js';
+import { createSmtpEmailSender } from './auth/providers.js';
 
 function maskMongoUri(uri) {
   return String(uri).replace(/\/\/([^:@]+):([^@]+)@/, '//$1:***@');
@@ -71,6 +72,15 @@ async function startServer() {
     console.log(`Created the first Studio admin (${bootstrap.email}). Change its password from Profile → Admin sign-in.`);
   } else if (!config.bootstrapAdmin.email && config.nodeEnv === 'production') {
     console.warn('No ADMIN_EMAIL/ADMIN_PASSWORD set; skipped creating a first Studio admin.');
+  }
+
+  if (config.email.user && config.email.pass) {
+    createSmtpEmailSender(config.email)
+      .verify()
+      .then(() => console.log(`Email OTP: SMTP ready (${config.email.host}, sending as ${config.email.user}).`))
+      .catch(error => console.warn(`Email OTP: SMTP login failed (${error.code || error.message}). Check EMAIL_USER / EMAIL_PASS.`));
+  } else {
+    console.warn('Email OTP: EMAIL_USER / EMAIL_PASS not set; email codes are only printed in the server log.');
   }
 
   const app = await buildApp({

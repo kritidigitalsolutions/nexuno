@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDevJwtSecret } from '../auth/jwt.js';
+import { loadFirebaseServiceAccount } from '../auth/google.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -58,12 +59,17 @@ export function loadConfig(overrides = {}) {
     host: overrides.host ?? process.env.HOST ?? '0.0.0.0',
     mongodbUri: overrides.mongodbUri ?? (envMongoUri || 'mongodb://127.0.0.1:27017/bhiyu_universum'),
     corsOrigin: overrides.corsOrigin ?? parseCorsOrigin(process.env.CORS_ORIGIN),
+    // Public address of this API (e.g. https://api.bhiyu.com) for image links such as avatars.
+    // Empty → the host each request came to.
+    publicBaseUrl: (overrides.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? '').trim().replace(/\/+$/, ''),
     autoSeed: overrides.autoSeed ?? (process.env.AUTO_SEED ?? 'true').toLowerCase() !== 'false',
     localFallback:
       overrides.localFallback ??
       (process.env.LOCAL_DB_FALLBACK ?? (process.env.NODE_ENV === 'production' ? 'false' : 'true')).toLowerCase() !==
         'false',
     localDataPath: overrides.localDataPath ?? path.resolve(__dirname, '../../.data/app-support.json'),
+    // Uploaded files (avatar images) until a third-party storage is added.
+    uploadsDir: overrides.uploadsDir ?? path.resolve(__dirname, '../..', process.env.UPLOADS_DIR || 'uploads'),
     authDataPath: overrides.authDataPath ?? path.resolve(__dirname, '../../.data/auth.json'),
     // Swagger UI at /api/docs. On by default; set API_DOCS=false to turn it off.
     apiDocs: overrides.apiDocs ?? (process.env.API_DOCS ?? 'true').toLowerCase() !== 'false',
@@ -77,6 +83,27 @@ export function loadConfig(overrides = {}) {
     // random secret is generated at start-up when it is not set, so access tokens end on restart
     // (the refresh token still works).
     jwtSecret: readJwtSecret(overrides.jwtSecret ?? process.env.JWT_SECRET, isProduction),
+    // SMTP for email OTPs (Gmail: EMAIL_USER = the Gmail address, EMAIL_PASS = a Google App Password).
+    email: {
+      user: overrides.emailUser ?? (process.env.EMAIL_USER || '').trim(),
+      pass: overrides.emailPass ?? (process.env.EMAIL_PASS || '').replace(/\s+/g, ''),
+      host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+      port: Number(process.env.EMAIL_PORT) || 465,
+      from: process.env.EMAIL_FROM || '',
+      appName: 'Bhiyu',
+    },
+    // Firebase service account for "Continue with Google" (verifies Firebase ID tokens).
+    // Without one, POST /api/app/auth/google answers 503 GOOGLE_SIGN_IN_NOT_CONFIGURED.
+    firebaseServiceAccount:
+      overrides.firebaseServiceAccount !== undefined
+        ? overrides.firebaseServiceAccount
+        : loadFirebaseServiceAccount({
+            json: process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
+            filePath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH
+              ? path.resolve(__dirname, '../..', process.env.FIREBASE_SERVICE_ACCOUNT_PATH)
+              : undefined,
+            keysDir: path.resolve(__dirname, '../../keys'),
+          }),
 
     // Subscriptions & payments
     taxPercent: numberOr(overrides.taxPercent ?? process.env.TAX_PERCENT, 18),

@@ -4,7 +4,7 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 
 - **Base URL (Local):** `http://localhost:8080/api`
 - **Swagger (live docs):** `http://localhost:8080/api/docs` — always matches the running server. OpenAPI JSON: `/api/docs/json` (Postman → Import → Link)
-- **Postman Collection:** [`auth.json`](./auth.json) (Import into Postman — `baseUrl` is preconfigured)
+- **Postman Collection:** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
 
 ## Admin UI design
 
@@ -32,9 +32,11 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Create Password (Sign Up) | `POST /api/app/auth/register` | Create the account → Bearer token |
 | Enter Password (Login) | `POST /api/app/auth/login` | Sign in → Bearer token |
 | Forgot Password | `POST /api/app/auth/reset-password` | New password after the login OTP → Bearer token |
+| Avatar picker | `GET /api/app/avatars` | Avatars uploaded in the Studio Panel (Published), `?category=` optional; no token |
 | Set up your profile | `POST /api/app/auth/profile-setup` | Avatar, name, profile type |
 | Account details / Profile | `GET /api/app/profile` | Account ID, details and profile |
 | Edit Profile / Update Information | `PUT /api/app/profile` | One API: name, profile name, picture, email, mobile, country, date of birth |
+| Continue with Google | `POST /api/app/auth/google` | Sign in / sign up with the Firebase ID token → Bearer token (`isNewUser`) |
 | Refresh Token | `POST /api/app/auth/refresh-token` | New access token + new refresh token |
 | Sign out | `POST /api/app/auth/logout` | End the app session (Bearer access or refresh token) |
 | Home (For You / category tabs) | `GET /api/app/home` | Banners, Continue Watching, Trending Now, category rows (`?category=movies`) |
@@ -56,6 +58,9 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental PIN is set with `pin` |
 | Change Password | `POST /api/app/auth/change-password` | Signs out other devices |
 | Delete Account | `DELETE /api/app/account` | |
+| Home carousel banners | `GET /api/app/banners` | Banners from the Studio Panel (Published, in order) with a tap `action`; no token |
+| Studio Banners page | `GET` / `POST /api/admin/banners`, `PATCH` / `DELETE /api/admin/banners/:id` | Upload (base64) or link artwork; priority; tap opens a title or a web link |
+| Studio Avatars page | `GET` / `POST /api/admin/avatars`, `PATCH` / `DELETE /api/admin/avatars/:id` | Upload (base64) or link avatar artwork; Draft / Published |
 | Studio titles / categories / plans / notifications / viewers / subscriptions | `/api/admin/...` | See Swagger tags Admin Catalog and Admin Membership |
 
 Full request and response bodies for every API are in Swagger at `/api/docs`.
@@ -278,9 +283,102 @@ Logout: `POST /api/app/auth/logout` with `Authorization: Bearer <token>` (the ac
 
 **4. Set up your profile** — `POST /api/app/auth/profile-setup` (Bearer)
 ```json
-{ "avatar": "avatar-1", "fullName": "Anaya", "profileType": "Personal" }
+{ "avatar": "675a1c2e9f1b2c3d4e5f6a7b", "fullName": "Anaya", "profileType": "Personal" }
 ```
-`avatar`: `avatar-1` … `avatar-6`; `profileType`: `Personal` | `Kids`. Returns the user.
+`avatar`: the `id` the user picked from [Avatars](#avatars-profile-picture) (built-in `avatar-1` … `avatar-6` also work); `profileType`: `Personal` | `Kids` | `Family` (any letter case). Returns the user, with `profile.avatar` (id) and `profile.avatarUrl` (image).
+
+### Avatars (profile picture)
+
+Avatars are uploaded on the Studio Panel **Avatars** page. The app shows the Published ones on "Set up your profile" and "Edit Profile", and saves the one the user taps.
+
+**1. Get avatars** — `GET /api/app/avatars` (no token needed; optional `?category=General|Kids|Featured`)
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "675a1c2e9f1b2c3d4e5f6a7b", "name": "Explorer", "category": "General", "imageUrl": "http://localhost:8080/api/media/avatars/675a1c2e9f1b2c3d4e5f6a7b" },
+    { "id": "675a1c2e9f1b2c3d4e5f6a7c", "name": "Pilot", "category": "Kids", "imageUrl": "https://cdn.example.com/avatars/pilot.png" }
+  ]
+}
+```
+Show `imageUrl`; the list is already in display order.
+
+**2. Save the chosen avatar** — send its `id` as `avatar`:
+- New account: `POST /api/app/auth/profile-setup` → `{ "avatar": "<id>", "fullName": "Anaya", "profileType": "Personal" }`
+- Later: `PUT /api/app/profile` (Bearer) → `{ "avatar": "<id>" }`
+
+```json
+{
+  "success": true,
+  "message": "Your profile has been saved.",
+  "data": {
+    "id": "675a1c2e9f1b2c3d4e5f6a00",
+    "profile": {
+      "name": "Anaya",
+      "avatar": "675a1c2e9f1b2c3d4e5f6a7b",
+      "avatarUrl": "http://localhost:8080/api/media/avatars/675a1c2e9f1b2c3d4e5f6a7b",
+      "type": "Personal",
+      "dateOfBirth": null
+    }
+  }
+}
+```
+(the rest of the user is the same as Get Profile). An id that is not in the list (deleted or Draft) → `400 AVATAR_NOT_FOUND`. If the Studio Panel deletes an avatar, profiles using it get `avatar: null` again.
+
+**Studio Panel (admin token)**
+- `POST /api/admin/avatars`: `{ "name": "Explorer", "category": "General", "status": "Published", "sortOrder": 1, "image": "data:image/png;base64,..." }`. Use `imageUrl` (HTTPS) instead of `image` for a link. PNG, JPG, WebP or AVIF, up to 5 MB.
+- `GET /api/admin/avatars`: every avatar, drafts included.
+- `PATCH /api/admin/avatars/:id`: send only what changed.
+- `DELETE /api/admin/avatars/:id`
+
+Uploaded files are saved on the backend server in `backend/uploads/avatars` for now (folder set by `UPLOADS_DIR`); a third-party storage can replace it later without changing these APIs.
+
+The Studio Panel **Avatars** and **Banners** pages use these APIs. It talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and asks once for the backend admin sign-in (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`).
+
+### Banners (home carousel)
+
+Banners are uploaded on the Studio Panel **Banners** page (stored like avatars, in `backend/uploads/banners`). Each has a priority and a tap action.
+
+**Get banners** — `GET /api/app/banners` (no token needed)
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "675b0c2e9f1b2c3d4e5f6a01",
+      "title": "Weekend premiere",
+      "headline": "Watch Tiranga now",
+      "imageUrl": "http://localhost:8080/api/media/banners/675b0c2e9f1b2c3d4e5f6a01",
+      "action": { "type": "content", "contentId": "675a0f1e9f1b2c3d4e5f6a10", "slug": "tiranga", "contentType": "film", "title": "Tiranga" }
+    },
+    {
+      "id": "675b0c2e9f1b2c3d4e5f6a02",
+      "title": "Festive offer",
+      "headline": "",
+      "imageUrl": "https://cdn.example.com/banners/offer.webp",
+      "action": { "type": "url", "url": "https://bhiyu.example/offer" }
+    }
+  ]
+}
+```
+On tap:
+- `action.type: "content"` → open the title: `GET /api/app/contents/{action.contentId}` (title details screen)
+- `action.type: "url"` → open `action.url` in the browser
+- `action.type: "none"` → do nothing
+
+The list is already in carousel order. A banner that opens a title is left out until that title is published.
+
+**Studio Panel (admin token)**
+- `POST /api/admin/banners`: `{ "name": "Weekend premiere", "headline": "Watch Tiranga now", "status": "Published", "priority": 1, "image": "data:image/webp;base64,...", "linkType": "content", "contentId": "<title id>" }`. Use `imageUrl` (HTTPS) instead of `image` for a link; `linkType: "url"` + `linkUrl` for a web page; `linkType: "none"` for no action. PNG, JPG, WebP or AVIF, up to 10 MB. `priority` 1 = first; the others move down.
+- `GET /api/admin/banners`: every banner, drafts included, with `contentTitle`.
+- `PATCH /api/admin/banners/:id`: send only what changed.
+- `DELETE /api/admin/banners/:id`: the others close the gap.
+
+Errors: `400 BANNER_IMAGE_REQUIRED`, `BANNER_IMAGE_INVALID`, `BANNER_IMAGE_TOO_LARGE`, `BANNER_CONTENT_NOT_FOUND`, `BANNER_LINK_INVALID`.
+
+The home screen's `banners` (`GET /api/app/home`) are still the featured titles; use `GET /api/app/banners` for the uploaded carousel.
+
+Image links use the host the request came to. Behind a proxy or domain, set `PUBLIC_BASE_URL` (e.g. `https://api.bhiyu.com`).
 
 **Profile** (Bearer) — `GET /api/app/profile` returns the user (Account ID, details and profile).
 
@@ -289,7 +387,7 @@ Logout: `POST /api/app/auth/logout` with `Authorization: Bearer <token>` (the ac
 {
   "fullName": "Anaya Sharma",
   "profileName": "Anaya",
-  "avatar": "avatar-3",
+  "avatar": "675a1c2e9f1b2c3d4e5f6a7b",
   "email": "anaya@email.com",
   "countryCode": "+91",
   "mobile": "9876543210",
@@ -297,4 +395,97 @@ Logout: `POST /api/app/auth/logout` with `Authorization: Bearer <token>` (the ac
   "dateOfBirth": "1998-04-21"
 }
 ```
-`avatar`: `avatar-1` … `avatar-6`; `country`: `India` | `United States` | `United Kingdom`; `dateOfBirth`: `YYYY-MM-DD`. Email/mobile already used by another account → `409 EMAIL_TAKEN` / `409 MOBILE_TAKEN`. Returns the updated user.
+`avatar`: an avatar `id` from `GET /api/app/avatars`; `country`: `India` | `United States` | `United Kingdom`; `dateOfBirth`: `YYYY-MM-DD`. Email/mobile already used by another account → `409 EMAIL_TAKEN` / `409 MOBILE_TAKEN`. Returns the updated user.
+
+---
+
+## Continue with Google (for the app developer)
+
+One API does both sign in and sign up: `POST /api/app/auth/google`.
+
+**Firebase setup (one time)**
+1. Firebase Console → project `bhiyu-58b03` → Authentication → Sign-in method → **Google** → Enable → set the support email → **Save**.
+2. Project settings → Your apps → Android app `com.company.bhiyuott` → add the **SHA-1** (and SHA-256) of the debug and release signing keys (`./gradlew signingReport`). For Play Store builds also add the SHA-1 from Play Console → App integrity.
+3. Download the new `google-services.json` into the app. It must contain an `oauth_client` entry with `client_type: 3` (the Web client ID); the app passes that ID to Google Sign-In as `serverClientId` / `requestIdToken(...)`. For iOS add the `GoogleService-Info.plist` and its reversed client ID URL scheme.
+
+**App flow**
+1. Sign in with Google and then with Firebase Auth (`GoogleAuthProvider.credential(idToken, accessToken)` → `FirebaseAuth.signInWithCredential`).
+2. Get the **Firebase** ID token: `await FirebaseAuth.instance.currentUser!.getIdToken()`.
+3. Call the API:
+
+```http
+POST /api/app/auth/google
+Content-Type: application/json
+
+{ "idToken": "<Firebase ID token>" }
+```
+
+Response `200`:
+```json
+{
+  "success": true,
+  "message": "Welcome to Bhiyu.",
+  "data": {
+    "token": "<access token>",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-12-11T07:00:00.000Z",
+    "refreshToken": "<refresh token>",
+    "refreshExpiresAt": "2027-01-10T06:00:00.000Z",
+    "isNewUser": true,
+    "profileSetupRequired": true,
+    "user": { "id": "…", "accountId": "BHY-102486", "fullName": "Anaya Sharma", "email": "anaya@gmail.com", "hasPassword": false, "googleLinked": true, "…": "…" }
+  }
+}
+```
+
+- `profileSetupRequired: true` → open "Set up your profile" (`POST /api/app/auth/profile-setup`).
+- Use `token` and `refreshToken` exactly like after OTP login (refresh with `POST /api/app/auth/refresh-token`).
+- An account that signed up with the same email by OTP is linked to Google and signed in (`isNewUser: false`).
+- A Google-only account has no password (`hasPassword: false`). OTP + password login answers `401 PASSWORD_NOT_SET`; Forgot Password sets one.
+- Send the Firebase ID token, not the Google access token. It is valid 1 hour; on `401 GOOGLE_TOKEN_EXPIRED` get a fresh one (`getIdToken(true)`) and retry.
+
+Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED`, `400 GOOGLE_EMAIL_REQUIRED`, `403 ACCOUNT_SUSPENDED`, `409 GOOGLE_ACCOUNT_MISMATCH`, `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`.
+
+---
+
+## Sign up / Login with Email (OTP by email)
+
+Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 4-digit code is emailed from the Bhiyu Gmail account and is valid 5 minutes (resend after 30 seconds).
+
+**Sign Up:** Send OTP → Verify OTP → Create Password → Set up your profile
+
+```http
+POST /api/app/auth/send-otp
+{ "purpose": "signup", "fullName": "Anaya Sharma", "email": "anaya@gmail.com" }
+
+POST /api/app/auth/verify-otp
+{ "purpose": "signup", "email": "anaya@gmail.com", "otp": "4821" }
+→ data.verificationToken
+
+POST /api/app/auth/register
+{ "verificationToken": "<from verify-otp>", "password": "Bhiyu@123", "confirmPassword": "Bhiyu@123" }
+→ data.token, data.refreshToken, data.profileSetupRequired
+
+POST /api/app/auth/profile-setup        (Authorization: Bearer <token>)
+{ "avatar": "avatar-1", "fullName": "Anaya", "profileType": "Personal" }
+```
+
+**Login:** Send OTP → Verify OTP → Enter Password
+
+```http
+POST /api/app/auth/send-otp
+{ "purpose": "login", "email": "anaya@gmail.com" }
+
+POST /api/app/auth/verify-otp
+{ "purpose": "login", "email": "anaya@gmail.com", "otp": "7310" }
+→ data.verificationToken
+
+POST /api/app/auth/login
+{ "verificationToken": "<from verify-otp>", "password": "Bhiyu@123" }
+→ data.token, data.refreshToken
+```
+
+**Forgot Password:** Login Send OTP → Verify OTP → `POST /api/app/auth/reset-password` `{ "verificationToken": "…", "password": "New@1234", "confirmPassword": "New@1234" }`
+
+Email errors: `409 ACCOUNT_EXISTS` (sign up with a registered email), `404 ACCOUNT_NOT_FOUND` (login with an unknown email), `429 OTP_RESEND_TOO_SOON`, `400 OTP_INVALID`, `503 OTP_DELIVERY_FAILED` (the email could not be sent; resend right away).
+

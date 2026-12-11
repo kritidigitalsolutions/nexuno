@@ -4,3 +4,10 @@ node_modules/
 .data/
 coverage/
 *.log
+
+# Firebase service account and app config (secrets: never commit)
+keys/
+*firebase-adminsdk*.json
+
+# Uploaded files (avatar images) stored on this server
+uploads/

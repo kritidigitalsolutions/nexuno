@@ -91,6 +91,11 @@
 .op-feature-banner, .op-feature-avatar { display: block; object-fit: cover; background: var(--hover); margin-bottom: 9px; border: 1px solid var(--border); }
 .op-feature-banner { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
 .op-feature-avatar { width: 64px; height: 64px; border-radius: 50%; }
+.op-avatar-thumb { display: block; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--hover); border: 1px solid var(--border); }
+.op-table td > .op-feature-icon { margin-bottom: 0; }
+.op-banner-thumb { display: block; width: 96px; aspect-ratio: 16 / 9; border-radius: 6px; object-fit: cover; background: var(--hover); border: 1px solid var(--border); }
+.op-banner-name { display: grid; gap: 2px; }
+.op-banner-name small { color: var(--muted); font-size: .78rem; }
 .op-feature-preview img[hidden] { display: none; }
 
 .record-dialog {

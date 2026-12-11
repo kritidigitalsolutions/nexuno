@@ -607,42 +607,6 @@ test('saves category priority across reloads and saves curated titles without mo
   expect(screen.getByRole('button', { name: 'Remove Midnight Local from category' })).toBeInTheDocument();
 });
 
-test('edits banner drafts in a popup and persists reordered priority without a preview', async () => {
-  const storageKey = 'bhiyu-admin-feature-drafts-v1';
-  const prior = localStorage.getItem(storageKey);
-  const setup = render(<App />);
-  try {
-    fireEvent.click(screen.getByRole('link', { name: 'Banners', exact: true }));
-    expect(screen.queryByRole('heading', { name: 'Draft preview' })).not.toBeInTheDocument();
-    for (const name of ['First banner', 'Second banner']) {
-      fireEvent.click(screen.getByRole('button', { name: 'Add banner' }));
-      const popup = within(screen.getByRole('dialog', { name: 'Add banner' }));
-      expect(popup.queryByRole('combobox', { name: 'Placement' })).not.toBeInTheDocument();
-      fireEvent.change(popup.getByRole('textbox', { name: 'Banner name' }), { target: { value: name } });
-      fireEvent.click(popup.getByRole('button', { name: 'Upload file' }));
-      expect(popup.getByLabelText('Artwork file')).toHaveAttribute('type', 'file');
-      fireEvent.click(popup.getByRole('button', { name: 'Use link' }));
-      fireEvent.change(popup.getByRole('textbox', { name: 'Artwork URL' }), { target: { value: 'https://example.invalid/art.webp' } });
-      fireEvent.click(popup.getByRole('button', { name: 'Save draft' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Second banner' }));
-    const popup = within(screen.getByRole('dialog', { name: 'Edit banner' }));
-    fireEvent.change(popup.getByRole('combobox', { name: /Priority/ }), { target: { value: '1' } });
-    fireEvent.click(popup.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    setup.unmount();
-    render(<App />);
-    const rows = within(screen.getByRole('table', { name: 'Banner drafts' })).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent('Second banner');
-    expect(within(rows[0]).getByRole('cell', { name: '1', exact: true })).toBeInTheDocument();
-    expect(rows[1]).toHaveTextContent('First banner');
-  } finally {
-    if (prior === null) localStorage.removeItem(storageKey);
-    else localStorage.setItem(storageKey, prior);
-  }
-});
-
 test('viewer account actions show details, update access, and confirm local deletion', async () => {
   window.history.replaceState(null, '', '/users');
   const workspace = render(<App />);

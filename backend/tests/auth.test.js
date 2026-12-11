@@ -242,7 +242,23 @@ test('sign up: send OTP → verify → create password → set up profile', asyn
   });
   assert.equal(profile.statusCode, 200);
   assert.equal(profile.json().data.profileSetupRequired, false);
-  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', type: 'Personal', dateOfBirth: null });
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Personal', dateOfBirth: null });
+
+  // The app may send the profile type in any letter case, or leave it empty.
+  for (const [sent, saved] of [['kids', 'Kids'], ['PERSONAL', 'Personal'], ['Kid', 'Kids'], ['Family', 'Family'], ['family', 'Family'], ['', 'Personal'], [null, 'Personal']]) {
+    const typed = await call('POST', '/api/app/auth/profile-setup', {
+      token: session.token,
+      payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: sent },
+    });
+    assert.equal(typed.statusCode, 200, `${sent}: ${typed.body}`);
+    assert.equal(typed.json().data.profile.type, saved);
+  }
+  const badType = await call('POST', '/api/app/auth/profile-setup', {
+    token: session.token,
+    payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: 'Business' },
+  });
+  assert.equal(badType.statusCode, 400);
+  assert.equal(badType.json().code, 'PROFILE_TYPE_INVALID');
 
   const duplicate = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'X Y', ...MOBILE } });
   assert.equal(duplicate.statusCode, 409);
@@ -433,7 +449,7 @@ test('edit profile: one API updates account information and profile', async t =>
   assert.equal(updated.json().data.fullName, 'Anaya Sharma');
   assert.equal(updated.json().data.email, 'anaya@email.com');
   assert.equal(updated.json().data.country, 'India');
-  assert.deepEqual(updated.json().data.profile, { name: 'Anaya', avatar: 'avatar-2', type: 'Personal', dateOfBirth: '1998-04-20' });
+  assert.deepEqual(updated.json().data.profile, { name: 'Anaya', avatar: 'avatar-2', avatarUrl: null, type: 'Personal', dateOfBirth: '1998-04-20' });
 
   // Old separate endpoints are gone.
   assert.equal((await call('PUT', '/api/app/account', { token, payload: { fullName: 'X Y' } })).statusCode, 404);
@@ -450,7 +466,7 @@ test('edit profile: one API updates account information and profile', async t =>
     payload: { profileName: 'Anaya', avatar: 'avatar-3', dateOfBirth: '1998-04-21' },
   });
   assert.equal(profile.statusCode, 200);
-  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', type: 'Personal', dateOfBirth: '1998-04-21' });
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Personal', dateOfBirth: '1998-04-21' });
 
   const badDate = await call('PUT', '/api/app/profile', { token, payload: { dateOfBirth: '1998-02-30' } });
   assert.equal(badDate.statusCode, 400);
@@ -488,8 +504,8 @@ test('production never exposes OTPs and refuses OTP sends without a delivery pro
   assert.match(login.headers['set-cookie'], /; Secure$/);
 });
 
-test('doc/auth.json auth folders run top to bottom without errors', async t => {
-  const collectionPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../doc/auth.json');
+test('doc/postman.json auth folders run top to bottom without errors', async t => {
+  const collectionPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../doc/postman.json');
   const collection = JSON.parse(readFileSync(collectionPath, 'utf8'));
   const folders = collection.item.filter(folder => /Auth/.test(folder.name));
   assert.deepEqual(folders.map(folder => folder.name), ['05. Admin Auth', '06. User Auth']);
@@ -500,6 +516,8 @@ test('doc/auth.json auth folders run top to bottom without errors', async t => {
 
   for (const folder of folders) {
     for (const entry of folder.item) {
+      // Needs a real Firebase ID token from a Google sign-in on a device (covered in google.test.js).
+      if (entry.name === 'Continue with Google') continue;
       const { request } = entry;
       const auth = request.header?.find(header => header.key === 'Authorization');
       const res = await app.inject({

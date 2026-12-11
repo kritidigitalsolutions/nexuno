@@ -10,6 +10,7 @@ import {
   ValidationError,
 } from '../errors/AppError.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
+import { assertUsableGoogleProfile } from '../auth/google.js';
 
 export const OTP_LENGTH = 4;
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -36,13 +37,37 @@ export function formatUser(user) {
     profile: {
       name: user.profileName || user.fullName || '',
       avatar: user.avatar || null,
+      // Image for the chosen avatar; null for the built-in avatar-1 … avatar-6 (bundled in the app).
+      avatarUrl: user.avatarUrl || null,
       type: user.profileType || 'Personal',
       dateOfBirth: user.dateOfBirth || null,
     },
     profileSetupRequired: !user.profileCompleted,
+    // How this account can sign in: OTP + password and/or Continue with Google.
+    hasPassword: Boolean(user.passwordHash),
+    googleLinked: Boolean(user.googleId),
     createdAt: toIso(user.createdAt),
     lastLoginAt: toIso(user.lastLoginAt),
   };
+}
+
+const PROFILE_TYPE_ALIASES = {
+  personal: 'Personal',
+  adult: 'Personal',
+  kids: 'Kids',
+  kid: 'Kids',
+  child: 'Kids',
+  children: 'Kids',
+  family: 'Family',
+};
+
+/** "Personal" / "Kids" / "Family" from the app's value, in any letter case; empty → Personal. */
+function cleanProfileType(value) {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (!key) return 'Personal';
+  const type = PROFILE_TYPE_ALIASES[key];
+  if (!type) throw new ValidationError(`Profile type must be ${PROFILE_TYPES.join(', ')}.`, 'PROFILE_TYPE_INVALID');
+  return type;
 }
 
 function cleanName(value, label = 'full name') {
@@ -117,8 +142,24 @@ export function createUserAuthService({
   otpSender = null,
   exposeDevOtp = false,
   activity = { recordLogin() {}, touch() {} },
+  googleVerifier = null,
+  // Studio Panel avatars: resolveForProfile(id, baseUrl) → { id, imageUrl } | null.
+  avatars = null,
+  logger = console,
   now = () => Date.now(),
 }) {
+  /**
+   * Profile avatar: an avatar id from GET /avatars (Published in the Studio Panel), or one of the
+   * built-in ids avatar-1 … avatar-6. The image link is stored with the profile.
+   */
+  async function resolveAvatar(avatar, baseUrl) {
+    const value = String(avatar ?? '').trim();
+    if (PROFILE_AVATARS.includes(value)) return { avatar: value, avatarUrl: '' };
+    const found = value && avatars ? await avatars.resolveForProfile(value, baseUrl) : null;
+    if (!found) throw new ValidationError('Choose an avatar from the list.', 'AVATAR_NOT_FOUND');
+    return { avatar: found.id, avatarUrl: found.imageUrl };
+  }
+
   const findByIdentity = identity =>
     identity.mobile ? store.findUserByMobile(identity.countryCode, identity.mobile) : store.findUserByEmail(identity.email);
 
@@ -134,6 +175,14 @@ export function createUserAuthService({
       if (!(await store.findUserByAccountId(accountId))) return accountId;
     }
     throw new ServiceUnavailableError('Could not create the account right now. Try again.', 'ACCOUNT_ID_UNAVAILABLE');
+  }
+
+  /** Name for a new Google account: the Google name, else the part of the email before @. */
+  function googleName(profile) {
+    const name = String(profile.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (name.length >= 2) return name;
+    const local = profile.email.split('@')[0].replace(/[._-]+/g, ' ').trim().slice(0, 80);
+    return local.length >= 2 ? local : 'Bhiyu viewer';
   }
 
   async function startSession(user, meta, event) {
@@ -189,10 +238,16 @@ export function createUserAuthService({
      * Sign Up → "Send Sign Up OTP" / Login → "Send Login OTP". Calling it again resends a new code.
      */
     async sendOtp({ purpose, fullName, countryCode, mobile, email }) {
-      if (!otpSender) {
-        throw new ServiceUnavailableError('OTP delivery is not configured on this server.', 'OTP_DELIVERY_NOT_CONFIGURED');
-      }
       const identity = readIdentity({ countryCode, mobile, email });
+      const channel = identity.mobile ? 'mobile' : 'email';
+      if (!otpSender || (otpSender.supports && !otpSender.supports(channel))) {
+        throw new ServiceUnavailableError(
+          channel === 'mobile'
+            ? 'Mobile OTP is not available right now. Continue with email instead.'
+            : 'Email OTP is not available right now. Continue with mobile instead.',
+          'OTP_DELIVERY_NOT_CONFIGURED'
+        );
+      }
       const name = purpose === 'signup' ? cleanName(fullName) : '';
       const existing = await findByIdentity(identity);
 
@@ -234,7 +289,19 @@ export function createUserAuthService({
         passwordAttempts: 0,
         consumedAt: null,
       });
-      await otpSender.send({ channel: identity.mobile ? 'mobile' : 'email', destination: identity.destination, purpose, otp });
+      try {
+        await otpSender.send({ channel, destination: identity.destination, purpose, otp });
+      } catch (error) {
+        // The code never arrived: retire it so the user can resend straight away.
+        await store.consumeOtp(requestId);
+        logger.error?.(`OTP delivery by ${channel} failed: ${error.message}`);
+        throw new ServiceUnavailableError(
+          channel === 'email'
+            ? 'We could not send the code to this email. Check the address and try again.'
+            : 'We could not send the code to this number. Try again.',
+          'OTP_DELIVERY_FAILED'
+        );
+      }
 
       return {
         destination: identity.display,
@@ -318,6 +385,12 @@ export function createUserAuthService({
       const user = await findByIdentity({ countryCode: otp.countryCode, mobile: otp.mobile, email: otp.email });
       if (!user) throw new NotFoundError('No account found. Create an account to continue.', 'ACCOUNT_NOT_FOUND');
       assertActive(user);
+      if (!user.passwordHash) {
+        throw new UnauthorizedError(
+          'This account uses Google sign-in. Continue with Google, or tap Forgot Password to set a password.',
+          'PASSWORD_NOT_SET'
+        );
+      }
 
       if (!(await verifyPassword(password, user.passwordHash))) {
         const attempts = (otp.passwordAttempts || 0) + 1;
@@ -401,18 +474,14 @@ export function createUserAuthService({
     /**
      * "Set up your profile" → Continue.
      */
-    async setupProfile(userId, { avatar, fullName, profileType = 'Personal' }) {
-      if (!PROFILE_AVATARS.includes(avatar)) {
-        throw new ValidationError(`Choose an avatar: ${PROFILE_AVATARS.join(', ')}.`);
-      }
-      if (!PROFILE_TYPES.includes(profileType)) {
-        throw new ValidationError(`Profile type must be ${PROFILE_TYPES.join(' or ')}.`);
-      }
+    async setupProfile(userId, { avatar, fullName, profileType: rawProfileType }, { baseUrl = '' } = {}) {
+      const profileType = cleanProfileType(rawProfileType);
+      const chosen = await resolveAvatar(avatar, baseUrl);
       const name = cleanName(fullName);
       const user = await store.findUserById(userId);
       return formatUser(
         await store.updateUser(user.id, {
-          avatar,
+          ...chosen,
           profileName: name,
           profileType,
           profileCompleted: true,
@@ -429,7 +498,7 @@ export function createUserAuthService({
      * Edit Profile — one API for both the "Edit Profile" and the account "Update Information"
      * screens. Send only the fields that changed.
      */
-    async editProfile(userId, { fullName, profileName, avatar, email, countryCode, mobile, country, dateOfBirth }) {
+    async editProfile(userId, { fullName, profileName, avatar, email, countryCode, mobile, country, dateOfBirth }, { baseUrl = '' } = {}) {
       const user = await store.findUserById(userId);
       const { patch, unset } = await contactPatch(user, { email, countryCode, mobile });
       if (fullName !== undefined) patch.fullName = cleanName(fullName);
@@ -438,15 +507,62 @@ export function createUserAuthService({
         if (!COUNTRIES.includes(country)) throw new ValidationError(`Country must be one of: ${COUNTRIES.join(', ')}.`);
         patch.country = country;
       }
-      if (avatar !== undefined) {
-        if (!PROFILE_AVATARS.includes(avatar)) throw new ValidationError(`Choose an avatar: ${PROFILE_AVATARS.join(', ')}.`);
-        patch.avatar = avatar;
-      }
+      if (avatar !== undefined) Object.assign(patch, await resolveAvatar(avatar, baseUrl));
       if (dateOfBirth !== undefined) {
         if (dateOfBirth === '') patch.dateOfBirth = '';
         else patch.dateOfBirth = cleanDateOfBirth(dateOfBirth, now());
       }
       return formatUser(await store.updateUser(user.id, patch, unset));
+    },
+
+    /**
+     * Welcome → "Continue with Google" (sign in and sign up in one call). The app signs in with
+     * Google through Firebase Auth and sends the Firebase ID token. A new Google account gets a
+     * Bhiyu account (then "Set up your profile"); an existing account with the same verified email
+     * is linked to Google.
+     */
+    async googleSignIn({ idToken }, meta = {}) {
+      if (!googleVerifier) {
+        throw new ServiceUnavailableError('Google sign-in is not configured on this server.', 'GOOGLE_SIGN_IN_NOT_CONFIGURED');
+      }
+      const profile = await googleVerifier.verify(idToken);
+      assertUsableGoogleProfile(profile);
+
+      let user = await store.findUserByGoogleId(profile.googleId);
+      let isNewUser = false;
+      if (!user) {
+        const byEmail = await store.findUserByEmail(profile.email);
+        if (byEmail) {
+          assertActive(byEmail);
+          if (byEmail.googleId && byEmail.googleId !== profile.googleId) {
+            throw new ConflictError('This email is linked to a different Google account.', 'GOOGLE_ACCOUNT_MISMATCH');
+          }
+          // Google has verified this email, so the account is linked to the Google account.
+          user = await store.updateUser(byEmail.id, { googleId: profile.googleId });
+        } else {
+          isNewUser = true;
+          user = await store.createUser({
+            accountId: await newAccountId(),
+            fullName: googleName(profile),
+            email: profile.email,
+            country: '',
+            passwordHash: null,
+            googleId: profile.googleId,
+            profileName: '',
+            avatar: '',
+            profileType: 'Personal',
+            dateOfBirth: '',
+            profileCompleted: false,
+            status: 'active',
+            lastLoginAt: new Date(now()),
+            passwordChangedAt: null,
+          });
+        }
+      }
+      assertActive(user);
+      if (!isNewUser) user = await store.updateUser(user.id, { lastLoginAt: new Date(now()) });
+      const session = await startSession(user, { ...meta, authProvider: 'google' }, isNewUser ? 'signup' : 'login');
+      return { ...session, isNewUser };
     },
 
     /** Ends the session of a Bearer token, which may be the access token or the refresh token. */
@@ -462,6 +578,9 @@ export function createUserAuthService({
      */
     async changePassword(userId, currentToken, { currentPassword, newPassword, confirmPassword }) {
       const user = await store.findUserById(userId);
+      if (!user.passwordHash) {
+        throw new ValidationError('This account has no password yet. Use Forgot Password to set one.', 'PASSWORD_NOT_SET');
+      }
       if (!(await verifyPassword(currentPassword, user.passwordHash))) {
         throw new UnauthorizedError('Your current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
       }

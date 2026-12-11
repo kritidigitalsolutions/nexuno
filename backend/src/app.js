@@ -21,6 +21,11 @@ import { createLibraryService } from './services/libraryService.js';
 import { createNotificationService } from './services/notificationService.js';
 import { createAdminCatalogService } from './services/adminCatalogService.js';
 import { createAdminManagementService } from './services/adminManagementService.js';
+import { createAvatarService } from './services/avatarService.js';
+import { createAvatarRoutes } from './routes/avatarRoutes.js';
+import { createBannerService } from './services/bannerService.js';
+import { createBannerRoutes } from './routes/bannerRoutes.js';
+import { createLocalFileStorage } from './storage/fileStorage.js';
 
 /**
  * Catalog, library, subscription, notification and preference services. Everything except
@@ -36,6 +41,8 @@ export function createContentServices({ config = {}, authServices, fetchImpl, no
     now,
   });
   const preferencesService = createPreferencesService({ store: authServices.store, now });
+  // Uploaded files (avatars, banners): this server's disk for now (UPLOADS_DIR); swap in third-party storage later.
+  const uploads = config.uploadsDir ? createLocalFileStorage({ rootDir: config.uploadsDir }) : null;
   return {
     subscriptionService,
     preferencesService,
@@ -43,6 +50,8 @@ export function createContentServices({ config = {}, authServices, fetchImpl, no
     libraryService: createLibraryService({ now }),
     notificationService: createNotificationService({ subscriptions: subscriptionService, now }),
     adminCatalogService: createAdminCatalogService({ now }),
+    avatarService: createAvatarService({ storage: uploads }),
+    bannerService: createBannerService({ storage: uploads, now }),
     adminManagementService: createAdminManagementService({
       subscriptions: subscriptionService,
       sessions: authServices.sessions,
@@ -152,7 +161,7 @@ export async function buildApp({
     }),
     { prefix: '/api/admin/auth' }
   );
-  await fastify.register(createUserAuthRoutes({ userAuthService: authServices.user, guards }), {
+  await fastify.register(createUserAuthRoutes({ userAuthService: authServices.user, guards, publicBaseUrl: config.publicBaseUrl }), {
     prefix: '/api/app',
   });
 
@@ -165,10 +174,12 @@ export async function buildApp({
   };
   requireDatabase.isAvailable = isDatabaseAvailable;
 
-  const routeDeps = { ...contentServices, guards, requireDatabase, userAuthService: authServices.user };
+  const routeDeps = { ...contentServices, guards, requireDatabase, userAuthService: authServices.user, publicBaseUrl: config.publicBaseUrl };
   await fastify.register(createAppCatalogRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAppAccountRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAdminCatalogRoutes(routeDeps), { prefix: '/api/admin' });
+  await fastify.register(createAvatarRoutes(routeDeps), { prefix: '/api' });
+  await fastify.register(createBannerRoutes(routeDeps), { prefix: '/api' });
 
   return fastify;
 }

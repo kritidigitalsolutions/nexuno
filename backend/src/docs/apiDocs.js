@@ -52,6 +52,8 @@ export async function registerApiDocs(fastify) {
       tags: [
         { name: 'User Auth', description: 'App sign up, login, forgot password and tokens' },
         { name: 'User Profile', description: 'Set up / view / edit the signed-in user profile' },
+        { name: 'Avatars', description: 'Profile avatar picker (avatars uploaded in the Studio Panel)' },
+        { name: 'Banners', description: 'Home carousel banners with a tap action (open a title or a link)' },
         { name: 'App Catalog', description: 'Home, browse, title details, search, play and download' },
         { name: 'My List & History', description: 'My Watchlist, Continue Watching and Watch History' },
         { name: 'Subscription & Billing', description: 'Plans, payment and Billing & Transactions' },
@@ -60,6 +62,8 @@ export async function registerApiDocs(fastify) {
         { name: 'Admin Auth', description: 'Studio Panel admin sign-in' },
         { name: 'Admin Catalog', description: 'Studio Panel titles and categories' },
         { name: 'Admin Membership', description: 'Studio Panel plans, notifications, viewers and subscriptions' },
+        { name: 'Admin Avatars', description: 'Studio Panel Avatars page: upload and manage profile avatars' },
+        { name: 'Admin Banners', description: 'Studio Panel Banners page: upload banners, order them and set where they open' },
         { name: 'App Content', description: 'Terms & Conditions, FAQs, Help & Support' },
         { name: 'Health', description: 'Service status' },
       ],

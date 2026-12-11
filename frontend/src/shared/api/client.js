@@ -1,6 +1,15 @@
 const baseUrl = (process.env.REACT_APP_API_BASE_URL || '').trim().replace(/\/+$/, '');
 export const isDemo = !baseUrl;
 
+const localHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+/**
+ * Backend for features that already use the live API while the rest of the Studio runs as the
+ * local demo (Avatars). REACT_APP_STUDIO_API_URL, else REACT_APP_API_BASE_URL, else the local
+ * backend during development on localhost.
+ */
+export const studioApiUrl = ((process.env.REACT_APP_STUDIO_API_URL || '').trim() || baseUrl
+  || (process.env.NODE_ENV !== 'production' && localHost ? 'http://localhost:8080/api' : '')).replace(/\/+$/, '');
+
 export class ApiError extends Error {
   constructor(message, status, code) {
     super(message);
@@ -11,7 +20,12 @@ export class ApiError extends Error {
 }
 
 /** Paths are relative to REACT_APP_API_BASE_URL. The API uses a cookie session. */
-export async function request(path, { body, headers, ...options } = {}) {
+export function request(path, options) {
+  return requestFrom(baseUrl, path, options);
+}
+
+/** Same as request, against another API base URL. */
+export async function requestFrom(base, path, { body, headers, ...options } = {}) {
   const isForm = body instanceof FormData;
   const requestHeaders = new Headers(headers);
   requestHeaders.set('Accept', 'application/json');
@@ -19,7 +33,7 @@ export async function request(path, { body, headers, ...options } = {}) {
 
   let response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetch(`${base}${path}`, {
       ...options,
       credentials: 'include',
       headers: requestHeaders,

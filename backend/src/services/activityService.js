@@ -25,6 +25,7 @@ export function createMongoActivityTracker({ now = () => Date.now(), logger = co
           mobile: user.mobile ? `${user.countryCode || ''}${user.mobile}` : '',
           email: user.email || '',
           event,
+          authProvider: meta.authProvider === 'google' ? 'google' : 'otp',
           ipAddress: String(meta.ip || ''),
           userAgent: String(meta.userAgent || '').slice(0, 300),
           loginAt: at,

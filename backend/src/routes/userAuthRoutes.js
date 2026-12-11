@@ -1,6 +1,15 @@
 import { readBearerToken } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
+import { requestBaseUrl } from '../services/avatarService.js';
+
+const avatarField = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 40,
+  description: `\`id\` of an avatar from GET /api/app/avatars (or a built-in id: ${PROFILE_AVATARS.join(', ')}). Unknown id → \`400 AVATAR_NOT_FOUND\`.`,
+  examples: ['675a1c2e9f1b2c3d4e5f6a7b'],
+};
 
 /*
  * App user endpoints under /api/app, following the app screens.
@@ -10,6 +19,7 @@ import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js'
  * Login:   POST /auth/send-otp → POST /auth/verify-otp → POST /auth/login (Enter Password)
  *          or POST /auth/reset-password (Forgot Password)
  * Profile: GET /profile, PUT /profile (Edit Profile + Update Information in one API)
+ * Google:  POST /auth/google (Continue with Google: sign in and sign up)
  * Tokens:  POST /auth/refresh-token, POST /auth/logout
  *
  * Signed-in calls use `Authorization: Bearer <token>`. When it expires (401 TOKEN_EXPIRED), call
@@ -51,12 +61,15 @@ const userSchema = {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Profile name', examples: ['Anaya'] },
-        avatar: nullableString(`One of ${PROFILE_AVATARS.join(', ')}`, 'avatar-3'),
+        avatar: nullableString('Chosen avatar id (from GET /api/app/avatars)', '675a1c2e9f1b2c3d4e5f6a7b'),
+        avatarUrl: nullableString('Image of the chosen avatar (null for the built-in avatar-1 … avatar-6)', 'https://api.example.com/api/media/avatars/675a1c2e9f1b2c3d4e5f6a7b'),
         type: { type: 'string', examples: ['Personal'] },
         dateOfBirth: nullableString('YYYY-MM-DD', '1998-04-21'),
       },
     },
     profileSetupRequired: { type: 'boolean', description: 'true → show "Set up your profile"' },
+    hasPassword: { type: 'boolean', description: 'false for Continue with Google accounts until a password is set (Forgot Password)' },
+    googleLinked: { type: 'boolean', description: 'true once Continue with Google has been used' },
     createdAt: nullableString('ISO date-time'),
     lastLoginAt: nullableString('ISO date-time'),
   },
@@ -100,8 +113,9 @@ const passwordFields = {
 
 const meta = request => ({ userAgent: request.headers['user-agent'] });
 
-export function createUserAuthRoutes({ userAuthService, guards }) {
+export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl }) {
   return async function userAuthRoutes(fastify) {
+    const baseUrl = request => requestBaseUrl(request, publicBaseUrl);
     fastify.post(
       '/auth/send-otp',
       {
@@ -215,6 +229,52 @@ export function createUserAuthRoutes({ userAuthService, guards }) {
     );
 
     fastify.post(
+      '/auth/google',
+      {
+        schema: {
+          tags: AUTH_TAG,
+          summary: 'Continue with Google (Sign In / Sign Up)',
+          description: [
+            'One API for Google sign in and sign up.',
+            '',
+            '**App flow**',
+            '1. Sign in with Google in the app through **Firebase Authentication** (Google provider, Firebase project `bhiyu-58b03`).',
+            '2. Get the Firebase **ID token**: `await FirebaseAuth.instance.currentUser!.getIdToken()` (Flutter) / `user.getIdToken(false)` (Android).',
+            '3. Send it here as `idToken`. Do not send the Google access token or the Google ID token from GoogleSignIn directly.',
+            '',
+            'Returns the same `token` + `refreshToken` as Login. `isNewUser: true` means a new account was created; when `profileSetupRequired` is true, show "Set up your profile".',
+            'If an account with the same email already exists (signed up with email OTP), it is linked to Google and signed in.',
+            '',
+            'Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED` (get a fresh ID token), `400 GOOGLE_EMAIL_REQUIRED`, `403 ACCOUNT_SUSPENDED`, `409 GOOGLE_ACCOUNT_MISMATCH`, `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`.',
+          ].join('\n'),
+          body: {
+            type: 'object',
+            required: ['idToken'],
+            properties: {
+              idToken: { type: 'string', minLength: 20, maxLength: 4096, description: 'Firebase ID token after Google sign-in' },
+            },
+          },
+          response: {
+            200: envelope({
+              type: 'object',
+              properties: {
+                ...tokenProperties,
+                isNewUser: { type: 'boolean', description: 'true when this call created the account' },
+                profileSetupRequired: { type: 'boolean' },
+                user: userSchema,
+              },
+            }),
+            ...errors(400, 401, 403, 409, 503),
+          },
+        },
+      },
+      async request => {
+        const data = await userAuthService.googleSignIn(request.body, meta(request));
+        return { success: true, message: data.isNewUser ? 'Welcome to Bhiyu.' : 'Welcome back to Bhiyu.', data };
+      }
+    );
+
+    fastify.post(
       '/auth/reset-password',
       {
         schema: {
@@ -275,22 +335,29 @@ export function createUserAuthRoutes({ userAuthService, guards }) {
         schema: {
           tags: PROFILE_TAG,
           summary: 'Set up your profile',
-          description: '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true).',
+          description:
+            '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true). `avatar` is the `id` the user picked from GET /api/app/avatars.',
           security: [{ userToken: [] }],
           body: {
             type: 'object',
             required: ['avatar', 'fullName'],
             properties: {
-              avatar: { type: 'string', enum: PROFILE_AVATARS },
+              avatar: avatarField,
               fullName: { type: 'string', maxLength: 120, examples: ['Anaya'] },
-              profileType: { type: 'string', enum: PROFILE_TYPES, default: 'Personal' },
+              profileType: {
+                type: ['string', 'null'],
+                maxLength: 20,
+                default: 'Personal',
+                description: `${PROFILE_TYPES.join(' | ')} (any letter case; empty → Personal)`,
+                examples: ['Personal'],
+              },
             },
           },
           response: { 200: userResponse, ...errors(400, 401) },
         },
       },
       async request => {
-        const data = await userAuthService.setupProfile(request.auth.user.id, request.body);
+        const data = await userAuthService.setupProfile(request.auth.user.id, request.body, { baseUrl: baseUrl(request) });
         return { success: true, message: 'Your profile is ready.', data };
       }
     );
@@ -325,7 +392,7 @@ export function createUserAuthRoutes({ userAuthService, guards }) {
             properties: {
               fullName: { type: 'string', maxLength: 120, examples: ['Anaya Sharma'] },
               profileName: { type: 'string', maxLength: 120, examples: ['Anaya'] },
-              avatar: { type: 'string', enum: PROFILE_AVATARS },
+              avatar: avatarField,
               email: { ...contact.email, description: 'Email address' },
               countryCode: { type: 'string', maxLength: 5, examples: ['+91'] },
               mobile: { ...contact.mobile, description: 'Mobile number' },
@@ -337,7 +404,7 @@ export function createUserAuthRoutes({ userAuthService, guards }) {
         },
       },
       async request => {
-        const data = await userAuthService.editProfile(request.auth.user.id, request.body);
+        const data = await userAuthService.editProfile(request.auth.user.id, request.body, { baseUrl: baseUrl(request) });
         return { success: true, message: 'Your profile has been saved.', data };
       }
     );

@@ -1,0 +1,29 @@
+import { callBackend, readDataUrl } from './studioBackend';
+
+/** Avatars are saved on the Bhiyu backend (the app's avatar picker reads them from there). */
+export const maxAvatarBytes = 5 * 1024 * 1024;
+
+export const listAvatars = signal => callBackend('/admin/avatars', { signal });
+export const deleteAvatar = id => callBackend(`/admin/avatars/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** Creates or updates an avatar. A local file is uploaded; otherwise a changed link is sent. */
+export async function saveAvatar(values, previous) {
+  const body = {
+    name: values.name.trim(),
+    category: values.category,
+    status: values.status,
+    sortOrder: Number(values.sortOrder) || 0,
+  };
+  const file = values.artwork?.kind === 'local' ? values.artwork.file : null;
+  if (file) {
+    if (file.size > maxAvatarBytes) throw new Error('Choose an image of 5 MB or less.');
+    body.image = await readDataUrl(file);
+  } else if (values.imageUrl && values.imageUrl !== previous?.imageUrl) {
+    body.imageUrl = values.imageUrl.trim();
+  }
+  if (!previous && !body.image && !body.imageUrl) throw new Error('Upload artwork or enter an HTTPS artwork URL.');
+  return callBackend(previous ? `/admin/avatars/${encodeURIComponent(previous.id)}` : '/admin/avatars', {
+    method: previous ? 'PATCH' : 'POST',
+    body,
+  });
+}

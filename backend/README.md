@@ -57,15 +57,18 @@ Login: `send-otp` → `verify-otp` → `login` (Enter Password), or `reset-passw
 - `POST /api/app/auth/register` — `verificationToken`, `password`, `confirmPassword` → account + `token`
 - `POST /api/app/auth/login` — `verificationToken`, `password` → `token`
 - `POST /api/app/auth/reset-password` — login `verificationToken`, `password`, `confirmPassword` → `token`
-- `POST /api/app/auth/profile-setup` — `avatar`, `fullName`, `profileType` (Bearer)
+- `GET /api/app/banners` — home carousel: Published banners `{ id, title, headline, imageUrl, action }`; `action.type` `content` → open GET /api/app/contents/{contentId}, `url` → open the link (no token)
+- `GET /api/app/avatars` — avatar picker: Published avatars from the Studio Panel `{ id, name, category, imageUrl }` (no token)
+- `POST /api/app/auth/profile-setup` — `avatar` (an avatar `id`), `fullName`, `profileType` (Bearer)
 - `GET /api/app/profile` — Account ID, account details and profile (Bearer)
 - `PUT /api/app/profile` — Edit Profile, also used for Update Information: `fullName`, `profileName`, `avatar`, `email`, `countryCode`, `mobile`, `country`, `dateOfBirth`; send only what changed (Bearer)
+- `POST /api/app/auth/google` — Continue with Google (sign in and sign up): `idToken` = Firebase ID token after Google sign-in → `token`, `refreshToken`, `isNewUser`. Needs the Firebase service account (see `.env.example`); otherwise `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`
 - `POST /api/app/auth/refresh-token` — `Authorization: Bearer <refreshToken>`, no body → new `token` (access, 1 hour) + new `refreshToken` (30 days); the old refresh token stops working
 - `POST /api/app/auth/logout` — `Authorization: Bearer <token or refreshToken>`
 
 Register, login and reset-password return `token` + `refreshToken`. When a signed-in call returns `401 TOKEN_EXPIRED`, call `refresh-token` and retry.
 
-Outside production, OTPs are printed in the server log and returned as `devOtp`. In production no OTP is exposed, and `send-otp` returns `503 OTP_DELIVERY_NOT_CONFIGURED` until an SMS/email sender is passed to `createAuthServices({ otpSender })`.
+Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with an App Password by default; the server logs "Email OTP: SMTP ready" on start). Mobile OTPs need an SMS provider; until then they are only printed in the server log outside production. Outside production, OTPs are printed in the server log and returned as `devOtp`. In production no OTP is exposed, and `send-otp` returns `503 OTP_DELIVERY_NOT_CONFIGURED` until an SMS/email sender is passed to `createAuthServices({ otpSender })`.
 
 ### How auth works
 
@@ -98,6 +101,8 @@ Bodies use the Studio Panel's field names (`frontend/src/features/catalog/catalo
 - `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id`
 - `GET /api/admin/users`, `PATCH /api/admin/users/:id` (`state: Suspended` blocks and signs out)
 - `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment)
+- `GET|POST /api/admin/banners`, `GET|PATCH|DELETE /api/admin/banners/:id` — Banners page: `name`, `headline`, `status` (Draft | Published), `priority` (1 = first), artwork as `image` (base64, up to 10 MB) or `imageUrl`, tap action `linkType` (`none` | `content` + `contentId` | `url` + `linkUrl`). Files in `backend/uploads/banners`, served at `/api/media/banners/:id`
+- `GET|POST /api/admin/avatars`, `GET|PATCH|DELETE /api/admin/avatars/:id` — Avatars page: `name`, `category`, `status` (Draft | Published), `sortOrder`, artwork as `image` (base64, PNG/JPG/WebP/AVIF up to 5 MB) or `imageUrl` (HTTPS). Uploaded files are saved on this server in `backend/uploads/avatars` (`UPLOADS_DIR`) and served at `/api/media/avatars/:id`
 
 With the local file store (no MongoDB) these answer `503 DATABASE_REQUIRED`. On a new database the server adds the default categories (Movies, Web Series, Originals, Comedy) and plans (Basic, Premium, Family) when those collections are empty.
 

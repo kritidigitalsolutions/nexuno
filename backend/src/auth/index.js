@@ -1,8 +1,10 @@
 import { createAdminAuthService } from '../services/adminAuthService.js';
 import { createUserAuthService } from '../services/userAuthService.js';
+import { createAvatarService } from '../services/avatarService.js';
 import { createMemoryAuthStore } from '../storage/authStore.js';
 import { createDevJwtSecret, createJwtService } from './jwt.js';
-import { createConsoleOtpSender } from './providers.js';
+import { createFirebaseGoogleVerifier } from './google.js';
+import { createConsoleOtpSender, createOtpRouter, createSmtpEmailSender } from './providers.js';
 import { createSessionService } from './sessions.js';
 
 export const DEFAULT_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -10,17 +12,31 @@ export const DEFAULT_USER_ACCESS_TTL_MS = 60 * 60 * 1000;
 export const DEFAULT_USER_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
+ * Default OTP delivery: email OTPs go over SMTP when EMAIL_USER / EMAIL_PASS are set. Outside
+ * production, codes for channels without a real sender (mobile until an SMS provider is added, and
+ * email without SMTP) are written to the server log. In production such channels answer 503.
+ */
+export function createDefaultOtpSender(config = {}, logger = console) {
+  const isProduction = config.nodeEnv === 'production';
+  const consoleSender = isProduction ? null : createConsoleOtpSender(logger);
+  const smtp = config.email?.user && config.email?.pass ? createSmtpEmailSender(config.email) : null;
+  return createOtpRouter({ email: smtp ?? consoleSender, mobile: consoleSender });
+}
+
+/**
  * Builds the admin and app-user auth services over one auth store.
  *
- * Outside production the OTP sender logs codes to the server log and, when `exposeDevOtp` is on,
- * the send/resend responses include `devOtp` so the flow can be tested from Postman. In production
- * no sender is set by default, so OTP endpoints answer 503 until a real SMS/email sender is passed.
+ * When `exposeDevOtp` is on (never in production), send-otp responses also include `devOtp` so the
+ * flow can be tested from Postman and Swagger.
  */
 export function createAuthServices({
   store = createMemoryAuthStore(),
   config = {},
   otpSender,
+  googleVerifier,
   activity,
+  // Studio Panel avatars for profile save (MongoDB; ignored without a connection).
+  avatars = createAvatarService(),
   logger = console,
   now = () => Date.now(),
 } = {}) {
@@ -40,9 +56,17 @@ export function createAuthServices({
     sessions,
     accessTtlMs: config.userAccessTtlMs ?? DEFAULT_USER_ACCESS_TTL_MS,
     refreshTtlMs: config.userRefreshTtlMs ?? DEFAULT_USER_REFRESH_TTL_MS,
-    otpSender: otpSender === undefined ? (isProduction ? null : createConsoleOtpSender(logger)) : otpSender,
+    otpSender: otpSender === undefined ? createDefaultOtpSender(config, logger) : otpSender,
     exposeDevOtp: !isProduction && Boolean(config.exposeDevOtp ?? true),
     activity,
+    avatars,
+    logger,
+    googleVerifier:
+      googleVerifier !== undefined
+        ? googleVerifier
+        : config.firebaseServiceAccount
+          ? createFirebaseGoogleVerifier({ serviceAccount: config.firebaseServiceAccount })
+          : null,
     now,
   });
 

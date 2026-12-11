@@ -9,6 +9,8 @@ import CompanyInfo from './pages/CompanyInfo';
 import Support from './pages/Support';
 import Settings from './pages/Settings';
 import { FeatureDrafts } from './pages/AdditionalPages';
+import Avatars from './pages/Avatars';
+import Banners from './pages/Banners';
 import './Management.css';
 
 const screens = {
@@ -16,7 +18,7 @@ const screens = {
   'Notifications': Notifications, 'Company Info': CompanyInfo,
   'Help & Support': Support, 'Settings': Settings,
   'Google AdMob': FeatureDrafts, 'Push Notifications': PushNotifications, 'Legal Policies': CompanyInfo,
-  'Banners': FeatureDrafts, 'Avatars': FeatureDrafts,
+  'Banners': Banners, 'Avatars': Avatars,
 };
 
 export default function Management({ page, data, onSave, titles, notificationPath, onNotificationRoute }) {

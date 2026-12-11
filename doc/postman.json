@@ -57,6 +57,22 @@
     {
       "key": "refreshToken",
       "value": ""
+    },
+    {
+      "key": "firebaseIdToken",
+      "value": ""
+    },
+    {
+      "key": "avatarId",
+      "value": ""
+    },
+    {
+      "key": "contentId",
+      "value": ""
+    },
+    {
+      "key": "bannerId",
+      "value": ""
     }
   ],
   "event": [
@@ -757,7 +773,7 @@
                 "profile-setup"
               ]
             },
-            "description": "avatar: avatar-1 … avatar-6, profileType: Personal | Kids."
+            "description": "avatar: the `id` the user picked from 07. Avatars → App - Get Avatars ({{avatarId}}); built-in avatar-1 … avatar-6 also work. profileType: Personal | Kids | Family."
           }
         },
         {
@@ -879,6 +895,47 @@
               ]
             },
             "description": "Enter Password → Sign In. Returns userToken."
+          }
+        },
+        {
+          "name": "Continue with Google",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data || {};",
+                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
+                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/google",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "google"
+              ]
+            },
+            "description": "Welcome → Continue with Google (sign in and sign up in one call). Sign in with Google in the app through Firebase Auth, then send the Firebase ID token (currentUser.getIdToken()) as idToken. Returns userToken + refreshToken; isNewUser true → new account, profileSetupRequired true → Set Up Profile."
           }
         },
         {
@@ -1114,6 +1171,450 @@
               ]
             },
             "description": "Ends the session. Bearer can be the access token or the refresh token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Avatars",
+      "description": "Profile avatars. The Studio Panel uploads them (admin token); the app lists the Published ones with **App - Get Avatars** and saves the chosen `id` as `avatar` in **Set Up Profile** / **Edit Profile**. Needs MongoDB.",
+      "item": [
+        {
+          "name": "Admin - Add Avatar (upload)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.collectionVariables.set('avatarId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Explorer\",\n  \"category\": \"General\",\n  \"status\": \"Published\",\n  \"sortOrder\": 1,\n  \"image\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/avatars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "avatars"
+              ]
+            },
+            "description": "\"Add avatar\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 5 MB). category: General | Kids | Featured; status: Draft | Published (only Published show in the app)."
+          }
+        },
+        {
+          "name": "Admin - Add Avatar (link)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pilot\",\n  \"category\": \"Kids\",\n  \"imageUrl\": \"https://cdn.example.com/avatars/pilot.png\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/avatars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "avatars"
+              ]
+            },
+            "description": "\"Add avatar\" with an HTTPS artwork link instead of an upload."
+          }
+        },
+        {
+          "name": "Admin - List Avatars",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/avatars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "avatars"
+              ]
+            },
+            "description": "Every avatar, drafts included."
+          }
+        },
+        {
+          "name": "Admin - Edit Avatar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Explorer\",\n  \"sortOrder\": 0\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/avatars/{{avatarId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "avatars",
+                "{{avatarId}}"
+              ]
+            },
+            "description": "Send only what changed. A new `image` or `imageUrl` replaces the artwork (profiles using it get the new image)."
+          }
+        },
+        {
+          "name": "App - Get Avatars",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length) pm.collectionVariables.set('avatarId', list[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/app/avatars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "avatars"
+              ]
+            },
+            "description": "Avatar picker on Set up your profile / Edit Profile: Published avatars in order, each `{ id, name, category, imageUrl }`. No token needed. Optional `?category=Kids`."
+          }
+        },
+        {
+          "name": "App - Save Avatar on Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"avatar\": \"{{avatarId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profile"
+              ]
+            },
+            "description": "Saves the avatar the user picked (same API as Edit Profile). The response has `profile.avatar` (id) and `profile.avatarUrl` (image). For a new account, send `avatar` in Set Up Profile instead."
+          }
+        },
+        {
+          "name": "Admin - Delete Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/avatars/{{avatarId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "avatars",
+                "{{avatarId}}"
+              ]
+            },
+            "description": "Deletes the avatar; profiles using it go back to no avatar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Banners",
+      "description": "Home carousel banners. The Studio Panel uploads them (admin token) and sets what a tap does: open a title (`linkType: content` + `contentId`) or a web page (`linkType: url` + `linkUrl`). The app reads **App - Get Banners**. Needs MongoDB.",
+      "item": [
+        {
+          "name": "Admin - List Titles (pick contentId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length) pm.collectionVariables.set('contentId', list[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/titles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "titles"
+              ]
+            },
+            "description": "Titles a banner can open. Saves the first one's id as {{contentId}}."
+          }
+        },
+        {
+          "name": "Admin - Add Banner (upload, opens a title)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.collectionVariables.set('bannerId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Weekend premiere\",\n  \"headline\": \"Watch the new release now\",\n  \"status\": \"Published\",\n  \"priority\": 1,\n  \"image\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\",\n  \"linkType\": \"content\",\n  \"contentId\": \"{{contentId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners"
+              ]
+            },
+            "description": "\"Add banner\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 10 MB). Tap opens the title {{contentId}}. priority 1 = first (the others move down). status: Draft | Published."
+          }
+        },
+        {
+          "name": "Admin - Add Banner (link, opens a web page)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Festive offer\",\n  \"imageUrl\": \"https://cdn.example.com/banners/offer.webp\",\n  \"linkType\": \"url\",\n  \"linkUrl\": \"https://bhiyu.example/offer\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners"
+              ]
+            },
+            "description": "Artwork by HTTPS link; tap opens a web page. Use `linkType: none` for a banner without a tap action."
+          }
+        },
+        {
+          "name": "Admin - List Banners",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners"
+              ]
+            },
+            "description": "Every banner, drafts included, in carousel order (`priority`)."
+          }
+        },
+        {
+          "name": "Admin - Edit Banner",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"headline\": \"Now streaming\",\n  \"priority\": 2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/{{bannerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                "{{bannerId}}"
+              ]
+            },
+            "description": "Send only what changed: `priority` moves it; `linkType` / `contentId` / `linkUrl` change the tap action; `image` or `imageUrl` replaces the artwork."
+          }
+        },
+        {
+          "name": "App - Get Banners",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/app/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "banners"
+              ]
+            },
+            "description": "Home carousel: Published banners in order, each `{ id, title, headline, imageUrl, action }`. No token needed. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing."
+          }
+        },
+        {
+          "name": "Admin - Delete Banner",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/{{bannerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                "{{bannerId}}"
+              ]
+            },
+            "description": "Deletes the banner and its image; the others close the gap."
           }
         }
       ]

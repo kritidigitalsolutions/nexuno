@@ -11,6 +11,7 @@ const userLoginLogSchema = new mongoose.Schema(
     mobile: { type: String, trim: true, default: '' },
     email: { type: String, trim: true, lowercase: true, default: '' },
     event: { type: String, enum: ['signup', 'login', 'password_reset'], default: 'login' },
+    authProvider: { type: String, enum: ['otp', 'google'], default: 'otp' },
     ipAddress: { type: String, default: '' },
     userAgent: { type: String, default: '' },
     loginAt: { type: Date, default: Date.now },

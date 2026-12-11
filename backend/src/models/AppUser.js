@@ -1,10 +1,13 @@
 import mongoose from 'mongoose';
 
-/** Avatar choices on the "Set up your profile" / "Edit Profile" screens, in display order. */
+/**
+ * Built-in avatar ids (artwork bundled in the app). Avatars uploaded in the Studio Panel
+ * (GET /api/app/avatars) are stored by their id instead.
+ */
 export const PROFILE_AVATARS = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4', 'avatar-5', 'avatar-6'];
 
 /** Profile types on the "Set up your profile" screen. */
-export const PROFILE_TYPES = ['Personal', 'Kids'];
+export const PROFILE_TYPES = ['Personal', 'Kids', 'Family'];
 
 /** Country / Region options on the account screen. */
 export const COUNTRIES = ['India', 'United States', 'United Kingdom'];
@@ -17,11 +20,16 @@ const appUserSchema = new mongoose.Schema(
     countryCode: { type: String, trim: true },
     mobile: { type: String, trim: true },
     country: { type: String, enum: [...COUNTRIES, ''], default: '' },
-    passwordHash: { type: String, required: true },
+    // Empty for accounts created with Continue with Google until they set a password (Forgot Password).
+    passwordHash: { type: String, default: null },
+    // Google account id ("sub") once the user has used Continue with Google.
+    googleId: { type: String, trim: true },
 
     // Profile ("Set up your profile" / "Edit Profile")
     profileName: { type: String, trim: true, maxlength: 80, default: '' },
-    avatar: { type: String, enum: [...PROFILE_AVATARS, ''], default: '' },
+    // Built-in id (avatar-1 … avatar-6) or a Studio Panel avatar id; avatarUrl is that avatar's image.
+    avatar: { type: String, trim: true, maxlength: 40, default: '' },
+    avatarUrl: { type: String, trim: true, default: '' },
     profileType: { type: String, default: 'Personal' },
     dateOfBirth: { type: String, default: '' },
     profileCompleted: { type: Boolean, default: false },
@@ -48,6 +56,7 @@ const appUserSchema = new mongoose.Schema(
 
 // One account per email and per mobile number; accounts without that field are ignored.
 appUserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
+appUserSchema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } });
 appUserSchema.index(
   { countryCode: 1, mobile: 1 },
   { unique: true, partialFilterExpression: { mobile: { $type: 'string' } } }

@@ -14,7 +14,7 @@ import { createAppSupportService } from '../src/services/appSupportService.js';
 import { createLocalSupportStore } from '../src/storage/localSupportStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const postmanPath = path.resolve(__dirname, '../../doc/auth.json');
+const postmanPath = path.resolve(__dirname, '../../doc/postman.json');
 
 function createInMemoryModels(initialTerms = DEFAULT_TERMS_AND_CONDITIONS, initialFaqs = DEFAULT_FAQS) {
   let termsStore = initialTerms ? { ...initialTerms, updatedAt: new Date('2026-12-01T00:00:00.000Z') } : null;
@@ -230,10 +230,11 @@ test('GET and POST /api/app/help-support serve Help & Support screen data and cr
   assert.equal(badPostRes.json().code, 'VALIDATION_ERROR');
 });
 
-test('doc/auth.json is valid and every request succeeds against the app', async t => {
+test('doc/postman.json is valid and every request succeeds against the app', async t => {
   const collection = JSON.parse(readFileSync(postmanPath, 'utf8'));
   assert.equal(collection.info.schema, 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
-  const supportFolders = collection.item.filter(folder => !/Auth/.test(folder.name));
+  // Auth folders are replayed in auth.test.js; Avatars and Banners (need MongoDB) in their own tests.
+  const supportFolders = collection.item.filter(folder => !/Auth|Avatars|Banners/.test(folder.name));
   assert.equal(supportFolders.length, 4);
 
   const models = createInMemoryModels();
