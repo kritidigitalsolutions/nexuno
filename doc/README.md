@@ -4,7 +4,8 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 
 - **Base URL (Local):** `http://localhost:8080/api`
 - **Swagger (live docs):** `http://localhost:8080/api/docs` — always matches the running server. OpenAPI JSON: `/api/docs/json` (Postman → Import → Link)
-- **Postman Collection:** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
+- **App Postman Collection:** [`bhiyu-app-api.postman.json`](./bhiyu-app-api.postman.json): every app API in screen order (Sign Up → Home → Player → Settings …), with a setup folder that uploads test content to this server. Run it top to bottom.
+- **Postman Collection (auth, support, avatars, banners):** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
 
 ## Admin UI design
 
@@ -60,6 +61,7 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Delete Account | `DELETE /api/app/account` | |
 | Home carousel banners | `GET /api/app/banners` | Banners from the Studio Panel (Published, in order) with a tap `action`; no token |
 | Studio Banners page | `GET` / `POST /api/admin/banners`, `PATCH` / `DELETE /api/admin/banners/:id` | Upload (base64) or link artwork; priority; tap opens a title or a web link |
+| Content upload (local) | `POST /api/admin/uploads?type=image\|video\|subtitle` | Raw file body → stored in `backend/uploads/content` → asset URL for titles |
 | Studio Avatars page | `GET` / `POST /api/admin/avatars`, `PATCH` / `DELETE /api/admin/avatars/:id` | Upload (base64) or link avatar artwork; Draft / Published |
 | Studio titles / categories / plans / notifications / viewers / subscriptions | `/api/admin/...` | See Swagger tags Admin Catalog and Admin Membership |
 
@@ -334,6 +336,38 @@ Show `imageUrl`; the list is already in display order.
 Uploaded files are saved on the backend server in `backend/uploads/avatars` for now (folder set by `UPLOADS_DIR`); a third-party storage can replace it later without changing these APIs.
 
 The Studio Panel **Avatars** and **Banners** pages use these APIs. It talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and asks once for the backend admin sign-in (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`).
+
+### Content upload (local)
+
+Posters, videos and subtitles for titles are uploaded to **this server** (no third-party storage yet). Send the file itself as the request body (Postman: Body → binary) with its `Content-Type`:
+
+`POST /api/admin/uploads?type=video&name=movie.mp4` (admin token, `Content-Type: video/mp4`)
+
+| `type` | Files | Limit |
+| --- | --- | --- |
+| `image` | PNG, JPG, WebP, AVIF (poster, thumbnail, cover) | 20 MB |
+| `video` | MP4, WebM (main video, trailer, episodes) | 2 GB |
+| `subtitle` | WebVTT `.vtt` | 2 MB |
+
+**Response 201**
+```json
+{
+  "success": true,
+  "message": "File uploaded.",
+  "data": {
+    "kind": "url",
+    "url": "http://localhost:8080/api/media/uploads/videos/0b6f1c9e-4a8e-4a8f-9a57-2f1d3c6b7e10.mp4",
+    "format": "file",
+    "name": "movie.mp4",
+    "size": 734003200,
+    "contentType": "video/mp4",
+    "path": "videos/0b6f1c9e-4a8e-4a8f-9a57-2f1d3c6b7e10.mp4"
+  }
+}
+```
+Put `{ "kind": "url", "url": "...", "format": "..." }` in the title (`assets.poster`, `assets.main`, `assets.trailer`, `episodes[].video`, `subtitles[].file`) with `POST` / `PATCH /api/admin/titles`. The app gets these URLs from the catalog and Play APIs; `GET /api/media/uploads/<folder>/<file>` supports `Range`, so players can seek.
+
+The file type is checked from its content. Errors: `400 UPLOAD_INVALID_TYPE`, `400 UPLOAD_EMPTY`, `413 UPLOAD_TOO_LARGE`. Remove a file uploaded by mistake with `DELETE /api/admin/uploads/<path>`. Files live in `backend/uploads/content/{images,videos,subtitles}` (`UPLOADS_DIR`); a third-party storage can replace this later without changing the title APIs.
 
 ### Banners (home carousel)
 

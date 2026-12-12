@@ -61,6 +61,7 @@ export async function registerApiDocs(fastify) {
         { name: 'Account & Preferences', description: 'Playback, notification, language and parental settings; password; delete account' },
         { name: 'Admin Auth', description: 'Studio Panel admin sign-in' },
         { name: 'Admin Catalog', description: 'Studio Panel titles and categories' },
+        { name: 'Admin Content Upload', description: 'Upload posters, videos and subtitles to this server (local storage), then use the returned URL in a title' },
         { name: 'Admin Membership', description: 'Studio Panel plans, notifications, viewers and subscriptions' },
         { name: 'Admin Avatars', description: 'Studio Panel Avatars page: upload and manage profile avatars' },
         { name: 'Admin Banners', description: 'Studio Panel Banners page: upload banners, order them and set where they open' },

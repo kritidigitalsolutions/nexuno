@@ -101,6 +101,7 @@ Bodies use the Studio Panel's field names (`frontend/src/features/catalog/catalo
 - `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id`
 - `GET /api/admin/users`, `PATCH /api/admin/users/:id` (`state: Suspended` blocks and signs out)
 - `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment)
+- `POST /api/admin/uploads?type=image|video|subtitle&name=<file>` — local upload for title media: raw file body (Postman Body → binary) with its Content-Type; image 20 MB, video 2 GB (MP4/WebM), subtitle 2 MB (WebVTT). Returns `{ kind: 'url', url, format, … }` for the title's assets. Files in `backend/uploads/content`, served with Range support at `/api/media/uploads/<folder>/<file>`; `DELETE /api/admin/uploads/<folder>/<file>`
 - `GET|POST /api/admin/banners`, `GET|PATCH|DELETE /api/admin/banners/:id` — Banners page: `name`, `headline`, `status` (Draft | Published), `priority` (1 = first), artwork as `image` (base64, up to 10 MB) or `imageUrl`, tap action `linkType` (`none` | `content` + `contentId` | `url` + `linkUrl`). Files in `backend/uploads/banners`, served at `/api/media/banners/:id`
 - `GET|POST /api/admin/avatars`, `GET|PATCH|DELETE /api/admin/avatars/:id` — Avatars page: `name`, `category`, `status` (Draft | Published), `sortOrder`, artwork as `image` (base64, PNG/JPG/WebP/AVIF up to 5 MB) or `imageUrl` (HTTPS). Uploaded files are saved on this server in `backend/uploads/avatars` (`UPLOADS_DIR`) and served at `/api/media/avatars/:id`
 

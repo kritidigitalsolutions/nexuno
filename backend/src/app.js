@@ -25,6 +25,8 @@ import { createAvatarService } from './services/avatarService.js';
 import { createAvatarRoutes } from './routes/avatarRoutes.js';
 import { createBannerService } from './services/bannerService.js';
 import { createBannerRoutes } from './routes/bannerRoutes.js';
+import { createContentUploadService } from './services/contentUploadService.js';
+import { createContentUploadRoutes } from './routes/contentUploadRoutes.js';
 import { createLocalFileStorage } from './storage/fileStorage.js';
 
 /**
@@ -52,6 +54,7 @@ export function createContentServices({ config = {}, authServices, fetchImpl, no
     adminCatalogService: createAdminCatalogService({ now }),
     avatarService: createAvatarService({ storage: uploads }),
     bannerService: createBannerService({ storage: uploads, now }),
+    contentUploadService: createContentUploadService({ storage: uploads }),
     adminManagementService: createAdminManagementService({
       subscriptions: subscriptionService,
       sessions: authServices.sessions,
@@ -180,6 +183,7 @@ export async function buildApp({
   await fastify.register(createAdminCatalogRoutes(routeDeps), { prefix: '/api/admin' });
   await fastify.register(createAvatarRoutes(routeDeps), { prefix: '/api' });
   await fastify.register(createBannerRoutes(routeDeps), { prefix: '/api' });
+  await fastify.register(createContentUploadRoutes(routeDeps), { prefix: '/api' });
 
   return fastify;
 }
