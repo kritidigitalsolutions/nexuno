@@ -170,10 +170,11 @@ test('doc/postman.json "07. Avatars" runs top to bottom', async t => {
   const resolve = text => text.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '');
 
   for (const { name, request } of folder.item) {
-    const auth = request.header.find(header => header.key === 'Authorization');
+    // Tokens are in the request's Authorization tab (Bearer Token).
+    const bearer = request.auth?.type === 'bearer' ? request.auth.bearer.find(item => item.key === 'token')?.value : null;
     const res = await call(request.method, resolve(request.url.raw.replace('{{baseUrl}}', '/api')), {
       payload: request.body?.raw ? JSON.parse(resolve(request.body.raw)) : undefined,
-      headers: auth ? { authorization: resolve(auth.value) } : {},
+      headers: bearer ? { authorization: `Bearer ${resolve(bearer)}` } : {},
     });
     assert.ok(res.status < 400, `${name} returned ${res.status}: ${JSON.stringify(res.body)}`);
     // Same as the collection's test scripts.

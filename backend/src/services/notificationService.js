@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '../errors/AppError.js';
+import { NotFoundError, ServiceUnavailableError, ValidationError } from '../errors/AppError.js';
 import { Content } from '../models/Content.js';
 import { Notification, NOTIFICATION_TYPES, NotificationRead } from '../models/Notification.js';
 import { isObjectId } from './subscriptionService.js';
@@ -27,6 +27,7 @@ export function formatAdminNotification(row) {
     state: row.status === 'published' ? 'Published' : 'Draft',
     contentId: row.content ? String(row.content) : null,
     publishedAt: toIso(row.publishedAt),
+    push: row.lastPush ?? null,
     updated: toIso(row.updatedAt)?.slice(0, 10) ?? '',
   };
 }
@@ -35,10 +36,23 @@ export function formatAdminNotification(row) {
  * In-app notifications: written and published in the Studio Panel, listed in the app with read
  * state. "subscribers" notifications are only shown to users with an active plan.
  */
-export function createNotificationService({ subscriptions, now = () => Date.now() }) {
+export function createNotificationService({ subscriptions, push = null, now = () => Date.now() }) {
+  /** Sends the push when a notification is first published, and saves the outcome on it. */
+  async function pushIfNewlyPublished(row, before) {
+    if (!push || row.status !== 'published' || before?.publishedAt) return row;
+    return sendPush(row);
+  }
+
+  async function sendPush(row) {
+    const lastPush = await push.sendNotification(row);
+    return Notification.findByIdAndUpdate(row._id, { $set: { lastPush } }, { new: true }).lean();
+  }
+
   async function visibleFilter(userId, type) {
     const active = await subscriptions.getActive(userId);
+    const deleted = await NotificationRead.find({ user: userId, deletedAt: { $ne: null } }).distinct('notification');
     const filter = { status: 'published', publishedAt: { $lte: new Date(now()) } };
+    if (deleted.length) filter._id = { $nin: deleted };
     if (!active) filter.audience = 'all';
     if (type) {
       if (!NOTIFICATION_TYPES.includes(type)) throw new ValidationError(`type must be one of: ${NOTIFICATION_TYPES.join(', ')}.`);
@@ -109,7 +123,7 @@ export function createNotificationService({ subscriptions, now = () => Date.now(
 
     async markRead(userId, notificationId) {
       const filter = await visibleFilter(userId);
-      const found = isObjectId(notificationId) && (await Notification.exists({ ...filter, _id: notificationId }));
+      const found = isObjectId(notificationId) && (await Notification.exists({ $and: [filter, { _id: notificationId }] }));
       if (!found) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
       await NotificationRead.updateOne(
         { user: userId, notification: notificationId },
@@ -136,6 +150,37 @@ export function createNotificationService({ subscriptions, now = () => Date.now(
       return { marked: ids.length };
     },
 
+    /** Deletes one notification from this user's Notifications screen (others still see it). */
+    async remove(userId, notificationId) {
+      const filter = await visibleFilter(userId);
+      const found = isObjectId(notificationId) && (await Notification.exists({ $and: [filter, { _id: notificationId }] }));
+      if (!found) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
+      await NotificationRead.updateOne(
+        { user: userId, notification: notificationId },
+        { $set: { deletedAt: new Date(now()) }, $setOnInsert: { user: userId, notification: notificationId } },
+        { upsert: true }
+      );
+    },
+
+    /** "Clear all": deletes every notification on this user's screen, or only one `type` (chip). */
+    async removeAll(userId, { type } = {}) {
+      const ids = await Notification.find(await visibleFilter(userId, type)).distinct('_id');
+      if (ids.length) {
+        const deletedAt = new Date(now());
+        await NotificationRead.bulkWrite(
+          ids.map(id => ({
+            updateOne: {
+              filter: { user: userId, notification: id },
+              update: { $set: { deletedAt }, $setOnInsert: { user: userId, notification: id } },
+              upsert: true,
+            },
+          })),
+          { ordered: false }
+        );
+      }
+      return { deleted: ids.length };
+    },
+
     // Studio Panel
     async adminList() {
       const rows = await Notification.find().sort({ createdAt: -1 }).limit(500).lean();
@@ -144,14 +189,25 @@ export function createNotificationService({ subscriptions, now = () => Date.now(
 
     async adminCreate(body) {
       const row = await Notification.create({ status: 'draft', ...(await readPatch(body, null)) });
-      return formatAdminNotification(row.toObject());
+      return formatAdminNotification(await pushIfNewlyPublished(row.toObject(), null));
     },
 
     async adminUpdate(id, body) {
       const existing = isObjectId(id) ? await Notification.findById(id).lean() : null;
       if (!existing) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
       const row = await Notification.findByIdAndUpdate(id, { $set: await readPatch(body, existing) }, { new: true }).lean();
-      return formatAdminNotification(row);
+      return formatAdminNotification(await pushIfNewlyPublished(row, existing));
+    },
+
+    /** Sends the push for a published notification again ("Send push" in the Studio Panel). */
+    async adminSendPush(id) {
+      const row = isObjectId(id) ? await Notification.findById(id).lean() : null;
+      if (!row) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
+      if (row.status !== 'published') throw new ValidationError('Publish the notification before sending it as a push.', 'NOTIFICATION_NOT_PUBLISHED');
+      if (!push?.configured) {
+        throw new ServiceUnavailableError('Push notifications are not set up on this server. Add the Firebase service account and restart.', 'PUSH_NOT_CONFIGURED');
+      }
+      return formatAdminNotification(await sendPush(row));
     },
 
     async adminDelete(id) {

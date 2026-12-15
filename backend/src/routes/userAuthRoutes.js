@@ -1,4 +1,4 @@
-import { readBearerToken } from '../auth/httpAuth.js';
+import { readBearerToken, readCookie, USER_REFRESH_COOKIE, userRefreshCookie } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
 import { requestBaseUrl } from '../services/avatarService.js';
@@ -22,8 +22,10 @@ const avatarField = {
  * Google:  POST /auth/google (Continue with Google: sign in and sign up)
  * Tokens:  POST /auth/refresh-token, POST /auth/logout
  *
- * Signed-in calls use `Authorization: Bearer <token>`. When it expires (401 TOKEN_EXPIRED), call
- * refresh-token with `Authorization: Bearer <refreshToken>` to get a new pair.
+ * Signed-in calls use `Authorization: Bearer <token>` (the access token, in the response body).
+ * The refresh token is never in the body: it is set as the HttpOnly `bhiyu_refresh_token` cookie.
+ * When the access token expires (401 TOKEN_EXPIRED), POST /auth/refresh-token sends the cookie
+ * back and gets a new access token in `token` (and a new refresh cookie).
  *
  * The schemas below validate requests, shape responses and generate the Swagger docs (/api/docs).
  */
@@ -75,13 +77,14 @@ const userSchema = {
   },
 };
 
+// The refresh token is not here: it is the HttpOnly `bhiyu_refresh_token` cookie (Set-Cookie).
 const tokenProperties = {
-  token: { type: 'string', description: 'Access token. Send as `Authorization: Bearer <token>`. Valid 1 hour.' },
+  token: { type: 'string', description: 'Access token. Send as `Authorization: Bearer <token>`. Valid 7 days.' },
   tokenType: { type: 'string', examples: ['Bearer'] },
   expiresAt: { type: 'string', description: 'When the access token expires (ISO date-time)' },
-  refreshToken: { type: 'string', description: 'Refresh token for POST /api/app/auth/refresh-token. Valid 30 days.' },
-  refreshExpiresAt: { type: 'string', description: 'When the refresh token expires (ISO date-time)' },
 };
+const REFRESH_COOKIE_NOTE =
+  '\n\nThe refresh token is **not** in the body: the response sets the HttpOnly cookie `bhiyu_refresh_token` (30 days, path `/api/app/auth`). Keep cookies for this server (Flutter: `dio_cookie_manager` + `PersistCookieJar`; Postman does it by itself).';
 
 const envelope = (data, message = true) => ({
   type: 'object',
@@ -113,8 +116,50 @@ const passwordFields = {
 
 const meta = request => ({ userAgent: request.headers['user-agent'] });
 
-export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl }) {
+/** Optional on every sign-in, as in the reference backend: this device's FCM token for push. */
+const deviceFields = {
+  fcmToken: { type: 'string', maxLength: 4096, description: 'Optional: FirebaseMessaging.instance.getToken(), saved for push notifications' },
+  platform: { type: 'string', maxLength: 20, description: 'Optional: android | ios | web' },
+  deviceId: { type: 'string', maxLength: 200, description: "Optional: the app's install id" },
+};
+
+export function createUserAuthRoutes({
+  userAuthService,
+  guards,
+  publicBaseUrl,
+  pushService = null,
+  isDatabaseAvailable = () => false,
+  cookieSecure = false,
+}) {
   return async function userAuthRoutes(fastify) {
+    /**
+     * Moves the refresh token from the session into the HttpOnly cookie; the body keeps the access
+     * token only (token, tokenType, expiresAt).
+     */
+    function withRefreshCookie(reply, data) {
+      const { refreshToken, refreshExpiresAt, ...rest } = data;
+      if (refreshToken) {
+        const maxAgeSeconds = (new Date(refreshExpiresAt).getTime() - Date.now()) / 1000;
+        reply.header('set-cookie', userRefreshCookie(refreshToken, { maxAgeSeconds, secure: cookieSecure }));
+      }
+      return rest;
+    }
+    const clearRefreshCookie = reply => reply.header('set-cookie', userRefreshCookie(null, { maxAgeSeconds: 0, secure: cookieSecure }));
+    const refreshCookieOf = request => readCookie(request.headers.cookie, USER_REFRESH_COOKIE);
+
+    const pushReady = () => Boolean(pushService) && isDatabaseAvailable();
+
+    /** Saves the FCM token sent with a sign-in. A bad token never fails the sign-in. */
+    async function saveDevice(request, data) {
+      const { fcmToken, platform, deviceId } = request.body || {};
+      if (!String(fcmToken || '').trim() || !data?.user?.id || !pushReady()) return;
+      try {
+        await pushService.registerDevice(data.user.id, { fcmToken, platform, deviceId });
+      } catch (error) {
+        request.log.warn({ err: error }, 'FCM token from sign-in was not saved');
+      }
+    }
+
     const baseUrl = request => requestBaseUrl(request, publicBaseUrl);
     fastify.post(
       '/auth/send-otp',
@@ -163,10 +208,10 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Verify OTP',
           description:
-            '"Verify & Continue". Same `purpose` and mobile/email as Send OTP. Returns `verificationToken` (valid 10 minutes) for Create Password, Enter Password or Reset Password.\n\nErrors: `400 OTP_INVALID` (`details.attemptsRemaining`), `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `429 OTP_TOO_MANY_ATTEMPTS`.',
+            '"Verify & Continue". Same mobile/email as Send OTP; the newest code sent to it is checked (`purpose` is optional). Returns `verificationToken` (valid 10 minutes) and `purpose` / `isNewUser`: `signup` → Create Password (register), `login` → Enter Password (login) or Reset Password. Verifying the same code again gives a new token.\n\nErrors: `400 OTP_INVALID` (`details.attemptsRemaining`), `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `429 OTP_TOO_MANY_ATTEMPTS`.',
           body: {
             type: 'object',
-            required: ['purpose', 'otp'],
+            required: ['otp'],
             properties: { purpose, otp: { type: 'string', minLength: 4, maxLength: 4, examples: ['4821'] }, ...contact },
             examples: [{ purpose: 'signup', countryCode: '+91', mobile: '9876543210', otp: '4821' }],
           },
@@ -176,6 +221,8 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
               properties: {
                 verificationToken: { type: 'string' },
                 expiresInSeconds: { type: 'number', examples: [600] },
+                purpose: { type: 'string', enum: ['signup', 'login'], description: 'Which Send OTP this code came from' },
+                isNewUser: { type: 'boolean', description: 'true → Create Password (register); false → Enter Password (login)' },
               },
             }),
             ...errors(400, 404, 429),
@@ -195,14 +242,15 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Create Password (Sign Up)',
           description:
-            '"Create Password" → Continue. Use the `verificationToken` from Verify OTP (purpose `signup`). Creates the account and returns tokens.\n\nErrors: `400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`, `401 VERIFICATION_EXPIRED`, `409 ACCOUNT_EXISTS`.',
-          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: passwordFields },
+            '"Create Password" → Continue. Use the `verificationToken` from Verify OTP (purpose `signup`). Creates the account and returns tokens.\n\nErrors: `400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`, `401 VERIFICATION_EXPIRED`, `409 ACCOUNT_EXISTS`.' + REFRESH_COOKIE_NOTE,
+          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: { ...passwordFields, ...deviceFields } },
           response: { 201: sessionResponse, ...errors(400, 401, 409) },
         },
       },
       async (request, reply) => {
         const data = await userAuthService.register(request.body, meta(request));
-        return reply.status(201).send({ success: true, message: 'Your account has been created.', data });
+        await saveDevice(request, data);
+        return reply.status(201).send({ success: true, message: 'Your account has been created.', data: withRefreshCookie(reply, data) });
       }
     );
 
@@ -213,18 +261,19 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Enter Password (Login)',
           description:
-            '"Enter Password" → Sign In. Use the `verificationToken` from Verify OTP (purpose `login`).\n\nErrors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `429 TOO_MANY_PASSWORD_ATTEMPTS` (request a new OTP), `401 VERIFICATION_EXPIRED`.',
+            '"Enter Password" → Sign In. Use the `verificationToken` from Verify OTP (purpose `login`).\n\nErrors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `429 TOO_MANY_PASSWORD_ATTEMPTS` (request a new OTP), `401 VERIFICATION_EXPIRED`.' + REFRESH_COOKIE_NOTE,
           body: {
             type: 'object',
             required: ['verificationToken', 'password'],
-            properties: { verificationToken: passwordFields.verificationToken, password: passwordFields.password },
+            properties: { verificationToken: passwordFields.verificationToken, password: passwordFields.password, ...deviceFields },
           },
           response: { 200: sessionResponse, ...errors(400, 401, 403, 404, 429) },
         },
       },
-      async request => {
+      async (request, reply) => {
         const data = await userAuthService.login(request.body, meta(request));
-        return { success: true, message: 'Welcome back to Bhiyu.', data };
+        await saveDevice(request, data);
+        return { success: true, message: 'Welcome back to Bhiyu.', data: withRefreshCookie(reply, data) };
       }
     );
 
@@ -242,7 +291,7 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
             '2. Get the Firebase **ID token**: `await FirebaseAuth.instance.currentUser!.getIdToken()` (Flutter) / `user.getIdToken(false)` (Android).',
             '3. Send it here as `idToken`. Do not send the Google access token or the Google ID token from GoogleSignIn directly.',
             '',
-            'Returns the same `token` + `refreshToken` as Login. `isNewUser: true` means a new account was created; when `profileSetupRequired` is true, show "Set up your profile".',
+            'Returns the same `token` as Login (refresh token in the cookie). `isNewUser: true` means a new account was created; when `profileSetupRequired` is true, show "Set up your profile".',
             'If an account with the same email already exists (signed up with email OTP), it is linked to Google and signed in.',
             '',
             'Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED` (get a fresh ID token), `400 GOOGLE_EMAIL_REQUIRED`, `403 ACCOUNT_SUSPENDED`, `409 GOOGLE_ACCOUNT_MISMATCH`, `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`.',
@@ -252,6 +301,7 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
             required: ['idToken'],
             properties: {
               idToken: { type: 'string', minLength: 20, maxLength: 4096, description: 'Firebase ID token after Google sign-in' },
+              ...deviceFields,
             },
           },
           response: {
@@ -268,9 +318,10 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           },
         },
       },
-      async request => {
+      async (request, reply) => {
         const data = await userAuthService.googleSignIn(request.body, meta(request));
-        return { success: true, message: data.isNewUser ? 'Welcome to Bhiyu.' : 'Welcome back to Bhiyu.', data };
+        await saveDevice(request, data);
+        return { success: true, message: data.isNewUser ? 'Welcome to Bhiyu.' : 'Welcome back to Bhiyu.', data: withRefreshCookie(reply, data) };
       }
     );
 
@@ -281,14 +332,15 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Reset Password (Forgot Password)',
           description:
-            '"Forgot Password?". Use the `verificationToken` from Verify OTP with purpose `login`. Sets the new password, signs out other devices and returns new tokens.',
-          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: passwordFields },
+            '"Forgot Password?". Use the `verificationToken` from Verify OTP with purpose `login`. Sets the new password, signs out other devices and returns new tokens.' + REFRESH_COOKIE_NOTE,
+          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: { ...passwordFields, ...deviceFields } },
           response: { 200: sessionResponse, ...errors(400, 401, 403, 404) },
         },
       },
-      async request => {
+      async (request, reply) => {
         const data = await userAuthService.resetPassword(request.body, meta(request));
-        return { success: true, message: 'Your password has been changed.', data };
+        await saveDevice(request, data);
+        return { success: true, message: 'Your password has been changed.', data: withRefreshCookie(reply, data) };
       }
     );
 
@@ -299,14 +351,15 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Refresh Token',
           description:
-            'Send the **refresh token** as `Authorization: Bearer <refreshToken>` (no body). Call when an API returns `401 TOKEN_EXPIRED`.\n\nReturns a new `token` and a new `refreshToken` — save both; the old refresh token stops working (`401 REFRESH_TOKEN_INVALID` → log in again).',
-          security: [{ refreshToken: [] }],
+            'Call when an API returns `401 TOKEN_EXPIRED`. No body and no Authorization header: the HttpOnly `bhiyu_refresh_token` cookie from login / sign up is sent automatically.\n\nReturns the new access token in `token` (use it as `Authorization: Bearer <token>`) and sets a new refresh cookie; the old refresh token stops working. `401 REFRESH_TOKEN_REQUIRED` (no cookie) / `401 REFRESH_TOKEN_INVALID` → log in again.',
+          security: [{ refreshCookie: [] }],
           response: { 200: envelope({ type: 'object', properties: tokenProperties }), ...errors(401) },
         },
       },
-      async request => {
-        const data = await userAuthService.refreshToken(readBearerToken(request));
-        return { success: true, message: 'Token refreshed.', data };
+      async (request, reply) => {
+        // Cookie first; a Bearer refresh token still works for clients without a cookie store.
+        const data = await userAuthService.refreshToken(refreshCookieOf(request) || readBearerToken(request));
+        return { success: true, message: 'Token refreshed.', data: withRefreshCookie(reply, data) };
       }
     );
 
@@ -317,13 +370,18 @@ export function createUserAuthRoutes({ userAuthService, guards, publicBaseUrl })
           tags: AUTH_TAG,
           summary: 'Logout',
           description:
-            'Ends the session. Bearer can be the access token or the refresh token (works after the access token has expired). Always returns 200.',
-          security: [{ userToken: [] }, { refreshToken: [] }],
+            'Ends the session and clears the refresh cookie. Works with the access token (Bearer) or with just the refresh cookie (after the access token has expired). Always returns 200.\n\nSend this device\'s `fcmToken` (optional) so it stops getting push notifications for the account, as the reference backend\'s logout clears it.',
+          security: [{ userToken: [] }, { refreshCookie: [] }],
+          body: { type: ['object', 'null'], properties: { fcmToken: deviceFields.fcmToken } },
           response: { 200: messageResponse },
         },
       },
-      async request => {
+      async (request, reply) => {
+        const fcmToken = String(request.body?.fcmToken || '').trim();
+        if (fcmToken && pushReady()) await pushService.removeToken(fcmToken);
         await userAuthService.logout(readBearerToken(request));
+        await userAuthService.logout(refreshCookieOf(request));
+        clearRefreshCookie(reply);
         return { success: true, message: 'Signed out.' };
       }
     );

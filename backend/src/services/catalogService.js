@@ -11,7 +11,8 @@ const media = asset => (asset?.url ? { url: asset.url, format: asset.format || '
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const SORTS = {
-  popular: { views: -1, priority: -1, createdAt: -1 },
+  // Studio priority first (1 = top), then the most viewed.
+  popular: { priority: -1, views: -1, createdAt: -1 },
   latest: { releaseDate: -1, createdAt: -1 },
   title: { title: 1 },
   featured: { priority: -1, createdAt: -1 },
@@ -85,6 +86,35 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     const category = await Category.findOne({ slug, isActive: true }).lean();
     if (!category) throw new NotFoundError('This category was not found.', 'CATEGORY_NOT_FOUND');
     return category;
+  }
+
+  /** What the user may play right now: active plan, and the ratings allowed without a parental PIN. */
+  async function viewerAccess(userId) {
+    const [active, allows] = await Promise.all([subscriptions.getActive(userId), preferences.ratingCheck(userId)]);
+    return { active: Boolean(active), allows };
+  }
+
+  /**
+   * The main video URL for a film / documentary / short the user may play now; otherwise null
+   * (needs a plan, needs the parental PIN, or a series — episodes play through the Play API).
+   */
+  function directVideo(content, access) {
+    if (content.type === 'series') return null;
+    if (content.access !== 'free' && !access.active) return null;
+    if (!access.allows(content.ageRating)) return null;
+    return media(content.media?.video);
+  }
+
+  /** Adds `video` to the cards of the Content (home) screen. */
+  async function attachVideos(userId, lists) {
+    const all = lists.flat();
+    if (!all.length) return;
+    const [access, rows] = await Promise.all([
+      viewerAccess(userId),
+      Content.find({ _id: { $in: [...new Set(all.map(item => item.id))] } }, 'type access ageRating media.video').lean(),
+    ]);
+    const videos = new Map(rows.map(row => [String(row._id), directVideo(row, access)]));
+    for (const item of all) item.video = videos.get(item.id) ?? null;
   }
 
   async function findVisible(idOrSlug) {
@@ -162,19 +192,16 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     },
 
     /**
-     * Home screen. Without `category` it is the "For You" tab: hero banners, Continue Watching,
-     * Trending Now (top 10) and one row per category. With a category slug (Movies, Web Series,
+     * Home screen content (GET /api/app/content). Without `category` it is the "For You" tab:
+     * Continue Watching, Trending Now (top 10) and one row per category. The rows (`sections`)
+     * are paged with `page` / `limit` (rows per page, default 10); the other lists come on every page. With a category slug (Movies, Web Series,
      * Originals...) every list is limited to that category.
      */
-    async home(userId, { category } = {}) {
+    async home(userId, { category, page, limit = 10 } = {}) {
       const selected = category ? await findCategoryBySlug(category) : null;
       const filter = selected ? { categories: selected._id } : {};
-      const [categories, banners, watching, trending] = await Promise.all([
+      const [categories, watching, trending] = await Promise.all([
         this.listCategories(),
-        Content.find({ ...filter, isFeatured: true, ...visible() })
-          .sort({ bannerPriority: 1, priority: -1, createdAt: -1 })
-          .limit(5)
-          .lean(),
         continueWatching(userId, filter),
         cards(filter, SORTS.popular, 10),
       ]);
@@ -186,13 +213,22 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
         : await Promise.all(
             (await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean()).map(row => categoryRow(row, 12))
           );
+      const sections = rows.filter(row => row.items.length);
+      const paging = readPaging({ page, limit });
+      const pageSections = sections.slice(paging.skip, paging.skip + paging.limit);
+      await attachVideos(userId, [watching, trending, ...pageSections.map(row => row.items)]);
       return {
         categories,
-        selectedCategory: selected ? selected.slug : null,
-        banners: banners.map(item => ({ ...formatCard(item), description: item.description || '', trailer: media(item.media?.trailer) })),
         continueWatching: watching,
         trending,
-        sections: rows.filter(row => row.items.length),
+        sections: pageSections,
+        pagination: {
+          page: paging.page,
+          limit: paging.limit,
+          total: sections.length,
+          totalPages: Math.ceil(sections.length / paging.limit),
+          hasMore: paging.skip + paging.limit < sections.length,
+        },
       };
     },
 
@@ -218,7 +254,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     /** Title details: info, seasons, trailer, subtitles, My List state and where the user stopped. */
     async detail(userId, idOrSlug) {
       const content = await findVisible(idOrSlug);
-      const [seasons, categories, inWatchlist, progress, active] = await Promise.all([
+      const [seasons, categories, inWatchlist, progress, active, allows] = await Promise.all([
         content.type === 'series'
           ? Episode.aggregate([
               { $match: { contentId: content._id } },
@@ -230,6 +266,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
         Watchlist.exists({ user: userId, content: content._id }),
         WatchProgress.findOne({ user: userId, content: content._id }).lean(),
         content.access === 'free' ? null : subscriptions.getActive(userId),
+        preferences.ratingCheck(userId),
       ]);
       return {
         ...formatCard(content),
@@ -241,6 +278,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
         director: content.director || '',
         producer: content.producer || '',
         trailer: media(content.media?.trailer),
+        video: directVideo(content, { active: Boolean(active), allows }),
         subtitles: (content.subtitles || []).map(track => ({ language: track.language, label: track.label || track.language })),
         categories: categories.map(row => ({ id: String(row._id), name: row.name, slug: row.slug })),
         seasons: seasons.map(row => ({ seasonNumber: row._id, episodeCount: row.episodeCount })),

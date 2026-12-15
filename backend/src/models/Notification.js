@@ -13,17 +13,23 @@ const notificationSchema = new mongoose.Schema(
     status: { type: String, enum: ['draft', 'published'], default: 'draft', index: true },
     content: { type: mongoose.Schema.Types.ObjectId, ref: 'Content', default: null },
     publishedAt: { type: Date, default: null },
+    // Outcome of the last push for this notification (services/pushService.js sendNotification).
+    lastPush: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { collection: 'notifications', timestamps: true }
 );
 
 notificationSchema.index({ status: 1, publishedAt: -1 });
 
-/** Which user has read which notification. */
+/**
+ * Which user has read which notification. `deletedAt` is set when the user deletes it from their
+ * Notifications screen: it is hidden for that user only (a notification is shared by everyone).
+ */
 const notificationReadSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'AppUser', required: true },
     notification: { type: mongoose.Schema.Types.ObjectId, ref: 'Notification', required: true },
+    deletedAt: { type: Date, default: null },
   },
   { collection: 'notification_reads', timestamps: true }
 );

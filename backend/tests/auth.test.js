@@ -155,6 +155,13 @@ const MOBILE = { countryCode: '+91', mobile: '9876543210' };
 const PASSWORD = 'Bhiyu@123';
 
 /** Sends and verifies an OTP; returns the verificationToken. */
+/** The HttpOnly refresh cookie a response sets ('' when it clears it, null when it sets none). */
+function refreshCookie(response) {
+  const header = [].concat(response.headers['set-cookie'] || []).find(value => value.startsWith('bhiyu_refresh_token='));
+  return header == null ? null : decodeURIComponent(header.split(';')[0].slice('bhiyu_refresh_token='.length));
+}
+const withCookie = token => ({ cookie: `bhiyu_refresh_token=${encodeURIComponent(token)}` });
+
 async function verifyContact(call, purpose, contact, extra = {}) {
   const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose, ...contact, ...extra } });
   assert.equal(sent.statusCode, 200, sent.body);
@@ -313,29 +320,42 @@ test('login: send OTP → verify → enter password; forgot password; logout', a
 test('refresh token: expired access token → refresh → new pair; old refresh token stops working', async t => {
   const { call, advance } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
-  const first = (await call('POST', '/api/app/auth/register', {
+  const registered = await call('POST', '/api/app/auth/register', {
     payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
-  })).json().data;
+  });
+  const first = registered.json().data;
+  // The body has the access token only; the refresh token is the HttpOnly cookie.
+  assert.deepEqual(Object.keys(first).filter(key => /refresh/i.test(key)), []);
+  first.refreshToken = refreshCookie(registered);
   assert.equal(typeof first.refreshToken, 'string');
   assert.notEqual(first.refreshToken, first.token);
-  assert.ok(Date.parse(first.refreshExpiresAt) > Date.parse(first.expiresAt));
+  const cookie = [].concat(registered.headers['set-cookie']).find(value => value.startsWith('bhiyu_refresh_token='));
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Path=\/api\/app\/auth/);
+  assert.match(cookie, /Max-Age=259\d{4}/); // 30 days
 
-  // The access token lasts 1 hour.
-  advance(60 * 60 * 1000 + 1);
+  // The access token lasts 7 days.
+  advance(6 * 24 * 60 * 60 * 1000);
+  assert.equal((await call('GET', '/api/app/profile', { token: first.token })).statusCode, 200);
+  advance(24 * 60 * 60 * 1000 + 1);
   const expired = await call('GET', '/api/app/profile', { token: first.token });
   assert.equal(expired.statusCode, 401);
   assert.equal(expired.json().code, 'TOKEN_EXPIRED');
 
-  const refreshed = await call('POST', '/api/app/auth/refresh-token', { token: first.refreshToken });
-  assert.equal(refreshed.statusCode, 200);
+  // The cookie alone (no Authorization header) gets the new access token in `token`.
+  const refreshed = await call('POST', '/api/app/auth/refresh-token', { headers: withCookie(first.refreshToken) });
+  assert.equal(refreshed.statusCode, 200, refreshed.body);
   const second = refreshed.json().data;
   assert.equal(second.tokenType, 'Bearer');
+  assert.equal(second.refreshToken, undefined);
   assert.notEqual(second.token, first.token);
+  second.refreshToken = refreshCookie(refreshed);
+  assert.ok(second.refreshToken);
   assert.notEqual(second.refreshToken, first.refreshToken);
   assert.equal((await call('GET', '/api/app/profile', { token: second.token })).statusCode, 200);
 
   // Rotation: the old refresh token and old access token no longer work.
-  const reused = await call('POST', '/api/app/auth/refresh-token', { token: first.refreshToken });
+  const reused = await call('POST', '/api/app/auth/refresh-token', { headers: withCookie(first.refreshToken) });
   assert.equal(reused.statusCode, 401);
   assert.equal(reused.json().code, 'REFRESH_TOKEN_INVALID');
   assert.equal((await call('GET', '/api/app/profile', { token: first.token })).json().code, 'USER_AUTH_REQUIRED');
@@ -354,17 +374,76 @@ test('refresh token: expired access token → refresh → new pair; old refresh 
   // An access token is not a refresh token.
   assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: second.token })).statusCode, 401);
 
-  // Logout with only the refresh token (access token expired) ends the session.
-  advance(60 * 60 * 1000 + 1);
-  const logout = await call('POST', '/api/app/auth/logout', { token: second.refreshToken });
+  // A Bearer refresh token still works for clients without a cookie store.
+  const viaBearer = await call('POST', '/api/app/auth/refresh-token', { token: second.refreshToken });
+  assert.equal(viaBearer.statusCode, 200);
+  second.refreshToken = refreshCookie(viaBearer);
+
+  // Logout with only the refresh cookie (access token expired) ends the session and clears the cookie.
+  advance(7 * 24 * 60 * 60 * 1000 + 1);
+  const logout = await call('POST', '/api/app/auth/logout', { headers: withCookie(second.refreshToken) });
   assert.equal(logout.statusCode, 200);
-  assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: second.refreshToken })).statusCode, 401);
+  assert.equal(refreshCookie(logout), '');
+  assert.equal((await call('POST', '/api/app/auth/refresh-token', { headers: withCookie(second.refreshToken) })).statusCode, 401);
 
   // A refresh token unused for 30 days expires.
   const loginToken = await verifyContact(call, 'login', MOBILE);
-  const third = (await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } })).json().data;
+  const third = refreshCookie(await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } }));
   advance(30 * 24 * 60 * 60 * 1000 + 1);
-  assert.equal((await call('POST', '/api/app/auth/refresh-token', { token: third.refreshToken })).statusCode, 401);
+  assert.equal((await call('POST', '/api/app/auth/refresh-token', { headers: withCookie(third) })).statusCode, 401);
+});
+
+test('verify OTP finds the newest code by mobile alone, accepts a repeat verify and any mobile format', async t => {
+  const { call } = await setup(t);
+  const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
+
+  // Login OTP sent, but the app verifies with purpose "signup" (or none): the login code is used.
+  const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', countryCode: '+91', mobile: '+91 98765-43210' } });
+  assert.equal(sent.statusCode, 200, sent.body);
+  const otp = sent.json().data.devOtp;
+  const wrongPurpose = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...MOBILE, otp } });
+  assert.equal(wrongPurpose.statusCode, 200, wrongPurpose.body);
+  assert.equal(wrongPurpose.json().data.purpose, 'login');
+  assert.equal(wrongPurpose.json().data.isNewUser, false);
+
+  // Verify & Continue tapped twice: the second call also works; only the newest token signs in.
+  const again = await call('POST', '/api/app/auth/verify-otp', { payload: { countryCode: '+91', mobile: '919876543210', otp } });
+  assert.equal(again.statusCode, 200, again.body);
+  const stale = await call('POST', '/api/app/auth/login', { payload: { verificationToken: wrongPurpose.json().data.verificationToken, password: PASSWORD } });
+  assert.equal(stale.statusCode, 401);
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: again.json().data.verificationToken, password: PASSWORD } });
+  assert.equal(login.statusCode, 200, login.body);
+
+  // After sign-in the code is used up.
+  const used = await call('POST', '/api/app/auth/verify-otp', { payload: { ...MOBILE, otp } });
+  assert.equal(used.json().code, 'OTP_NOT_FOUND');
+  // Leading 0 is fine too.
+  const zero = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Ravi', countryCode: '+91', mobile: '09876543210' } });
+  assert.equal(zero.json().code, 'ACCOUNT_EXISTS');
+});
+
+test('a token signed with an earlier JWT secret asks for a refresh instead of signing out', async t => {
+  const store = createMemoryAuthStore();
+  const first = await setup(t, { store, config: { jwtSecret: 'first-secret-that-is-long-enough-for-hs256-signing' } });
+  const signupToken = await verifyContact(first.call, 'signup', MOBILE, { fullName: 'Anaya' });
+  const registered = await first.call('POST', '/api/app/auth/register', {
+    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+  });
+  const session = { ...registered.json().data, refreshToken: refreshCookie(registered) };
+
+  // Server restarts with another secret (e.g. JWT_SECRET was empty).
+  const second = await setup(t, { store, config: { jwtSecret: 'second-secret-that-is-long-enough-for-hs256-signing' } });
+  const old = await second.call('GET', '/api/app/profile', { token: session.token });
+  assert.equal(old.statusCode, 401);
+  assert.equal(old.json().code, 'TOKEN_EXPIRED');
+  const refreshed = await second.call('POST', '/api/app/auth/refresh-token', { headers: withCookie(session.refreshToken) });
+  assert.equal(refreshed.statusCode, 200, refreshed.body);
+  assert.equal((await second.call('GET', '/api/app/profile', { token: refreshed.json().data.token })).statusCode, 200);
+
+  // A made-up token is still refused outright.
+  const forged = await second.call('GET', '/api/app/profile', { token: 'eyJhbGciOiJIUzI1NiJ9.eyJpZCI6IjEiLCJyb2xlIjoiVVNFUiJ9.x' });
+  assert.equal(forged.json().code, 'USER_AUTH_REQUIRED');
 });
 
 test('login locks the verification after 5 wrong passwords', async t => {
@@ -513,19 +592,28 @@ test('doc/postman.json auth folders run top to bottom without errors', async t =
   const { app } = await setup(t);
   const values = Object.fromEntries(collection.variable.map(item => [item.key, item.value]));
   const resolve = text => text.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '');
+  // Postman keeps cookies and sends the refresh cookie back to /api/app/auth by itself.
+  let jar = null;
 
   for (const folder of folders) {
     for (const entry of folder.item) {
       // Needs a real Firebase ID token from a Google sign-in on a device (covered in google.test.js).
       if (entry.name === 'Continue with Google') continue;
       const { request } = entry;
-      const auth = request.header?.find(header => header.key === 'Authorization');
+      // Tokens are in the Authorization tab (Bearer Token), as Postman sends them.
+      const bearer = request.auth?.type === 'bearer' ? request.auth.bearer.find(item => item.key === 'token')?.value : null;
+      assert.ok(!request.header?.some(header => header.key === 'Authorization'), `${entry.name}: token belongs in the Authorization tab`);
       const res = await app.inject({
         method: request.method,
         url: resolve(request.url.raw.replace('{{baseUrl}}', '/api')),
         payload: request.body?.raw ? JSON.parse(resolve(request.body.raw)) : undefined,
-        headers: auth ? { authorization: resolve(auth.value) } : {},
+        headers: {
+          ...(bearer ? { authorization: `Bearer ${resolve(bearer)}` } : {}),
+          ...(jar && request.url.raw.includes('/app/auth/') ? { cookie: jar } : {}),
+        },
       });
+      const set = [].concat(res.headers['set-cookie'] || []).find(value => value.startsWith('bhiyu_refresh_token='));
+      if (set) jar = set.split(';')[0];
       assert.ok(res.statusCode < 400, `${entry.name} returned ${res.statusCode}: ${res.body}`);
 
       // Same values the collection's test scripts save.
@@ -547,9 +635,10 @@ test('file-backed auth store keeps accounts across restarts and stores only hash
   const adminToken = (await call('POST', '/api/admin/auth/login', { payload: ADMIN })).json().data.token;
   const contact = { countryCode: '+91', mobile: '9123456789' };
   const signupToken = await verifyContact(call, 'signup', contact, { fullName: 'Kabir' });
-  const userSession = (await call('POST', '/api/app/auth/register', {
+  const registered = await call('POST', '/api/app/auth/register', {
     payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
-  })).json().data;
+  });
+  const userSession = { ...registered.json().data, refreshToken: refreshCookie(registered) };
 
   const raw = readFileSync(filePath, 'utf8');
   const secrets = [adminToken, userSession.token, userSession.refreshToken, signupToken, `"${ADMIN.password}"`, PASSWORD];
@@ -589,8 +678,8 @@ test('Swagger UI and OpenAPI spec are served and list every auth API', async t =
   ]) {
     assert.ok(spec.paths[route]?.[method]?.summary, `${method.toUpperCase()} ${route} missing from Swagger`);
   }
-  assert.deepEqual(spec.paths['/api/app/auth/refresh-token'].post.security, [{ refreshToken: [] }]);
-  assert.deepEqual(Object.keys(spec.components.securitySchemes).sort(), ['adminToken', 'refreshToken', 'userToken']);
+  assert.deepEqual(spec.paths['/api/app/auth/refresh-token'].post.security, [{ refreshCookie: [] }]);
+  assert.deepEqual(Object.keys(spec.components.securitySchemes).sort(), ['adminToken', 'refreshCookie', 'userToken']);
 
   const off = await buildApp({ config: { apiDocs: false } });
   t.after(() => off.close());

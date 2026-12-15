@@ -19,7 +19,7 @@ Default base URL: `http://localhost:8080/api`
 
 Live API docs are served by the backend itself, generated from the route schemas, so they always match the running code:
 
-- Swagger UI: `http://localhost:8080/api/docs` — try any API with **Try it out**; use **Authorize** to paste `userToken`, `refreshToken` or `adminToken`
+- Swagger UI: `http://localhost:8080/api/docs` — try any API with **Try it out**; use **Authorize** to paste `userToken` or `adminToken` (the refresh token is a cookie)
 - OpenAPI JSON: `http://localhost:8080/api/docs/json` — in Postman use **Import → Link** with this URL to get an always-current collection
 
 Set `API_DOCS=false` in `.env` to hide the docs. When adding or changing an API, give the route a `schema` with `tags`, `summary`, `body` and `response` so it shows up correctly.
@@ -53,8 +53,8 @@ Sign Up: `send-otp` → `verify-otp` → `register` (Create Password) → `profi
 Login: `send-otp` → `verify-otp` → `login` (Enter Password), or `reset-password` (Forgot Password)
 
 - `POST /api/app/auth/send-otp` — `purpose` (`signup` | `login`), `countryCode` + `mobile` or `email`, `fullName` for signup. Call again to resend (after 30 s)
-- `POST /api/app/auth/verify-otp` — `purpose`, same mobile/email, `otp` → `verificationToken` (valid 10 minutes)
-- `POST /api/app/auth/register` — `verificationToken`, `password`, `confirmPassword` → account + `token`
+- `POST /api/app/auth/verify-otp` — same mobile/email, `otp` (`purpose` optional: the newest code sent to that mobile/email is checked, as in the reference backend) → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → register, `false` → login). Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all mean `9876543210`
+- `POST /api/app/auth/register` — `verificationToken`, `password`, `confirmPassword` → account + `token`. Register, login, reset-password and google also take optional `fcmToken`, `platform`, `deviceId` to save the device for push (as the reference backend's verify-otp / google-login)
 - `POST /api/app/auth/login` — `verificationToken`, `password` → `token`
 - `POST /api/app/auth/reset-password` — login `verificationToken`, `password`, `confirmPassword` → `token`
 - `GET /api/app/banners` — home carousel: Published banners `{ id, title, headline, imageUrl, action }`; `action.type` `content` → open GET /api/app/contents/{contentId}, `url` → open the link (no token)
@@ -62,11 +62,11 @@ Login: `send-otp` → `verify-otp` → `login` (Enter Password), or `reset-passw
 - `POST /api/app/auth/profile-setup` — `avatar` (an avatar `id`), `fullName`, `profileType` (Bearer)
 - `GET /api/app/profile` — Account ID, account details and profile (Bearer)
 - `PUT /api/app/profile` — Edit Profile, also used for Update Information: `fullName`, `profileName`, `avatar`, `email`, `countryCode`, `mobile`, `country`, `dateOfBirth`; send only what changed (Bearer)
-- `POST /api/app/auth/google` — Continue with Google (sign in and sign up): `idToken` = Firebase ID token after Google sign-in → `token`, `refreshToken`, `isNewUser`. Needs the Firebase service account (see `.env.example`); otherwise `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`
-- `POST /api/app/auth/refresh-token` — `Authorization: Bearer <refreshToken>`, no body → new `token` (access, 1 hour) + new `refreshToken` (30 days); the old refresh token stops working
-- `POST /api/app/auth/logout` — `Authorization: Bearer <token or refreshToken>`
+- `POST /api/app/auth/google` — Continue with Google (sign in and sign up): `idToken` = Firebase ID token after Google sign-in → `token` (refresh token in the cookie), `isNewUser`. Needs the Firebase service account (see `.env.example`); otherwise `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`
+- `POST /api/app/auth/refresh-token` — no body, no Authorization header: the HttpOnly `bhiyu_refresh_token` cookie is sent → new access token in `token` (7 days) and a new refresh cookie (30 days); the old refresh token stops working. (`Authorization: Bearer <refresh token>` still works for clients without a cookie store.)
+- `POST /api/app/auth/logout` — `Authorization: Bearer <token>` (or just the refresh cookie); clears the refresh cookie; optional body `{ fcmToken }` stops pushes to this device
 
-Register, login and reset-password return `token` + `refreshToken`. When a signed-in call returns `401 TOKEN_EXPIRED`, call `refresh-token` and retry.
+Register, login, reset-password and google return the access token in `token` only. The refresh token is never in a response body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days, `Path=/api/app/auth`, `Secure` in production). When a signed-in call returns `401 TOKEN_EXPIRED`, call `refresh-token` (the cookie goes with it) and retry with the new `token`. Flutter: use `dio_cookie_manager` with a `PersistCookieJar` so the cookie survives app restarts.
 
 Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with an App Password by default; the server logs "Email OTP: SMTP ready" on start). Mobile OTPs need an SMS provider; until then they are only printed in the server log outside production. Outside production, OTPs are printed in the server log and returned as `devOtp`. In production no OTP is exposed, and `send-otp` returns `503 OTP_DELIVERY_NOT_CONFIGURED` until an SMS/email sender is passed to `createAuthServices({ otpSender })`.
 
@@ -76,11 +76,13 @@ Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with
 - Refresh tokens stay opaque and rotate on every use (only their hash is stored).
 - Passwords and the parental PIN are hashed with **bcrypt** (12 rounds). Accounts created with the older scrypt hashes still sign in and move to bcrypt on their next login.
 - Every sign-in writes a `user_login_logs` row and bumps `loginCount`; signed-in calls update `lastActiveAt` at most every 2 minutes.
-- Set `JWT_SECRET` (32+ characters) in production. Without it in development, a random secret is used and access tokens end on restart (the refresh token still works).
+- Set `JWT_SECRET` (32+ characters), also in development: without it a random secret is used on every start. An access token signed with an earlier secret answers `401 TOKEN_EXPIRED` (not a sign-out), so the app refreshes it with the refresh token.
+- Access tokens last 7 days (`USER_ACCESS_TOKEN_HOURS`, as the reference backend's `JWT_EXPIRE=7d`), refresh tokens 30 days.
 
 ### App catalog & My Space (Bearer user token, MongoDB required)
 
-- `GET /api/app/home` (`?category=<slug>` for a tab), `GET /api/app/categories`
+- Cards in `GET /api/app/content` and `GET /api/app/contents/:id` carry `video` `{ url, format }` for films the user may play now (free, or an active plan, and allowed by parental controls); `null` otherwise and for series (use `/play`)
+- `GET /api/app/content` (home screen; `?category=<slug>` for a tab; `?page=&limit=` pages the `sections` rows, default 10), `GET /api/app/categories`
 - `GET /api/app/contents` (See All: `type`, `category`, `genre`, `language`, `sort`, `page`, `limit`), `GET /api/app/contents/:id` (id or slug), `GET /api/app/contents/:id/episodes?season=`, `GET /api/app/contents/:id/similar`, `GET /api/app/search?q=`
 - `GET /api/app/contents/:id/play?episodeId=` — stream URL; `403 SUBSCRIPTION_REQUIRED` without a plan, parental PIN in the `X-Parental-Pin` header when asked
 - `GET /api/app/contents/:id/download` — needs a plan with downloads
@@ -88,17 +90,31 @@ Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with
 - `GET /api/app/watch-history`, `PUT /api/app/watch-history/:contentId` (player position), `DELETE /api/app/watch-history[/:contentId]`
 - `GET /api/app/plans`, `GET /api/app/plans/:planId/quote`, `GET /api/app/subscription`, `POST /api/app/subscription/checkout`, `POST /api/app/subscription/verify`, `GET /api/app/billing`
 - `GET /api/app/notifications?type=`, `POST /api/app/notifications/:id/read`, `POST /api/app/notifications/read-all`
+- `DELETE /api/app/notifications/:id` (delete one), `DELETE /api/app/notifications?type=` (clear all, or one chip) — hidden for this user only; other users and later notifications are not affected
 - `GET /api/app/preferences`, `PUT /api/app/preferences/{playback|notifications|language|parental|theme}`
-- `POST /api/app/auth/change-password`, `DELETE /api/app/account`, `PUT /api/app/device-token`
+- `POST /api/app/auth/change-password`, `DELETE /api/app/account`
+
+### Push notifications (Firebase Cloud Messaging, MongoDB required)
+
+The FCM token is created **in the app** by the Firebase Messaging SDK (`FirebaseMessaging.instance.getToken()`, and again on `onTokenRefresh`); the server cannot generate it. The app registers it here, and the server sends pushes with the Firebase service account (the same one as Continue with Google, `backend/keys/` or `FIREBASE_SERVICE_ACCOUNT_*`).
+
+- `POST /api/app/device-token` `{ fcmToken, platform: android|ios|web, deviceId, appVersion }` — after login, sign up, app start and every token refresh. Up to 10 devices per account; a token signed in on another account moves to it. `PUT` does the same for older builds (empty `fcmToken` removes).
+- `POST|PATCH /api/app/fcm-token` — the same, with the reference backend's body names: the token as `fcmToken`, `fcm_token` or `token`. Answers `FCM token connected to user successfully` with `userId`, `hasFcmToken`.
+- `DELETE /api/app/device-token` `{ fcmToken }` — before logout. Delete Account removes all devices.
+- `GET /api/app/devices` — the account's registered devices (tokens are never returned).
+- Publishing a notification in the Studio Panel (create or edit with `state: Published`) sends it once as a push to its audience (All users / Subscribers with an active plan), only to users whose notification settings allow its type (`all` off → none; New Releases → `newReleases`, Episodes → `newEpisodes`, Continue Watching → `continueWatching`, Subscriptions → `billing`, Offers → `offers`). Message `data`: `notificationId`, `type`, `contentId`, `click_action`. The outcome is in the notification's `push` (`sent`, `no_recipients`, `not_configured`, `failed`). Tokens FCM reports as unregistered are deleted.
+- Admin: `GET /api/admin/push/status`, `POST /api/admin/push/test` `{ userId | fcmToken, title, body, data }`, `POST /api/admin/notifications/:id/push` (send again).
+- Without a service account, devices are still saved; pushes are skipped and the admin push APIs answer `503 PUSH_NOT_CONFIGURED`. `FCM_ANDROID_CHANNEL_ID` (optional) sets the Android notification channel the app creates.
 
 ### Studio Panel catalog & membership (admin token, MongoDB required)
 
 Bodies use the Studio Panel's field names (`frontend/src/features/catalog/catalogModel.js`, `managementRepository.js`).
 
 - `GET|POST /api/admin/titles`, `GET|PATCH|DELETE /api/admin/titles/:id` — with episodes and subtitles; `If-Match: <etag>` refuses stale saves (`412`)
+- App priority: `PATCH /api/admin/titles/:id` `{ "priority": 1 }` — 1 is shown first in the app (Trending, category rows, browse, search); `null` removes it. Studio Panel: Content Library → Priority column, or Distribution in the editor
 - `GET|POST /api/admin/categories`, `PATCH|DELETE /api/admin/categories/:id`, `PUT /api/admin/categories/order`
 - `GET|POST /api/admin/plans`, `PATCH /api/admin/plans/:id`
-- `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id`
+- `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id` — publishing sends a push (see Push notifications)
 - `GET /api/admin/users`, `PATCH /api/admin/users/:id` (`state: Suspended` blocks and signs out)
 - `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment)
 - `POST /api/admin/uploads?type=image|video|subtitle&name=<file>` — local upload for title media: raw file body (Postman Body → binary) with its Content-Type; image 20 MB, video 2 GB (MP4/WebM), subtitle 2 MB (WebVTT). Returns `{ kind: 'url', url, format, … }` for the title's assets. Files in `backend/uploads/content`, served with Range support at `/api/media/uploads/<folder>/<file>`; `DELETE /api/admin/uploads/<folder>/<file>`

@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import { checkFile, externalUrl, mediaRules } from '../media/mediaRules';
 import { AssetImage } from './AssetPreview';
-import { isDemo } from 'shared/api/client';
+import { catalogFromBackend } from '../catalogRepository';
 
 const sourceOptions = [['local', 'Upload file', 'plus'], ['cdn', 'Use link', 'arrowRight']];
 
@@ -79,7 +79,7 @@ export function AssetField({ label, detail, category, value, onChange, compact =
         <input id={id + '-file'} aria-label={label + ' file'} type="file" accept={mediaRules[category].accept} aria-invalid={Boolean(error)}
           onChange={event => { choose(event.target.files[0]); event.target.value = ''; }} />
       </label>
-      <p className="asset-help">{isDemo ? 'Files are stored in this browser when you save.' : 'Files are uploaded when you save the title.'}</p>
+      <p className="asset-help">{catalogFromBackend ? 'Files are uploaded to the backend when you save the title.' : 'Files are stored in this browser when you save.'}</p>
     </>}
     {error && <p className="upload-error" role="alert">{error}</p>}
   </section>;

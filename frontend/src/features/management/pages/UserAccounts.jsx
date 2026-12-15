@@ -13,7 +13,7 @@ function AccountAction({ label, icon, onClick }) {
   </button>;
 }
 
-export default function UserAccounts({ data, rows, query, onSearch, filter, onFilter, onEdit, commit, titles }) {
+export default function UserAccounts({ data, rows, query, onSearch, filter, onFilter, onEdit, commit, titles, live = false }) {
   const [action, setAction] = useState(null);
   const panelTitle = useRef(null);
   const plans = new Map(data.plans.map(plan => [plan.id, plan.name]));
@@ -46,7 +46,7 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
 
   const columns = [
     ['Account', user => <div className="user-account-name">{displayName(user, { showEmail: false })}<span className="user-mobile-status"><StateBadge state={user.state} /></span><small className="user-mobile-plan">{planFor(user.id)}</small></div>],
-    ['Email', user => user.email || 'Not set', 'user-column-email'],
+    ['Email', user => user.email || user.mobile || 'Not set', 'user-column-email'],
     ['Subscription', user => <PlanBadge label={planFor(user.id)} />, 'user-column-plan'],
     ['Status', user => <StateBadge state={user.state} />, 'user-column-status'],
     ['Language', user => user.language || 'Not set', 'user-column-detail'],
@@ -56,9 +56,9 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
     const verb = user.state === 'Suspended' ? 'Unblock' : 'Block';
     return <div className="row-actions user-account-actions" role="group" aria-label={'Actions for ' + user.name}>
       <AccountAction label={'View ' + user.name} icon="eye" onClick={() => setAction({ kind: 'view', id: user.id })} />
-      <AccountAction label={'Edit ' + user.name} icon="edit" onClick={() => onEdit(user)} />
+      {onEdit && <AccountAction label={'Edit ' + user.name} icon="edit" onClick={() => onEdit(user)} />}
       <AccountAction label={verb + ' ' + user.name} icon={verb === 'Block' ? 'ban' : 'check'} onClick={() => setAction({ kind: 'access', id: user.id })} />
-      {isDemo && <AccountAction label={'Delete ' + user.name} icon="trash" onClick={() => setAction({ kind: 'delete', id: user.id })} />}
+      {isDemo && !live && <AccountAction label={'Delete ' + user.name} icon="trash" onClick={() => setAction({ kind: 'delete', id: user.id })} />}
     </div>;
   }
 
@@ -70,15 +70,15 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
         searchLabel="Search viewer accounts" placeholder="Search users" statusLabel="Filter account status" allLabel="All statuses" />}
       empty={data.users.length ? 'No accounts match your search or status filter.' : 'No viewer accounts yet.'} />
 
-    {account && isView && <ViewerDetailsDrawer key={account.id} account={account} data={data} titles={titles}
-      commit={commit} onEdit={() => { close(); onEdit(account); }} onClose={close} />}
+    {account && isView && <ViewerDetailsDrawer key={account.id} account={account} data={data} titles={titles} live={live}
+      commit={commit} onEdit={onEdit ? () => { close(); onEdit(account); } : undefined} onClose={close} />}
     {account && !isView && <RecordForm key={action.kind + account.id}
       title={isDelete ? 'Delete viewer account?' : accessVerb + ' viewer account?'}
       fields={[]} values={{}} onClose={close} onSubmit={confirm}
       submitText={isDelete ? 'Delete account' : accessVerb + ' account'}
       submitTone={isDelete || accessVerb === 'Block' ? 'action-danger' : 'primary'}>
       <div className="op-wide user-account-confirm">
-        <strong>{account.name}</strong><span>{account.email}</span>
+        <strong>{account.name}</strong><span>{account.email || account.mobile}</span>
         <p>{isDelete
           ? 'This permanently removes the account from the local demo' + (linkedCount ? ' along with ' + linkedCount + ' linked subscription ' + (linkedCount === 1 ? 'record.' : 'records.') : '.') + ' Payment history is kept.'
           : 'Account status will change to ' + (accessVerb === 'Block' ? 'Suspended' : 'Active') + '. Subscription records will not change.'}</p>

@@ -28,12 +28,14 @@ import { createBannerRoutes } from './routes/bannerRoutes.js';
 import { createContentUploadService } from './services/contentUploadService.js';
 import { createContentUploadRoutes } from './routes/contentUploadRoutes.js';
 import { createLocalFileStorage } from './storage/fileStorage.js';
+import { createFirebaseMessaging, createPushService } from './services/pushService.js';
+import { createPushRoutes } from './routes/pushRoutes.js';
 
 /**
  * Catalog, library, subscription, notification and preference services. Everything except
  * preferences reads MongoDB directly through the Mongoose models.
  */
-export function createContentServices({ config = {}, authServices, fetchImpl, now = () => Date.now() }) {
+export function createContentServices({ config = {}, authServices, fetchImpl, messaging, logger, now = () => Date.now() }) {
   const subscriptionService = createSubscriptionService({
     taxPercent: config.taxPercent ?? 18,
     currency: config.currency ?? 'INR',
@@ -45,12 +47,20 @@ export function createContentServices({ config = {}, authServices, fetchImpl, no
   const preferencesService = createPreferencesService({ store: authServices.store, now });
   // Uploaded files (avatars, banners): this server's disk for now (UPLOADS_DIR); swap in third-party storage later.
   const uploads = config.uploadsDir ? createLocalFileStorage({ rootDir: config.uploadsDir }) : null;
+  // Push notifications through Firebase Cloud Messaging, with the Firebase service account.
+  const pushService = createPushService({
+    messaging: messaging !== undefined ? messaging : config.firebaseServiceAccount ? createFirebaseMessaging(config.firebaseServiceAccount) : null,
+    androidChannelId: config.fcmAndroidChannelId,
+    logger,
+    now,
+  });
   return {
+    pushService,
     subscriptionService,
     preferencesService,
     catalogService: createCatalogService({ subscriptions: subscriptionService, preferences: preferencesService, now }),
     libraryService: createLibraryService({ now }),
-    notificationService: createNotificationService({ subscriptions: subscriptionService, now }),
+    notificationService: createNotificationService({ subscriptions: subscriptionService, push: pushService, now }),
     adminCatalogService: createAdminCatalogService({ now }),
     avatarService: createAvatarService({ storage: uploads }),
     bannerService: createBannerService({ storage: uploads, now }),
@@ -164,12 +174,22 @@ export async function buildApp({
     }),
     { prefix: '/api/admin/auth' }
   );
-  await fastify.register(createUserAuthRoutes({ userAuthService: authServices.user, guards, publicBaseUrl: config.publicBaseUrl }), {
-    prefix: '/api/app',
-  });
-
   // Catalog, library, plans and notifications read MongoDB; with the local file store they answer 503.
   const isDatabaseAvailable = () => (getDbStatus ? getDbStatus() === 'connected' : false);
+  await fastify.register(
+    createUserAuthRoutes({
+      userAuthService: authServices.user,
+      guards,
+      publicBaseUrl: config.publicBaseUrl,
+      // Sign-in calls may carry the device's FCM token, as in the reference backend.
+      pushService: contentServices.pushService,
+      isDatabaseAvailable,
+      // Refresh token cookie: Secure outside local development.
+      cookieSecure: config.cookieSecure ?? config.nodeEnv === 'production',
+    }),
+    { prefix: '/api/app' }
+  );
+
   const requireDatabase = async () => {
     if (!isDatabaseAvailable()) {
       throw new ServiceUnavailableError('This feature needs the MongoDB database. Set MONGODB_URI and restart.', 'DATABASE_REQUIRED');
@@ -184,6 +204,7 @@ export async function buildApp({
   await fastify.register(createAvatarRoutes(routeDeps), { prefix: '/api' });
   await fastify.register(createBannerRoutes(routeDeps), { prefix: '/api' });
   await fastify.register(createContentUploadRoutes(routeDeps), { prefix: '/api' });
+  await fastify.register(createPushRoutes(routeDeps), { prefix: '/api' });
 
   return fastify;
 }

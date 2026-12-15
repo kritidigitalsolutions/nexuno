@@ -38,6 +38,12 @@ const cardProperties = {
   runtimeMinutes: num,
   totalSeasons: int,
   totalEpisodes: int,
+  // Content (home) and Details only: see catalogService directVideo.
+  video: {
+    ...mediaRef,
+    description:
+      'Main video `{ url, format }` of a film / documentary / short, when this user may play it now (free, or an active plan, and allowed by parental controls). `null` when locked and for series (play episodes with the Play API).',
+  },
 };
 
 const episodeProperties = {
@@ -177,6 +183,13 @@ export const adminTitleProperties = {
   territories: str,
   featured: bool,
   bannerPriority: int,
+  priority: {
+    type: ['integer', 'null'],
+    minimum: 1,
+    maximum: 9999,
+    description: 'App order: 1 is shown first (Trending, category rows, browse and search). `null` = no priority: after the prioritized titles.',
+  },
+  date: { type: 'string', description: 'Last update day (YYYY-MM-DD), read-only' },
   assets: {
     type: 'object',
     properties: { main: adminAsset, trailer: adminAsset, poster: adminAsset, thumbnail: adminAsset },
@@ -206,7 +219,7 @@ export const adminTitleProperties = {
   updatedAt: nstr,
 };
 
-const readOnlyTitleKeys = ['id', 'etag', 'slug', 'views', 'createdAt', 'updatedAt'];
+const readOnlyTitleKeys = ['id', 'etag', 'slug', 'views', 'createdAt', 'updatedAt', 'date'];
 export const adminTitleBody = {
   type: 'object',
   properties: Object.fromEntries(Object.entries(adminTitleProperties).filter(([key]) => !readOnlyTitleKeys.includes(key))),
@@ -253,6 +266,19 @@ export const adminNotificationProperties = {
   state: { type: 'string', enum: ['Draft', 'Published'] },
   contentId: nstr,
   publishedAt: nstr,
+  // Outcome of the last push: status sent | no_recipients | not_configured | failed.
+  push: {
+    type: ['object', 'null'],
+    properties: {
+      status: str,
+      users: { type: 'integer' },
+      tokens: { type: 'integer' },
+      successCount: { type: 'integer' },
+      failureCount: { type: 'integer' },
+      removedTokens: { type: 'integer' },
+      sentAt: str,
+    },
+  },
   updated: str,
 };
 
@@ -271,6 +297,8 @@ export const adminUserProperties = {
   lastLoginAt: nstr,
   lastActiveAt: nstr,
   loginCount: int,
+  pushDevices: int,
+  fcmTokenUpdatedAt: nstr,
 };
 
 export const adminSubscriptionProperties = {

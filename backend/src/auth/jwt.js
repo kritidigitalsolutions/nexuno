@@ -25,6 +25,12 @@ export function createJwtService({ secret }) {
       });
     },
 
+    /** Claims of a token without checking its signature (only used with the stored session hash). */
+    decode(token) {
+      const payload = jwt.decode(token);
+      return payload && typeof payload === 'object' ? payload : null;
+    },
+
     /**
      * Returns the payload of a valid token, `{ expired: true, payload }` for a genuine token that
      * has expired, or null for anything else (bad signature, malformed, wrong issuer).

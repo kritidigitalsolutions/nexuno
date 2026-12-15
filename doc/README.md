@@ -40,9 +40,9 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Continue with Google | `POST /api/app/auth/google` | Sign in / sign up with the Firebase ID token → Bearer token (`isNewUser`) |
 | Refresh Token | `POST /api/app/auth/refresh-token` | New access token + new refresh token |
 | Sign out | `POST /api/app/auth/logout` | End the app session (Bearer access or refresh token) |
-| Home (For You / category tabs) | `GET /api/app/home` | Banners, Continue Watching, Trending Now, category rows (`?category=movies`) |
+| Home content (For You / category tabs) | `GET /api/app/content` | Categories, Continue Watching, Trending Now, category rows (`?category=movies`), rows paged with `?page=1&limit=10` (`pagination.hasMore`); the banner carousel is `GET /api/app/banners` |
 | See All / Movies / Popular | `GET /api/app/contents` | Filter by `type`, `category`, `genre`, `language`; `sort` popular / latest / title |
-| Title details | `GET /api/app/contents/:id` | Info, cast, trailer, seasons, My List state, progress, `locked` |
+| Title details | `GET /api/app/contents/:id` | Info, cast, trailer, main `video`, seasons, My List state, progress, `locked`. `video` (also on `GET /api/app/content` cards) is the film's URL when the user may play it now (free or active plan, parental OK); otherwise `null` — series use Play |
 | Episodes tab | `GET /api/app/contents/:id/episodes` | `?season=1` |
 | More Like This | `GET /api/app/contents/:id/similar` | Same category or genre |
 | Search | `GET /api/app/search` | `?q=`; empty → Suggested for you |
@@ -55,15 +55,18 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Billing details | `GET /api/app/plans/:planId/quote` | Amount, taxes, total payable |
 | Continue to Payment | `POST /api/app/subscription/checkout` → `POST /api/app/subscription/verify` | Razorpay order, then signature check activates the plan |
 | Billing & Transactions | `GET /api/app/billing` | Total paid and history |
-| Notifications / Mark all Read | `GET /api/app/notifications`, `POST /api/app/notifications/read-all` | `?type=` chips; one: `POST /api/app/notifications/:id/read` |
+| Notifications / Mark all Read | `GET /api/app/notifications`, `POST /api/app/notifications/read-all` | `?type=` chips; one: `POST /api/app/notifications/:id/read`. Delete (only for this user): `DELETE /api/app/notifications/:id`; clear all: `DELETE /api/app/notifications` (optional `?type=`) |
 | Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental PIN is set with `pin` |
 | Change Password | `POST /api/app/auth/change-password` | Signs out other devices |
 | Delete Account | `DELETE /api/app/account` | |
+| Push notifications (FCM token) | `POST /api/app/device-token`, `DELETE /api/app/device-token` | The app gets the token from `FirebaseMessaging.instance.getToken()` and registers it after login and on every refresh; remove it before logout |
+| Studio push | `GET /api/admin/push/status`, `POST /api/admin/push/test`, `POST /api/admin/notifications/:id/push` | Publishing a notification also sends it as a push |
 | Home carousel banners | `GET /api/app/banners` | Banners from the Studio Panel (Published, in order) with a tap `action`; no token |
 | Studio Banners page | `GET` / `POST /api/admin/banners`, `PATCH` / `DELETE /api/admin/banners/:id` | Upload (base64) or link artwork; priority; tap opens a title or a web link |
 | Content upload (local) | `POST /api/admin/uploads?type=image\|video\|subtitle` | Raw file body → stored in `backend/uploads/content` → asset URL for titles |
 | Studio Avatars page | `GET` / `POST /api/admin/avatars`, `PATCH` / `DELETE /api/admin/avatars/:id` | Upload (base64) or link avatar artwork; Draft / Published |
 | Studio titles / categories / plans / notifications / viewers / subscriptions | `/api/admin/...` | See Swagger tags Admin Catalog and Admin Membership |
+| Content priority (app order) | `PATCH /api/admin/titles/:id` `{ "priority": 1 }` | 1 is shown first in Trending, category rows, browse and search; `null` removes it; titles without a priority follow |
 
 Full request and response bodies for every API are in Swagger at `/api/docs`.
 
@@ -335,7 +338,7 @@ Show `imageUrl`; the list is already in display order.
 
 Uploaded files are saved on the backend server in `backend/uploads/avatars` for now (folder set by `UPLOADS_DIR`); a third-party storage can replace it later without changing these APIs.
 
-The Studio Panel **Avatars** and **Banners** pages use these APIs. It talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and asks once for the backend admin sign-in (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`).
+The Studio Panel **Avatars**, **Banners**, **Users**, **Subscribed Users**, **Push Notifications** and **Content Library** pages use the backend. It talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and asks once for the backend admin sign-in (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`).
 
 ### Content upload (local)
 
@@ -410,7 +413,7 @@ The list is already in carousel order. A banner that opens a title is left out u
 
 Errors: `400 BANNER_IMAGE_REQUIRED`, `BANNER_IMAGE_INVALID`, `BANNER_IMAGE_TOO_LARGE`, `BANNER_CONTENT_NOT_FOUND`, `BANNER_LINK_INVALID`.
 
-The home screen's `banners` (`GET /api/app/home`) are still the featured titles; use `GET /api/app/banners` for the uploaded carousel.
+The app's banner carousel comes only from `GET /api/app/banners`; the home content (`GET /api/app/content`) has no banners.
 
 Image links use the host the request came to. Behind a proxy or domain, set `PUBLIC_BASE_URL` (e.g. `https://api.bhiyu.com`).
 

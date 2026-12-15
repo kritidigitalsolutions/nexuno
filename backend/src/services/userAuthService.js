@@ -13,6 +13,7 @@ import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js'
 import { assertUsableGoogleProfile } from '../auth/google.js';
 
 export const OTP_LENGTH = 4;
+const OTP_PURPOSES = ['signup', 'login'];
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -79,7 +80,16 @@ function cleanName(value, label = 'full name') {
 function cleanMobile(countryCode, mobile) {
   const code = String(countryCode || '+91').trim();
   if (!COUNTRY_CODE_PATTERN.test(code)) throw new ValidationError('Select a valid country code.');
-  const digits = String(mobile || '').replace(/[\s-]/g, '');
+  // Like the reference's formatIndianPhone: "+91 98765-43210", "919876543210" and "09876543210"
+  // are all 9876543210.
+  let digits = String(mobile || '').replace(/\D/g, '');
+  const prefix = code.slice(1);
+  if (code === '+91') {
+    if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+    else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  } else if (String(mobile).trim().startsWith('+') && digits.startsWith(prefix)) {
+    digits = digits.slice(prefix.length);
+  }
   const valid = code === '+91' ? /^\d{10}$/.test(digits) : /^\d{6,14}$/.test(digits);
   if (!valid) {
     throw new ValidationError(code === '+91' ? 'Enter a valid 10-digit mobile number.' : 'Enter a valid mobile number.');
@@ -318,8 +328,13 @@ export function createUserAuthService({
      */
     async verifyOtp({ purpose, countryCode, mobile, email, otp }) {
       const identity = readIdentity({ countryCode, mobile, email });
-      const record = await store.findLatestOtp(identity.destination, purpose);
-      if (!record || record.verifiedAt) {
+      // Like the reference backend, the code is found by mobile/email alone: the newest code sent
+      // to it, whatever `purpose` the app sends here. `purpose` in the answer says which it was.
+      const active = await Promise.all(OTP_PURPOSES.map(item => store.findLatestOtp(identity.destination, item)));
+      const record = active
+        .filter(Boolean)
+        .sort((a, b) => new Date(b.lastSentAt).getTime() - new Date(a.lastSentAt).getTime())[0];
+      if (!record) {
         throw new NotFoundError('No active code. Tap Resend Code to get a new one.', 'OTP_NOT_FOUND');
       }
       if (new Date(record.expiresAt).getTime() <= now()) {
@@ -337,13 +352,19 @@ export function createUserAuthService({
         });
       }
 
+      // Verifying the same code again (double tap, retry after a timeout) gives a new token.
       const verificationToken = createSessionToken();
       await store.updateOtp(record.requestId, {
         verifiedAt: new Date(now()),
         verificationTokenHash: sha256(verificationToken),
         verificationExpiresAt: new Date(now() + VERIFICATION_TTL_MS),
       });
-      return { verificationToken, expiresInSeconds: VERIFICATION_TTL_MS / 1000 };
+      return {
+        verificationToken,
+        expiresInSeconds: VERIFICATION_TTL_MS / 1000,
+        purpose: record.purpose,
+        isNewUser: record.purpose === 'signup',
+      };
     },
 
     /**
@@ -456,7 +477,7 @@ export function createUserAuthService({
      */
     async refreshToken(refreshToken) {
       if (!refreshToken) {
-        throw new UnauthorizedError('Send the refresh token as a Bearer token.', 'REFRESH_TOKEN_REQUIRED');
+        throw new UnauthorizedError('No refresh token was sent. Log in again.', 'REFRESH_TOKEN_REQUIRED');
       }
       const tokens = await sessions.refresh('user', refreshToken, accessTtlMs, refreshTtlMs);
       if (!tokens) {
@@ -596,13 +617,6 @@ export function createUserAuthService({
     async deleteAccount(userId) {
       await sessions.revokeAll('user', userId);
       await store.deleteUser(userId);
-    },
-
-    /** Saves the device's Firebase Cloud Messaging token for push notifications. */
-    async setDeviceToken(userId, fcmToken) {
-      const token = String(fcmToken || '').trim();
-      if (token.length > 4096) throw new ValidationError('The device token is too long.');
-      await store.updateUser(userId, { fcmToken: token });
     },
   };
 }

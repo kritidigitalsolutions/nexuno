@@ -6,7 +6,7 @@ export function initialContent(title = {}) {
   return {
     name: '', type: 'Film', genre: '', language: 'Hindi', synopsis: '', originalTitle: '', releaseDate: '', rating: '',
     runtime: '', cast: '', director: '', producer: '', tags: '', categoryId: '', status: 'Draft', publishAt: '',
-    access: 'Subscription', territories: '', featured: false,
+    access: 'Subscription', territories: '', featured: false, priority: null,
     ...title,
     assets: { ...title.assets },
     episodes: (title.episodes || []).map(episode => ({ ...episode })),
@@ -46,7 +46,24 @@ export function releaseIssues(content, status, now = Date.now()) {
   return issues;
 }
 
+export const maxPriority = 9999;
+
+/** App priority: 1 is shown first in the app; null = no priority. `undefined` when invalid. */
+export function priorityValue(value) {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 1 && number <= maxPriority ? number : undefined;
+}
+
+/** Priority order for lists: prioritized titles (1 first), then the rest in their current order. */
+export function byPriority(first, second) {
+  const [a, b] = [priorityValue(first.priority), priorityValue(second.priority)];
+  if (a && b) return a - b;
+  return a ? -1 : b ? 1 : 0;
+}
+
 export function validateContent(content, status, now = Date.now()) {
+  if (priorityValue(content.priority) === undefined) return ['Distribution', `Enter an app priority from 1 to ${maxPriority}, or leave it empty.`];
   if (status === 'Draft') return content.name.trim() ? null : ['Details', 'Enter a display title.'];
   return Object.entries(releaseIssues(content, status, now))[0] || null;
 }

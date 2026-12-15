@@ -3,6 +3,7 @@ import Icon from 'shared/ui/Icon';
 import LoginPage from 'features/auth/LoginPage';
 import { demoLoginEnabled, demoSessionExpiry, demoSessionKey, endDemoSession, matchesDemoCredentials, readDemoAdminEmail, startDemoSession } from 'features/auth/demoSession';
 import CatalogList from 'features/catalog/CatalogList';
+import { BackendAccess } from 'features/management/components/BackendAccess';
 import ContentEditor from 'features/catalog/ContentEditor';
 import Management from 'features/management/Management';
 import { adminNotifications } from 'features/management/adminNotifications';
@@ -106,6 +107,14 @@ export function Workspace({ logOut }) {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
+  const catalogMode = workspace.catalog?.mode;
+  const reloadCatalog = workspace.catalog?.reload;
+  useEffect(() => {
+    if (catalogMode === 'signin' && (page === 'Content Library' || page === 'Overview')) reloadCatalog();
+    // Only when the page changes: a sign-in on another Studio page also signs the catalog in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
   useEffect(() => {
     document.title = page === 'Overview' ? 'Bhiyu Studio Panel' : `${page} | Bhiyu Studio Panel`;
     setMobileNav(false);
@@ -164,33 +173,41 @@ export function Workspace({ logOut }) {
     setNotice(`${title.name} saved.`);
   }
 
+  async function setTitlePriority(title, priority) {
+    await workspace.updateTitle({ ...title, priority }, title);
+    setNotice(priority ? `${title.name} is now priority ${priority} in the app.` : `${title.name} has no app priority now.`);
+  }
+
   async function removeTitle(title) {
     await workspace.removeTitle(title);
     setNotice(title.name + ' deleted.');
   }
 
   const browse = status => navigate('Content Library', status);
-  const catalog = recent => <CatalogList recent={recent} titles={workspace.titles} categories={workspace.management.categories}
+  const catalogAccess = workspace.catalog && !workspace.catalog.ready
+    ? <BackendAccess backend={workspace.catalog} label="the Content Library" /> : null;
+  const catalog = recent => catalogAccess || <CatalogList recent={recent} titles={workspace.titles} categories={workspace.categories}
     filter={catalogFilters.status} setFilter={value => setCatalogFilter('status', value)}
     typeFilter={catalogFilters.type} setTypeFilter={value => setCatalogFilter('type', value)}
     categoryFilter={catalogFilters.category} setCategoryFilter={value => setCatalogFilter('category', value)}
-    query={catalogFilters.q} setQuery={value => setCatalogFilter('q', value)} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} />;
+    query={catalogFilters.q} setQuery={value => setCatalogFilter('q', value)} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} onSetPriority={setTitlePriority} />;
 
   function renderPage() {
     if (page === 'Appearance') return <AppearancePage theme={theme} onChange={changeTheme} />;
     if (workspace.loading) return <p className="panel empty" role="status">Loading workspace…</p>;
     if (workspace.error) return <div className="editor-feedback" role="alert">{workspace.error.message} <button className="button secondary" onClick={workspace.retry}>Retry</button></div>;
+    if (editor && catalogAccess) return catalogAccess;
     if (editor?.id && !editedTitle) return <div className="page-heading"><div><h1>Title not found</h1><p>This catalog title may have been removed.</p></div>
       <button className="button secondary" onClick={closeEditor}>Back to Content Library</button></div>;
     if (editor) return <ContentEditor key={editor.id || 'new'} title={editedTitle || undefined} initialSection={editor.section}
-      onClose={closeEditor} onSave={saveTitle} editorState={editorState} categories={workspace.management.categories} />;
+      onClose={closeEditor} onSave={saveTitle} editorState={editorState} categories={workspace.categories} />;
     if (page === 'Profile') return <ProfilePage onAdminEmailChange={setAdminEmail} />;
     if (page === 'Page not found') return <div className="page-heading"><div><h1>Page not found</h1><p>Choose a page from the sidebar or workspace search.</p></div>
       <button className="button secondary" onClick={() => navigate('Overview')}>Back to Overview</button></div>;
     if (adminPageNames.includes(page)) return <Management key={page} page={page} data={workspace.management} onSave={saveAdmin} titles={workspace.titles} notificationPath={route.path} onNotificationRoute={openNotificationPath} />;
     if (page === 'Content Library') return <>
       <div className="page-heading"><div><h1>Content Library</h1><p>Manage your films, series, documentaries, and shorts.</p></div>
-        <button className="button primary" onClick={() => openEditor()}><Icon name="plus" /> Upload content</button></div>
+        {!catalogAccess && <button className="button primary" onClick={() => openEditor()}><Icon name="plus" /> Upload content</button>}</div>
       {catalog(false)}
     </>;
     return <ReportingPage page={page} titles={workspace.titles} period={period} setPeriod={setPeriod} onUpload={() => openEditor()} onBrowse={browse} onNavigate={navigate} data={workspace.management}>

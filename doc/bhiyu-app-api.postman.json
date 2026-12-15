@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fd4f386d-630a-5203-b596-19add01af78f",
     "name": "Bhiyu App API",
-    "description": "Every API the Bhiyu mobile app uses, in screen order: Sign Up, Login, Forgot Password, Home, Browse & Search, Title Details, Subscription, Player, My List, History, Notifications, Profile, Settings and Help.\n\n**Run order:** 00. Setup uploads test content to this server (local upload: posters, video and subtitles go to backend/uploads/content) — select a file in each upload request's Body → binary. Then run 01 → 15 top to bottom; each request saves what the next one needs (tokens, ids). 99. Cleanup removes the test content.\n\n**Auth:** signed-in calls send `Authorization: Bearer {{userToken}}`. On `401 TOKEN_EXPIRED` call 02. Login → Refresh Token.\n\n**Errors** always look like `{ \"success\": false, \"message\": \"...\", \"code\": \"...\", \"details\": {} }`.\n\nLive docs: Swagger at {{baseUrl}}/docs.",
+    "description": "Every API the Bhiyu mobile app uses, in screen order: Sign Up, Login, Forgot Password, Home, Browse & Search, Title Details, Subscription, Player, My List, History, Notifications, Profile, Settings and Help.\n\n**Run order:** 00. Setup uploads test content to this server (local upload: posters, video and subtitles go to backend/uploads/content) — select a file in each upload request's Body → binary. Then run 01 → 15 top to bottom; each request saves what the next one needs (tokens, ids). 99. Cleanup removes the test content.\n\n**Auth:** signed-in calls send `Authorization: Bearer {{userToken}}` (Authorization tab). The refresh token is never in a response body: login / sign up set the HttpOnly cookie `bhiyu_refresh_token`, which Postman keeps and sends to 02. Login → Refresh Token. On `401 TOKEN_EXPIRED` run Refresh Token.\n\n**Errors** always look like `{ \"success\": false, \"message\": \"...\", \"code\": \"...\", \"details\": {} }`.\n\nLive docs: Swagger at {{baseUrl}}/docs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -56,10 +56,6 @@
     },
     {
       "key": "userToken",
-      "value": ""
-    },
-    {
-      "key": "refreshToken",
       "value": ""
     },
     {
@@ -133,6 +129,14 @@
     {
       "key": "subscriptionId",
       "value": ""
+    },
+    {
+      "key": "fcmToken",
+      "value": "fcm-token-from-FirebaseMessaging.getToken"
+    },
+    {
+      "key": "deviceId",
+      "value": "postman-device-1"
     }
   ],
   "item": [
@@ -152,7 +156,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('adminToken', data && data.token);"
+                  "if (data && data.token) { pm.collectionVariables.set('adminToken', data && data.token); if (pm.environment.has('adminToken')) pm.environment.set('adminToken', data && data.token); }"
                 ]
               }
             }
@@ -165,6 +169,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -200,8 +207,8 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.url) pm.collectionVariables.set('posterUrl', data && data.url);",
-                  "if (data && data.path) pm.collectionVariables.set('posterPath', data && data.path);"
+                  "if (data && data.url) { pm.collectionVariables.set('posterUrl', data && data.url); if (pm.environment.has('posterUrl')) pm.environment.set('posterUrl', data && data.url); }",
+                  "if (data && data.path) { pm.collectionVariables.set('posterPath', data && data.path); if (pm.environment.has('posterPath')) pm.environment.set('posterPath', data && data.path); }"
                 ]
               }
             }
@@ -212,12 +219,18 @@
               {
                 "key": "Content-Type",
                 "value": "image/png"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "file",
               "file": {
@@ -259,8 +272,8 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.url) pm.collectionVariables.set('videoUrl', data && data.url);",
-                  "if (data && data.path) pm.collectionVariables.set('videoPath', data && data.path);"
+                  "if (data && data.url) { pm.collectionVariables.set('videoUrl', data && data.url); if (pm.environment.has('videoUrl')) pm.environment.set('videoUrl', data && data.url); }",
+                  "if (data && data.path) { pm.collectionVariables.set('videoPath', data && data.path); if (pm.environment.has('videoPath')) pm.environment.set('videoPath', data && data.path); }"
                 ]
               }
             }
@@ -271,12 +284,18 @@
               {
                 "key": "Content-Type",
                 "value": "video/mp4"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "file",
               "file": {
@@ -318,8 +337,8 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.url) pm.collectionVariables.set('subtitleUrl', data && data.url);",
-                  "if (data && data.path) pm.collectionVariables.set('subtitlePath', data && data.path);"
+                  "if (data && data.url) { pm.collectionVariables.set('subtitleUrl', data && data.url); if (pm.environment.has('subtitleUrl')) pm.environment.set('subtitleUrl', data && data.url); }",
+                  "if (data && data.path) { pm.collectionVariables.set('subtitlePath', data && data.path); if (pm.environment.has('subtitlePath')) pm.environment.set('subtitlePath', data && data.path); }"
                 ]
               }
             }
@@ -330,12 +349,18 @@
               {
                 "key": "Content-Type",
                 "value": "text/vtt"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "file",
               "file": {
@@ -377,19 +402,24 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data[0] && data[0].id) pm.collectionVariables.set('categoryId', data && data[0] && data[0].id);"
+                  "if (data && data[0] && data[0].id) { pm.collectionVariables.set('categoryId', data && data[0] && data[0].id); if (pm.environment.has('categoryId')) pm.environment.set('categoryId', data && data[0] && data[0].id); }"
                 ]
               }
             }
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/categories",
               "host": [
@@ -415,7 +445,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.id) pm.collectionVariables.set('contentId', data && data.id);"
+                  "if (data && data.id) { pm.collectionVariables.set('contentId', data && data.id); if (pm.environment.has('contentId')) pm.environment.set('contentId', data && data.id); }"
                 ]
               }
             }
@@ -426,12 +456,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman Demo Film\",\n  \"type\": \"Film\",\n  \"status\": \"Published\",\n  \"genre\": \"Drama, Thriller\",\n  \"language\": \"Hindi\",\n  \"releaseDate\": \"2026-01-10\",\n  \"rating\": \"U/A 13+\",\n  \"synopsis\": \"A demo film uploaded to this server.\",\n  \"runtime\": 120,\n  \"access\": \"Free\",\n  \"featured\": true,\n  \"cast\": \"Vicky Kaushal, Sara Ali Khan\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"assets\": {\n    \"poster\": {\n      \"kind\": \"url\",\n      \"url\": \"{{posterUrl}}\",\n      \"format\": \"image\"\n    },\n    \"thumbnail\": {\n      \"kind\": \"url\",\n      \"url\": \"{{posterUrl}}\",\n      \"format\": \"image\"\n    },\n    \"main\": {\n      \"kind\": \"url\",\n      \"url\": \"{{videoUrl}}\",\n      \"format\": \"file\"\n    },\n    \"trailer\": {\n      \"kind\": \"url\",\n      \"url\": \"{{videoUrl}}\",\n      \"format\": \"file\"\n    }\n  },\n  \"subtitles\": [\n    {\n      \"language\": \"Hindi\",\n      \"label\": \"Hindi\",\n      \"file\": {\n        \"kind\": \"url\",\n        \"url\": \"{{subtitleUrl}}\",\n        \"format\": \"vtt\"\n      }\n    }\n  ]\n}",
@@ -466,7 +502,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.id) pm.collectionVariables.set('seriesId', data && data.id);"
+                  "if (data && data.id) { pm.collectionVariables.set('seriesId', data && data.id); if (pm.environment.has('seriesId')) pm.environment.set('seriesId', data && data.id); }"
                 ]
               }
             }
@@ -477,12 +513,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman Demo Series\",\n  \"type\": \"Series\",\n  \"status\": \"Published\",\n  \"genre\": \"Drama, Thriller\",\n  \"language\": \"Hindi\",\n  \"releaseDate\": \"2026-01-10\",\n  \"rating\": \"U/A 13+\",\n  \"synopsis\": \"A demo series uploaded to this server.\",\n  \"access\": \"Subscription\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"assets\": {\n    \"poster\": {\n      \"kind\": \"url\",\n      \"url\": \"{{posterUrl}}\",\n      \"format\": \"image\"\n    },\n    \"thumbnail\": {\n      \"kind\": \"url\",\n      \"url\": \"{{posterUrl}}\",\n      \"format\": \"image\"\n    }\n  },\n  \"episodes\": [\n    {\n      \"season\": 1,\n      \"number\": 1,\n      \"name\": \"Episode 1\",\n      \"runtime\": 40,\n      \"synopsis\": \"The beginning.\",\n      \"video\": {\n        \"kind\": \"url\",\n        \"url\": \"{{videoUrl}}\",\n        \"format\": \"file\"\n      }\n    },\n    {\n      \"season\": 1,\n      \"number\": 2,\n      \"name\": \"Episode 2\",\n      \"runtime\": 42,\n      \"synopsis\": \"The plot thickens.\",\n      \"video\": {\n        \"kind\": \"url\",\n        \"url\": \"{{videoUrl}}\",\n        \"format\": \"file\"\n      }\n    }\n  ]\n}",
@@ -506,6 +548,65 @@
           }
         },
         {
+          "name": "Set Title Priority",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Priority saved', function () {",
+                  "  pm.expect(pm.response.json().data.priority).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/titles/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "titles",
+                "{{contentId}}"
+              ]
+            },
+            "description": "App priority: `1` is shown first in the app (Trending, category rows, browse and search); titles without a priority follow. Send `null` to remove it. 1–9999; other values answer `400`."
+          }
+        },
+        {
           "name": "Add Avatar",
           "event": [
             {
@@ -517,7 +618,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.id) pm.collectionVariables.set('avatarId', data && data.id);"
+                  "if (data && data.id) { pm.collectionVariables.set('avatarId', data && data.id); if (pm.environment.has('avatarId')) pm.environment.set('avatarId', data && data.id); }"
                 ]
               }
             }
@@ -528,12 +629,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman Demo Avatar\",\n  \"category\": \"General\",\n  \"status\": \"Published\",\n  \"sortOrder\": 0,\n  \"image\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"\n}",
@@ -568,7 +675,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.id) pm.collectionVariables.set('bannerId', data && data.id);"
+                  "if (data && data.id) { pm.collectionVariables.set('bannerId', data && data.id); if (pm.environment.has('bannerId')) pm.environment.set('bannerId', data && data.id); }"
                 ]
               }
             }
@@ -579,12 +686,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman Demo Banner\",\n  \"headline\": \"Watch the demo film now\",\n  \"status\": \"Published\",\n  \"priority\": 1,\n  \"image\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\",\n  \"linkType\": \"content\",\n  \"contentId\": \"{{contentId}}\"\n}",
@@ -619,7 +732,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.id) pm.collectionVariables.set('adminNotificationId', data && data.id);"
+                  "if (data && data.id) { pm.collectionVariables.set('adminNotificationId', data && data.id); if (pm.environment.has('adminNotificationId')) pm.environment.set('adminNotificationId', data && data.id); }"
                 ]
               }
             }
@@ -630,12 +743,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Postman demo is live\",\n  \"message\": \"The demo film is ready to watch.\",\n  \"type\": \"New Releases\",\n  \"audience\": \"All users\",\n  \"state\": \"Published\",\n  \"contentId\": \"{{contentId}}\"\n}",
@@ -676,7 +795,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.devOtp) pm.collectionVariables.set('otp', data && data.devOtp);"
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
                 ]
               }
             }
@@ -689,6 +808,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"purpose\": \"signup\",\n  \"fullName\": \"{{fullName}}\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
@@ -724,7 +846,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.verificationToken) pm.collectionVariables.set('verificationToken', data && data.verificationToken);"
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
                 ]
               }
             }
@@ -737,6 +859,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"purpose\": \"signup\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
@@ -757,7 +882,7 @@
                 "verify-otp"
               ]
             },
-            "description": "Verify & Continue → `verificationToken` (valid 10 minutes)."
+            "description": "Verify & Continue → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → Create Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all work as the mobile."
           }
         },
         {
@@ -772,8 +897,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('userToken', data && data.token);",
-                  "if (data && data.refreshToken) pm.collectionVariables.set('refreshToken', data && data.refreshToken);"
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
                 ]
               }
             }
@@ -786,9 +910,12 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -806,7 +933,7 @@
                 "register"
               ]
             },
-            "description": "Creates the account → `token` (send as `Authorization: Bearer`, 1 hour) + `refreshToken` (30 days). `profileSetupRequired: true` → show Set up your profile."
+            "description": "Creates the account → `token` (send as `Authorization: Bearer`, 7 days). The refresh token is not in the body: it is the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps. `profileSetupRequired: true` → show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         },
         {
@@ -821,7 +948,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data[0] && data[0].id) pm.collectionVariables.set('avatarId', data && data[0] && data[0].id);"
+                  "if (data && data[0] && data[0].id) { pm.collectionVariables.set('avatarId', data && data[0] && data[0].id); if (pm.environment.has('avatarId')) pm.environment.set('avatarId', data && data[0] && data[0].id); }"
                 ]
               }
             }
@@ -829,6 +956,9 @@
           "request": {
             "method": "GET",
             "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/avatars",
               "host": [
@@ -863,12 +993,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"avatar\": \"{{avatarId}}\",\n  \"fullName\": \"{{fullName}}\",\n  \"profileType\": \"Personal\"\n}",
@@ -910,7 +1046,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.devOtp) pm.collectionVariables.set('otp', data && data.devOtp);"
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
                 ]
               }
             }
@@ -923,6 +1059,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
@@ -958,7 +1097,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.verificationToken) pm.collectionVariables.set('verificationToken', data && data.verificationToken);"
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
                 ]
               }
             }
@@ -971,9 +1110,12 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "raw": "{\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -990,7 +1132,8 @@
                 "auth",
                 "verify-otp"
               ]
-            }
+            },
+            "description": "No `purpose` needed: the newest code sent to this mobile/email is checked. `isNewUser: false` → Enter Password. The OTP record is deleted once it is used to sign in."
           }
         },
         {
@@ -1005,8 +1148,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('userToken', data && data.token);",
-                  "if (data && data.refreshToken) pm.collectionVariables.set('refreshToken', data && data.refreshToken);"
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
                 ]
               }
             }
@@ -1019,9 +1161,12 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1039,7 +1184,7 @@
                 "login"
               ]
             },
-            "description": "Signs in → `token` + `refreshToken`. Errors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `401 PASSWORD_NOT_SET` (Google account: use Forgot Password)."
+            "description": "Signs in → `token` (7 days); the refresh token is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days). Errors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `401 PASSWORD_NOT_SET` (Google account: use Forgot Password). Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         },
         {
@@ -1054,8 +1199,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('userToken', data && data.token);",
-                  "if (data && data.refreshToken) pm.collectionVariables.set('refreshToken', data && data.refreshToken);"
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
                 ]
               }
             }
@@ -1068,9 +1212,12 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\"\n}",
+              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1088,7 +1235,7 @@
                 "google"
               ]
             },
-            "description": "Sign in / sign up with Google through Firebase Auth: `idToken` = `await FirebaseAuth.instance.currentUser.getIdToken()` after Google sign-in on the device. `isNewUser` / `profileSetupRequired` say whether to show Set up your profile."
+            "description": "Sign in / sign up with Google through Firebase Auth: `idToken` = `await FirebaseAuth.instance.currentUser.getIdToken()` after Google sign-in on the device. `isNewUser` / `profileSetupRequired` say whether to show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         },
         {
@@ -1103,20 +1250,17 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('userToken', data && data.token);",
-                  "if (data && data.refreshToken) pm.collectionVariables.set('refreshToken', data && data.refreshToken);"
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{refreshToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/auth/refresh-token",
               "host": [
@@ -1128,7 +1272,7 @@
                 "refresh-token"
               ]
             },
-            "description": "When a call returns `401 TOKEN_EXPIRED`. Bearer = the refresh token, no body. Save both new tokens: the old refresh token stops working."
+            "description": "When a call returns `401 TOKEN_EXPIRED`. No body, No Auth: the HttpOnly `bhiyu_refresh_token` cookie set by login / sign up is sent by Postman automatically (see Cookies under Send). Returns the new access token in `token` (saved as {{userToken}}) and sets a new refresh cookie; the old one stops working. `401 REFRESH_TOKEN_REQUIRED` → no cookie: run Enter Password first."
           }
         }
       ]
@@ -1149,7 +1293,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.devOtp) pm.collectionVariables.set('otp', data && data.devOtp);"
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
                 ]
               }
             }
@@ -1162,6 +1306,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
@@ -1196,7 +1343,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.verificationToken) pm.collectionVariables.set('verificationToken', data && data.verificationToken);"
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
                 ]
               }
             }
@@ -1209,6 +1356,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
@@ -1243,8 +1393,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.token) pm.collectionVariables.set('userToken', data && data.token);",
-                  "if (data && data.refreshToken) pm.collectionVariables.set('refreshToken', data && data.refreshToken);"
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
                 ]
               }
             }
@@ -1257,9 +1406,12 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1277,7 +1429,7 @@
                 "reset-password"
               ]
             },
-            "description": "New password (8+ characters with letters, numbers and a symbol) → new tokens."
+            "description": "New password (8+ characters with letters, numbers and a symbol) → new tokens. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         }
       ]
@@ -1304,6 +1456,9 @@
           "request": {
             "method": "GET",
             "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/banners",
               "host": [
@@ -1318,7 +1473,7 @@
           }
         },
         {
-          "name": "Home (For You)",
+          "name": "Content (For You)",
           "event": [
             {
               "listen": "test",
@@ -1334,23 +1489,39 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
-              "raw": "{{baseUrl}}/app/home",
+              "raw": "{{baseUrl}}/app/content?page=1&limit=10",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "app",
-                "home"
+                "content"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Sections (rows) per page, max 50"
+                }
               ]
             },
-            "description": "Categories (tabs), featured titles, Continue Watching, Trending Now (top 10) and one row per category."
+            "description": "Home screen content: categories (tabs), Continue Watching, Trending Now (top 10) and one row per category. `sections` are paged with `page` / `limit` (default 10 rows); load the next page while `pagination.hasMore` is true. The banner carousel is GET /app/banners."
           }
         },
         {
@@ -1365,19 +1536,24 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data[0] && data[0].slug) pm.collectionVariables.set('categorySlug', data && data[0] && data[0].slug);"
+                  "if (data && data[0] && data[0].slug) { pm.collectionVariables.set('categorySlug', data && data[0] && data[0].slug); if (pm.environment.has('categorySlug')) pm.environment.set('categorySlug', data && data[0] && data[0].slug); }"
                 ]
               }
             }
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/categories",
               "host": [
@@ -1391,7 +1567,7 @@
           }
         },
         {
-          "name": "Home (category tab)",
+          "name": "Content (category tab)",
           "event": [
             {
               "listen": "test",
@@ -1407,25 +1583,39 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
-              "raw": "{{baseUrl}}/app/home?category={{categorySlug}}",
+              "raw": "{{baseUrl}}/app/content?category={{categorySlug}}&page=1&limit=10",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "app",
-                "home"
+                "content"
               ],
               "query": [
                 {
                   "key": "category",
                   "value": "{{categorySlug}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Sections (rows) per page, max 50"
                 }
               ]
             },
@@ -1455,12 +1645,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents?sort=popular&page=1&limit=20",
               "host": [
@@ -1505,12 +1700,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents?type=film&sort=latest",
               "host": [
@@ -1550,12 +1750,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/search?q=Postman",
               "host": [
@@ -1592,12 +1797,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/search",
               "host": [
@@ -1634,12 +1844,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{contentId}}",
               "host": [
@@ -1671,12 +1886,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{contentId}}/similar?limit=10",
               "host": [
@@ -1714,12 +1934,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{seriesId}}",
               "host": [
@@ -1753,12 +1978,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{seriesId}}/episodes?season=1",
               "host": [
@@ -1805,12 +2035,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/plans",
               "host": [
@@ -1841,12 +2076,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/subscription",
               "host": [
@@ -1877,12 +2117,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/plans/{{planId}}/quote",
               "host": [
@@ -1910,7 +2155,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.subscriptionId) pm.collectionVariables.set('subscriptionId', data && data.subscriptionId);"
+                  "if (data && data.subscriptionId) { pm.collectionVariables.set('subscriptionId', data && data.subscriptionId); if (pm.environment.has('subscriptionId')) pm.environment.set('subscriptionId', data && data.subscriptionId); }"
                 ]
               }
             }
@@ -1921,12 +2166,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"planId\": \"{{planId}}\",\n  \"paymentMethod\": \"upi\",\n  \"upiId\": \"anaya@okaxis\"\n}",
@@ -1971,12 +2222,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"subscriptionId\": \"{{subscriptionId}}\"\n}",
@@ -2017,12 +2274,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/subscription",
               "host": [
@@ -2052,12 +2314,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/billing",
               "host": [
@@ -2093,12 +2360,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{contentId}}/play",
               "host": [
@@ -2131,12 +2403,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{seriesId}}/play?episodeId={{episodeId}}",
               "host": [
@@ -2179,12 +2456,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"positionSeconds\": 1104,\n  \"durationSeconds\": 7200\n}",
@@ -2229,12 +2512,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"episodeId\": \"{{episodeId}}\",\n  \"positionSeconds\": 300,\n  \"durationSeconds\": 2400\n}",
@@ -2274,12 +2563,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/contents/{{contentId}}/download",
               "host": [
@@ -2318,12 +2612,17 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watchlist/{{contentId}}",
               "host": [
@@ -2354,12 +2653,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watchlist",
               "host": [
@@ -2389,12 +2693,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watchlist/{{contentId}}",
               "host": [
@@ -2431,12 +2740,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watch-history?limit=50",
               "host": [
@@ -2472,12 +2786,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watch-history/{{contentId}}",
               "host": [
@@ -2508,12 +2827,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/watch-history",
               "host": [
@@ -2530,7 +2854,7 @@
     },
     {
       "name": "11. Notifications",
-      "description": "Notifications screen.",
+      "description": "Notifications screen and push notifications (FCM token).",
       "item": [
         {
           "name": "Notifications",
@@ -2552,12 +2876,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/notifications?page=1&limit=20",
               "host": [
@@ -2598,12 +2927,17 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/notifications/{{notificationId}}/read",
               "host": [
@@ -2635,12 +2969,17 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/notifications/read-all",
               "host": [
@@ -2652,6 +2991,447 @@
                 "read-all"
               ]
             }
+          }
+        },
+        {
+          "name": "Delete Notification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications/{{notificationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications",
+                "{{notificationId}}"
+              ]
+            },
+            "description": "Removes the notification from this user's Notifications screen only (other users still see it). 404 `NOTIFICATION_NOT_FOUND` if it is already deleted.\n\nResponse: `{ \"success\": true, \"message\": \"Notification deleted.\" }`"
+          }
+        },
+        {
+          "name": "Clear All Notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "offers",
+                  "disabled": true,
+                  "description": "Optional: only one chip (new_releases, episodes, subscriptions, offers, continue_watching)"
+                }
+              ]
+            },
+            "description": "Clear all: deletes every notification on this user's screen (or one chip with `?type=`). Notifications published later still appear.\n\nResponse: `{ \"success\": true, \"message\": \"Notifications cleared.\", \"data\": { \"deleted\": 3 } }`"
+          }
+        },
+        {
+          "name": "Register FCM Token (push)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Push notifications. The FCM token is created **in the app** by the Firebase Messaging SDK — the server cannot generate it:\n\n```dart\nawait FirebaseMessaging.instance.requestPermission();\nfinal fcmToken = await FirebaseMessaging.instance.getToken();\n// send fcmToken here after login / sign up / app start\nFirebaseMessaging.instance.onTokenRefresh.listen((t) { /* send t here again */ });\n```\n\n`platform`: android | ios | web. `deviceId`: the app's own install id (a refreshed token replaces the old one of that install). A user can have up to 10 devices. Publishing a notification in the Studio Panel pushes it to the audience's devices; the message `data` has `notificationId`, `type` and `contentId` (open that title when tapped)."
+          }
+        },
+        {
+          "name": "Connect FCM Token (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "fcm-token"
+              ]
+            },
+            "description": "Same as Register FCM Token, with the reference backend's names: POST or PATCH /fcm-token; the token can be sent as `fcmToken`, `fcm_token` or `token`. Answers `FCM token connected to user successfully` with `userId` and `hasFcmToken`."
+          }
+        },
+        {
+          "name": "Connect FCM Token (reference path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "fcm-token"
+              ]
+            },
+            "description": "The reference backend's route: `PATCH|POST /api/user/fcm-token` with `isAuth`. Token as `fcmToken`, `fcm_token` or `token`. The user's latest token is also shown on the user record (`app_users.fcmToken`, `fcmTokenUpdatedAt`)."
+          }
+        },
+        {
+          "name": "My Devices (push)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "devices"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Users (Admin) - push devices",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?q={{mobile}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{mobile}}"
+                }
+              ]
+            },
+            "description": "Studio Panel → Users. Each viewer has `pushDevices` (registered FCM devices) and `fcmTokenUpdatedAt`. `q` searches name, email, mobile or account id; `state` Active | Suspended."
+          }
+        },
+        {
+          "name": "Push Status (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/push/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "push",
+                "status"
+              ]
+            },
+            "description": "`configured: false` → the server has no Firebase service account and sends no pushes."
+          }
+        },
+        {
+          "name": "Send Test Push (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', function () {",
+                  "  pm.expect([200, 503]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"title\": \"Bhiyu test\",\n  \"body\": \"Push notifications work.\",\n  \"data\": {\n    \"screen\": \"home\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/push/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "push",
+                "test"
+              ]
+            },
+            "description": "Sends a push to one raw `fcmToken`, or to every device of a viewer with `userId` instead. With a real token from the app the phone shows it; with the placeholder token `failureCount` is 1. `503 PUSH_NOT_CONFIGURED` without a Firebase service account."
           }
         }
       ]
@@ -2677,12 +3457,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/profile",
               "host": [
@@ -2716,12 +3501,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"fullName\": \"{{fullName}}\",\n  \"profileName\": \"Anaya\",\n  \"avatar\": \"{{avatarId}}\",\n  \"country\": \"India\",\n  \"dateOfBirth\": \"1998-04-21\"\n}",
@@ -2748,7 +3539,7 @@
     },
     {
       "name": "13. Settings",
-      "description": "Playback, notification, language, parental and theme settings; device token; Change Password.",
+      "description": "Playback, notification, language, parental and theme settings; Change Password.",
       "item": [
         {
           "name": "Get Preferences",
@@ -2767,12 +3558,17 @@
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/preferences",
               "host": [
@@ -2806,12 +3602,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"videoQuality\": \"Auto\",\n  \"autoplayNextEpisode\": true,\n  \"skipIntro\": true,\n  \"previewAutoplay\": false,\n  \"subtitleLanguage\": \"Hindi\",\n  \"alwaysShowSubtitles\": false,\n  \"dataSaver\": false\n}",
@@ -2855,12 +3657,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"all\": true,\n  \"newReleases\": true,\n  \"newEpisodes\": true,\n  \"continueWatching\": true,\n  \"billing\": true,\n  \"offers\": false\n}",
@@ -2904,12 +3712,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"appLanguage\": \"English\",\n  \"contentLanguages\": [\n    \"Hindi\",\n    \"English\"\n  ]\n}",
@@ -2953,12 +3767,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"enabled\": true,\n  \"allowedRating\": \"U/A 16+\",\n  \"requirePinForMature\": true,\n  \"kidsProfileLock\": false,\n  \"pin\": \"1234\"\n}",
@@ -3003,12 +3823,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"theme\": \"dark\"\n}",
@@ -3027,54 +3853,6 @@
                 "app",
                 "preferences",
                 "theme"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Save Device Token (push)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fcmToken\": \"fcm-device-token-from-firebase-messaging\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/app/device-token",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "app",
-                "device-token"
               ]
             }
           }
@@ -3101,12 +3879,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\",\n  \"confirmPassword\": \"{{newPassword}}\"\n}",
@@ -3154,6 +3938,9 @@
           "request": {
             "method": "GET",
             "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/terms-and-conditions",
               "host": [
@@ -3184,6 +3971,9 @@
           "request": {
             "method": "GET",
             "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/faqs",
               "host": [
@@ -3215,6 +4005,9 @@
           "request": {
             "method": "GET",
             "header": [],
+            "auth": {
+              "type": "noauth"
+            },
             "url": {
               "raw": "{{baseUrl}}/app/help-support",
               "host": [
@@ -3250,6 +4043,9 @@
                 "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"subject\": \"Video is buffering\",\n  \"email\": \"{{email}}\",\n  \"type\": \"Playback Problem\",\n  \"message\": \"The demo film buffers on my phone.\"\n}",
@@ -3279,7 +4075,7 @@
       "description": "Delete Account is permanent (the account, its list, history and sessions). Logout ends a session (Bearer = access or refresh token).",
       "item": [
         {
-          "name": "Delete Account",
+          "name": "Remove FCM Token (before logout)",
           "event": [
             {
               "listen": "test",
@@ -3297,10 +4093,70 @@
             "method": "DELETE",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Call before Logout so this phone stops getting pushes for the account. Delete Account removes every device by itself."
+          }
+        },
+        {
+          "name": "Delete Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/app/account",
               "host": [
@@ -3332,10 +4188,29 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
               "raw": "{{baseUrl}}/app/auth/logout",
               "host": [
@@ -3346,7 +4221,8 @@
                 "auth",
                 "logout"
               ]
-            }
+            },
+            "description": "Ends the session (Bearer = access or refresh token). Optional `fcmToken`: this phone stops getting push notifications, as the reference backend's logout clears the token."
           }
         }
       ]
@@ -3372,12 +4248,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/banners/{{bannerId}}",
               "host": [
@@ -3408,12 +4289,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/avatars/{{avatarId}}",
               "host": [
@@ -3444,12 +4330,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/notifications/{{adminNotificationId}}",
               "host": [
@@ -3480,12 +4371,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/titles/{{contentId}}",
               "host": [
@@ -3516,12 +4412,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/titles/{{seriesId}}",
               "host": [
@@ -3552,12 +4453,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/uploads/{{posterPath}}",
               "host": [
@@ -3588,12 +4494,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/uploads/{{videoPath}}",
               "host": [
@@ -3624,12 +4535,17 @@
           ],
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/uploads/{{subtitlePath}}",
               "host": [

@@ -58,12 +58,14 @@ export async function registerApiDocs(fastify) {
         { name: 'My List & History', description: 'My Watchlist, Continue Watching and Watch History' },
         { name: 'Subscription & Billing', description: 'Plans, payment and Billing & Transactions' },
         { name: 'Notifications', description: 'In-app notifications' },
+        { name: 'Push Notifications', description: 'Register this device\'s Firebase Cloud Messaging token (created in the app by the Firebase Messaging SDK)' },
         { name: 'Account & Preferences', description: 'Playback, notification, language and parental settings; password; delete account' },
         { name: 'Admin Auth', description: 'Studio Panel admin sign-in' },
         { name: 'Admin Catalog', description: 'Studio Panel titles and categories' },
         { name: 'Admin Content Upload', description: 'Upload posters, videos and subtitles to this server (local storage), then use the returned URL in a title' },
         { name: 'Admin Membership', description: 'Studio Panel plans, notifications, viewers and subscriptions' },
         { name: 'Admin Avatars', description: 'Studio Panel Avatars page: upload and manage profile avatars' },
+        { name: 'Admin Push', description: 'Firebase push: status, test push, send a notification as push again' },
         { name: 'Admin Banners', description: 'Studio Panel Banners page: upload banners, order them and set where they open' },
         { name: 'App Content', description: 'Terms & Conditions, FAQs, Help & Support' },
         { name: 'Health', description: 'Service status' },
@@ -73,12 +75,13 @@ export async function registerApiDocs(fastify) {
           userToken: {
             type: 'http',
             scheme: 'bearer',
-            description: 'App user access token (`token` from login / sign up / refresh). Valid 1 hour.',
+            description: 'App user access token (`token` from login / sign up / refresh). Valid 7 days.',
           },
-          refreshToken: {
-            type: 'http',
-            scheme: 'bearer',
-            description: 'App user refresh token (`refreshToken`). Only for Refresh Token and Logout. Valid 30 days.',
+          refreshCookie: {
+            type: 'apiKey',
+            in: 'cookie',
+            name: 'bhiyu_refresh_token',
+            description: 'App user refresh token: the HttpOnly cookie set by login / sign up / refresh. Only sent to /api/app/auth (Refresh Token, Logout). Valid 30 days.',
           },
           adminToken: {
             type: 'http',

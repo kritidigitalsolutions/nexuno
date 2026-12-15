@@ -4,6 +4,9 @@ import { TextEncoder } from 'util';
 import App from './App';
 import { demoSessionKey, endDemoSession, startDemoSession } from 'features/auth/demoSession';
 
+// These tests use the demo catalog: no backend address, as in a build without one.
+jest.mock('shared/api/client', () => ({ ...jest.requireActual('shared/api/client'), studioApiUrl: '' }));
+
 beforeEach(() => { startDemoSession(); });
 afterEach(() => { endDemoSession(); });
 
@@ -290,27 +293,6 @@ test('opens standalone app features from the workspace navigation', () => {
     fireEvent.click(workspace.getByRole('link', { name: page, exact: true }));
     expect(screen.getByRole('heading', { name: page, exact: true })).toBeInTheDocument();
   }
-});
-
-test('saves push drafts to Records and keeps them out of admin activity', () => {
-  const { unmount } = render(<App />);
-  const openPush = () => fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('link', { name: 'Push Notifications', exact: true }));
-  openPush();
-  expect(screen.getByRole('link', { name: 'Push Notification Control' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('button', { name: 'Send push' })).toBeDisabled();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Notification title' }), { target: { value: 'Weekend premiere' } });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'A new title is ready to watch.' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-  expect(screen.getByText('Draft saved in this browser.')).toHaveAttribute('role', 'status');
-  expect(window.location.pathname).toBe('/push-notifications/records');
-  unmount();
-  render(<App />);
-  const table = within(screen.getByRole('table', { name: 'Push records' }));
-  expect(table.getByText('Weekend premiere')).toBeInTheDocument();
-  fireEvent.click(table.getByRole('button', { name: 'Edit Weekend premiere' }));
-  expect(screen.getByRole('textbox', { name: 'Notification title' })).toHaveValue('Weekend premiere');
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Workspace' })).getByRole('link', { name: 'Notifications', exact: true }));
-  expect(screen.queryByText('Weekend premiere')).not.toBeInTheDocument();
 });
 
 test('keeps policy editing and download entitlements connected to the existing data', async () => {
@@ -607,150 +589,6 @@ test('saves category priority across reloads and saves curated titles without mo
   expect(screen.getByRole('button', { name: 'Remove Midnight Local from category' })).toBeInTheDocument();
 });
 
-test('viewer account actions show details, update access, and confirm local deletion', async () => {
-  window.history.replaceState(null, '', '/users');
-  const workspace = render(<App />);
-  const table = within(screen.getByRole('table', { name: 'Viewer accounts' }));
-  expect(table.getByRole('columnheader', { name: 'Email' })).toBeInTheDocument();
-  expect(table.getByRole('columnheader', { name: 'Subscription' })).toBeInTheDocument();
-  expect(table.getAllByRole('cell', { name: 'No Plan', exact: true })).toHaveLength(2);
-  expect(table.queryByRole('columnheader', { name: 'Membership' })).not.toBeInTheDocument();
-  const accountRow = within(table.getByRole('row', { name: /Anaya Sharma/ }));
-  expect(accountRow.getByRole('cell', { name: 'anaya@example.test' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'View Anaya Sharma' }));
-  const details = screen.getByRole('dialog', { name: 'Account details' });
-  expect(within(details).getByText('anaya@example.test')).toBeInTheDocument();
-  const plan = within(within(details).getByRole('region', { name: 'Subscription details' }));
-  expect(plan.getByText('Premium')).toBeInTheDocument();
-  expect(plan.getByText('Plan expiry').parentElement).toHaveTextContent('26 Dec 2026');
-  for (const label of ['Streaming quality', 'Simultaneous screens', 'Registered devices', 'Offline downloads']) {
-    expect(plan.queryByText(label)).not.toBeInTheDocument();
-  }
-  expect(within(details).queryByText('Demo data')).not.toBeInTheDocument();
-  expect(within(details).queryByText('Auto-renew')).not.toBeInTheDocument();
-  expect(within(details).queryByRole('region', { name: 'Activity overview' })).not.toBeInTheDocument();
-  const sections = within(within(details).getByRole('group', { name: 'Account detail sections' }));
-  fireEvent.click(sections.getByRole('button', { name: 'Watchlist' }));
-  expect(within(details).getByText('The Monsoon Files')).toBeInTheDocument();
-  fireEvent.click(sections.getByRole('button', { name: 'Downloads' }));
-  expect(within(details).getByText(/Flower/)).toBeInTheDocument();
-  fireEvent.change(within(details).getByRole('searchbox', { name: 'Search downloads' }), { target: { value: 'no matching title' } });
-  expect(within(details).getByText('No titles match your filters.')).toBeInTheDocument();
-  fireEvent.click(within(details).getByRole('button', { name: 'Clear filters' }));
-  expect(within(details).getByText(/Flower/)).toBeInTheDocument();
-  fireEvent.click(sections.getByRole('button', { name: 'Watch history' }));
-  expect(within(details).getByText('68%')).toBeInTheDocument();
-  expect(within(details).getByText('Completed', { selector: 'span' })).toBeInTheDocument();
-  fireEvent.change(within(details).getByRole('combobox', { name: 'Filter playback status' }), { target: { value: 'completed' } });
-  expect(within(details).queryByText('68%')).not.toBeInTheDocument();
-  expect(within(details).getByRole('progressbar')).toHaveValue(100);
-  fireEvent.click(within(details).getByRole('button', { name: 'Edit user', exact: true }));
-  const editDrawer = screen.getByRole('dialog', { name: 'Edit user' });
-  expect(editDrawer).toHaveClass('record-drawer');
-  expect(within(editDrawer).getByRole('region', { name: 'Subscription details' })).toHaveTextContent('Premium');
-  expect(within(editDrawer).getByText('Plan expiry').parentElement).toHaveTextContent('26 Dec 2026');
-  expect(within(editDrawer).getByRole('textbox', { name: 'Full name' })).toHaveValue('Anaya Sharma');
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
-  fireEvent.click(screen.getByRole('button', { name: 'Block Anaya Sharma' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Block account', exact: true }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Unblock Anaya Sharma' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Unblock account', exact: true }));
-  await screen.findByRole('button', { name: 'Block Anaya Sharma' });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Anaya Sharma' }));
-  expect(screen.getByRole('dialog', { name: 'Delete viewer account?' })).toHaveTextContent('1 linked subscription record');
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Anaya Sharma' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete account', exact: true }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'View Anaya Sharma' })).not.toBeInTheDocument());
-  const snapshot = JSON.parse(localStorage.getItem('bhiyu-admin-management-v1'));
-  expect(snapshot.subscriptions.some(row => row.user === 'u1')).toBe(false);
-  expect(snapshot.transactions.some(row => row.user === 'u1')).toBe(true);
-  workspace.unmount();
-  render(<App />);
-  expect(screen.queryByRole('button', { name: 'View Anaya Sharma' })).not.toBeInTheDocument();
-});
-
-test('does not offer manual user creation and rejects duplicate emails when editing', async () => {
-  window.history.replaceState(null, '', '/users');
-  render(<App />);
-  expect(screen.queryByRole('button', { name: 'Add user' })).not.toBeInTheDocument();
-  const trigger = screen.getByRole('button', { name: 'Edit Anaya Sharma' });
-  trigger.focus();
-  fireEvent.click(trigger);
-  const drawer = screen.getByRole('dialog', { name: 'Edit user' });
-  expect(drawer).toHaveClass('record-drawer');
-  const form = within(drawer);
-  expect(form.getByRole('combobox', { name: 'Account status' })).toHaveValue('Active');
-  fireEvent.change(form.getByRole('textbox', { name: 'Full name' }), { target: { value: '  Test Viewer  ' } });
-  const email = form.getByRole('textbox', { name: 'Email address' });
-  fireEvent.change(email, { target: { value: 'ROHAN@example.test' } });
-  fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
-  expect(await form.findByRole('alert')).toHaveTextContent('A user with this email already exists');
-  fireEvent.change(email, { target: { value: 'NEW@example.test' } });
-  fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(drawer).not.toBeInTheDocument());
-  expect(trigger).toHaveFocus();
-  const row = screen.getByRole('row', { name: /Test Viewer/ });
-  expect(row).toHaveTextContent('new@example.test');
-  expect(row).toHaveTextContent('Premium');
-});
-
-test('changes a viewer plan from Edit user without touching other viewers or payment records', async () => {
-  window.history.replaceState(null, '', '/users');
-  render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Anaya Sharma' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-  const modal = screen.getByRole('dialog', { name: 'Change plan' });
-  const form = within(modal);
-  fireEvent.change(form.getByRole('combobox', { name: 'Plan' }), { target: { value: 'family' } });
-  expect(form.queryByLabelText('Plan expiry')).not.toBeInTheDocument();
-  expect(form.queryByLabelText('Renewal date')).not.toBeInTheDocument();
-  fireEvent.click(form.getByRole('button', { name: 'Save plan' }));
-  await waitFor(() => expect(modal).not.toBeInTheDocument());
-  const edit = within(screen.getByRole('dialog', { name: 'Edit user' }));
-  expect(edit.getByRole('region', { name: 'Subscription details' })).toHaveTextContent('Family');
-  expect(edit.getByText('Plan expiry').parentElement).not.toHaveTextContent('Not recorded');
-  expect(edit.getByText('Subscribed on').parentElement).not.toHaveTextContent('Not recorded');
-  const state = JSON.parse(localStorage.getItem('bhiyu-admin-management-v1'));
-  expect(state.subscriptions.find(s => s.user === 'u1')).toMatchObject({ id: 's1', plan: 'family', subscribedAt: new Date().toISOString().slice(0, 10), renewal: '' });
-  expect(state.subscriptions.find(s => s.user === 'u1')).not.toHaveProperty('autoRenew');
-  expect(state.subscriptions.find(s => s.user === 'u2')).toMatchObject({ id: 's2', plan: 'family', expiresAt: '2026-12-20' });
-  expect(state.transactions.some(t => t.user === 'u1')).toBe(true);
-});
-
-test('confirms scoped removal of downloads and history, then persists across reload', async () => {
-  window.history.replaceState(null, '', '/users');
-  const app = render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'View Anaya Sharma' }));
-  const nav = within(screen.getByRole('group', { name: 'Account detail sections' }));
-  fireEvent.click(nav.getByRole('button', { name: 'Downloads' }));
-  fireEvent.click(screen.getByRole('button', { name: /Remove Flower/ }));
-  expect(screen.getByRole('dialog', { name: 'Remove activity entry?' })).toHaveTextContent('No files on the viewer');
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
-  fireEvent.click(screen.getByRole('button', { name: /Remove Flower/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove entry', exact: true }));
-  expect(await screen.findByText('No downloads recorded.')).toBeInTheDocument();
-  fireEvent.click(nav.getByRole('button', { name: 'Watch history' }));
-  expect(screen.getAllByRole('progressbar')).toHaveLength(2);
-  fireEvent.click(screen.getByRole('button', { name: /Remove Flower/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove entry', exact: true }));
-  await waitFor(() => expect(screen.getAllByRole('progressbar')).toHaveLength(1));
-  expect(screen.getByRole('progressbar')).toHaveValue(68);
-  fireEvent.click(nav.getByRole('button', { name: 'Watchlist' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove The Monsoon Files' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove entry', exact: true }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove The Monsoon Files' })).not.toBeInTheDocument());
-  app.unmount();
-  render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'View Anaya Sharma' }));
-  fireEvent.click(within(screen.getByRole('group', { name: 'Account detail sections' })).getByRole('button', { name: 'Downloads' }));
-  expect(screen.getByText('No downloads recorded.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Close account details' }));
-  fireEvent.click(screen.getByRole('button', { name: 'View Rohan Das' }));
-  fireEvent.click(within(screen.getByRole('group', { name: 'Account detail sections' })).getByRole('button', { name: 'Watch history' }));
-  expect(screen.getByRole('progressbar')).toHaveValue(32);
-});
-
 test.each([['Payment Gateway', '/payment-gateway'], ['Watchlist', '/watchlist'], ['Downloads', '/downloads']])('removes the %s page, URL and search entry', (name, path) => {
   window.history.replaceState(null, '', path);
   render(<App />);
@@ -769,28 +607,6 @@ test.each(['/subscriptions', '/subscriber-plans'])('opens the renamed Subscripti
   const nav = within(screen.getByRole('navigation', { name: 'Workspace' }));
   expect(nav.getByRole('link', { name: 'Subscriptions', exact: true })).toHaveAttribute('href', '/subscriptions');
   expect(nav.getByRole('link', { name: 'Subscribed Users', exact: true })).toBeInTheDocument();
-});
-
-test('Subscribed Users separates email, filters plans, and opens right-side view and edit drawers', () => {
-  window.history.replaceState(null, '', '/subscribed-users');
-  render(<App />);
-  expect(screen.queryByRole('button', { name: 'Add subscription' })).not.toBeInTheDocument();
-  const table = within(screen.getByRole('table', { name: 'Subscription directory' }));
-  expect(table.getByRole('columnheader', { name: 'Email' })).toBeInTheDocument();
-  expect(table.getByRole('columnheader', { name: 'Plan expiry' })).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Filter subscription plan' }), { target: { value: 'premium' } });
-  expect(table.getByRole('cell', { name: 'anaya@example.test' })).toBeInTheDocument();
-  expect(table.queryByRole('cell', { name: 'rohan@example.test' })).not.toBeInTheDocument();
-  fireEvent.click(table.getByRole('button', { name: 'View subscription for Anaya Sharma' }));
-  const view = screen.getByRole('dialog', { name: 'Subscription details' });
-  expect(view).toHaveClass('record-drawer');
-  expect(view).toHaveTextContent('26 Dec 2026');
-  fireEvent.click(within(view).getByRole('button', { name: 'Close', exact: true }));
-  fireEvent.click(table.getByRole('button', { name: 'Edit subscription for Anaya Sharma' }));
-  const edit = screen.getByRole('dialog', { name: 'Edit subscription' });
-  expect(edit).toHaveClass('record-drawer');
-  expect(within(edit).queryByRole('checkbox', { name: 'Auto-renew' })).not.toBeInTheDocument();
-  expect(within(edit).getByLabelText('Renewal date')).toHaveValue('2026-12-26');
 });
 
 test('creates a plan from the compact modal and explains incompatible limits', async () => {

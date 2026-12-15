@@ -4,10 +4,11 @@ import './Catalog.css';
 import { useEffect, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import { StatusBadge } from 'shared/ui/Badge';
-import { statuses, types } from './catalogModel';
+import { byPriority, statuses, types } from './catalogModel';
 import { MediaPreview } from './components/AssetPreview';
 import ContentTable from './components/ContentTable';
 import TitleActionDialog from './components/TitleActionDialog';
+import PriorityDialog from './components/PriorityDialog';
 
 function titleSources(title) {
   if (!title) return [];
@@ -43,7 +44,7 @@ function CatalogSummary({ titles, activeStatus, onChoose }) {
 
 export default function CatalogList({
   recent, titles, categories, filter, setFilter, typeFilter = 'All types', setTypeFilter,
-  categoryFilter = 'All categories', setCategoryFilter, query, setQuery, onBrowse, onEdit, onDelete,
+  categoryFilter = 'All categories', setCategoryFilter, query, setQuery, onBrowse, onEdit, onDelete, onSetPriority,
 }) {
   const [previewTitle, setPreviewTitle] = useState(null);
   const [titleAction, setTitleAction] = useState(null);
@@ -70,6 +71,7 @@ export default function CatalogList({
   const sortedTitles = [...visibleTitles].sort((first, second) => {
     const byName = String(first.name || '').localeCompare(String(second.name || ''), undefined, { sensitivity: 'base' });
     if (sort === 'name') return byName;
+    if (sort === 'priority' && byPriority(first, second)) return byPriority(first, second);
     const firstDate = Date.parse(first.date);
     const secondDate = Date.parse(second.date);
     if (!Number.isFinite(firstDate) || !Number.isFinite(secondDate)) {
@@ -123,6 +125,7 @@ export default function CatalogList({
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
               <option value="name">Title A–Z</option>
+              <option value="priority">App priority</option>
             </Select>
           {hasFilters && <button type="button" className="button secondary catalog-reset" onClick={() => resetFilters()}>Reset filters</button>}
         </div>}
@@ -133,11 +136,14 @@ export default function CatalogList({
         onPreview={openPreview}
         onView={recent ? undefined : title => setTitleAction({ kind: 'view', title })}
         onDelete={recent || !onDelete ? undefined : title => setTitleAction({ kind: 'delete', title })}
+        onPriority={recent || !onSetPriority ? undefined : title => setTitleAction({ kind: 'priority', title })}
         compact={!recent} emptyMessage={recent || hasFilters ? undefined : 'No titles in your catalog yet.'}
       />
     </section>
 
-    {titleAction && <TitleActionDialog {...titleAction} categories={categories} onEdit={onEdit} onDelete={onDelete}
+    {titleAction?.kind === 'priority' && <PriorityDialog title={titleAction.title} titles={titles} onSave={onSetPriority}
+      onClose={() => setTitleAction(null)} />}
+    {titleAction && titleAction.kind !== 'priority' && <TitleActionDialog {...titleAction} categories={categories} onEdit={onEdit} onDelete={onDelete}
       onClose={() => setTitleAction(null)} />}
 
     {previewTitle && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setPreviewTitle(null); }}>

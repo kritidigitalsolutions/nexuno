@@ -76,7 +76,8 @@ export function loadConfig(overrides = {}) {
 
     // Auth
     adminSessionTtlMs: hoursToMs(overrides.adminSessionHours ?? process.env.ADMIN_SESSION_HOURS, 8),
-    userAccessTtlMs: hoursToMs(overrides.userAccessHours ?? process.env.USER_ACCESS_TOKEN_HOURS, 1),
+    // App access token: 7 days, as the reference backend's JWT_EXPIRE; then the refresh token (30 days).
+    userAccessTtlMs: hoursToMs(overrides.userAccessHours ?? process.env.USER_ACCESS_TOKEN_HOURS, 168),
     userRefreshTtlMs: hoursToMs(overrides.userRefreshDays ?? process.env.USER_REFRESH_TOKEN_DAYS, 30) * 24,
     cookieSecure: overrides.cookieSecure ?? isProduction,
     // JWT access tokens (HS256). Required in production (32+ characters). Outside production a
@@ -92,7 +93,7 @@ export function loadConfig(overrides = {}) {
       from: process.env.EMAIL_FROM || '',
       appName: 'Bhiyu',
     },
-    // Firebase service account for "Continue with Google" (verifies Firebase ID tokens).
+    // Firebase service account for "Continue with Google" (verifies Firebase ID tokens) and push.
     // Without one, POST /api/app/auth/google answers 503 GOOGLE_SIGN_IN_NOT_CONFIGURED.
     firebaseServiceAccount:
       overrides.firebaseServiceAccount !== undefined
@@ -104,6 +105,9 @@ export function loadConfig(overrides = {}) {
               : undefined,
             keysDir: path.resolve(__dirname, '../../keys'),
           }),
+    // Push notifications (FCM) use the same service account. Optional Android notification channel
+    // id the app creates (falls back to the app's default channel when empty).
+    fcmAndroidChannelId: (overrides.fcmAndroidChannelId ?? process.env.FCM_ANDROID_CHANNEL_ID ?? '').trim(),
 
     // Subscriptions & payments
     taxPercent: numberOr(overrides.taxPercent ?? process.env.TAX_PERCENT, 18),

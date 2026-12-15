@@ -47,29 +47,47 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
     const userId = request => request.auth.user.id;
 
     fastify.get(
-      '/home',
+      '/content',
       {
         schema: {
           tags: CATALOG,
-          summary: 'Home',
+          summary: 'Content (home screen)',
           description:
-            'Home screen. Without `category` it is the **For You** tab: hero banners, Continue Watching, Trending Now (top 10) and one row per category. ' +
-            'Pass a category slug (e.g. `movies`, `web-series`, `originals`) for that tab.',
+            'Home screen content. Without `category` it is the **For You** tab: Continue Watching, Trending Now (top 10) and one row per category. ' +
+            'Pass a category slug (e.g. `movies`, `web-series`, `originals`) for that tab. The banner carousel is `GET /api/app/banners`.\n\n' +
+            '**Pagination:** `sections` (the category rows) are paged with `page` and `limit` (rows per page, default 10, max 50); load the next page while `pagination.hasMore` is true. ' +
+            '`categories`, `continueWatching` and `trending` are the same on every page (use them from page 1).\n\n' +
+            'Each card has `video` (main video URL) when the user may play it now: free, or an active plan, and allowed by parental controls; otherwise `null` (series: play episodes with the Play API).',
           security,
-          querystring: { type: 'object', properties: { category: { type: 'string', maxLength: 80, description: 'Category slug' } } },
+          querystring: {
+            type: 'object',
+            properties: {
+              category: { type: 'string', maxLength: 80, description: 'Category slug' },
+              page: { type: 'integer', minimum: 1, default: 1 },
+              limit: { type: 'integer', minimum: 1, maximum: 50, default: 10, description: 'Sections (rows) per page' },
+            },
+          },
           response: {
             200: ok({
               type: 'object',
               properties: {
                 categories: { type: 'array', items: category },
-                selectedCategory: { type: ['string', 'null'] },
-                banners: { type: 'array', items: cardWith({ description: { type: 'string' }, trailer: mediaRef }) },
                 continueWatching: { type: 'array', items: cardWithProgress },
                 trending: { type: 'array', items: card },
                 sections: { type: 'array', items: section },
+                pagination: {
+                  type: 'object',
+                  properties: {
+                    page: { type: 'integer' },
+                    limit: { type: 'integer' },
+                    total: { type: 'integer', description: 'Sections in all pages' },
+                    totalPages: { type: 'integer' },
+                    hasMore: { type: 'boolean' },
+                  },
+                },
               },
             }),
-            ...errors(401, 404),
+            ...errors(400, 401, 404),
           },
         },
       },
@@ -122,7 +140,8 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           tags: CATALOG,
           summary: 'Title details',
           description:
-            'Details screen: info, cast, trailer, seasons, subtitle languages, whether it is in My List, where the user stopped (`progress`) and `locked` (needs a plan).',
+            'Details screen: info, cast, trailer, main `video`, seasons, subtitle languages, whether it is in My List, where the user stopped (`progress`) and `locked` (needs a plan). ' +
+            '`video` is `{ url, format }` when the user may play the film now (free, or an active plan, and allowed by parental controls); `null` when `locked`, when a parental PIN is needed (use the Play API with the PIN) and for series (use the Play API per episode).',
           security,
           params: idParam,
           response: {

@@ -152,6 +152,18 @@ export function createPreferencesService({ store, now = () => Date.now() }) {
     },
 
     /**
+     * Returns `ageRating => boolean`: may the user play a title with this rating without entering
+     * the parental PIN? (Titles that need the PIN play only through the Play API with the PIN.)
+     */
+    async ratingCheck(userId) {
+      const user = await store.findUserById(userId);
+      const parental = { ...DEFAULT_PREFERENCES.parental, ...user?.preferences?.parental };
+      if (!parental.enabled) return () => true;
+      const allowed = AGE_RATINGS.indexOf(parental.allowedRating);
+      return ageRating => !ageRating || AGE_RATINGS.indexOf(ageRating) <= allowed;
+    },
+
+    /**
      * Checks whether the user may play a title with `ageRating`. Titles above the allowed rating
      * need the parental PIN when "Require PIN for Mature Content" is on, otherwise they are blocked.
      */

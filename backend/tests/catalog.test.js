@@ -52,7 +52,7 @@ async function setup(t, { config = {}, fetchImpl } = {}) {
       payload,
       headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
-    return { status: response.statusCode, body: response.json() };
+    return { status: response.statusCode, body: response.json(), headers: response.headers };
   };
 
   let counter = 0;
@@ -67,7 +67,9 @@ async function setup(t, { config = {}, fetchImpl } = {}) {
       payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
     });
     assert.equal(registered.status, 201, JSON.stringify(registered.body));
-    return { ...registered.body.data, contact };
+    // The refresh token is the HttpOnly cookie, not in the body.
+    const cookie = [].concat(registered.headers['set-cookie'] || []).find(value => value.startsWith('bhiyu_refresh_token='));
+    return { ...registered.body.data, refreshCookie: cookie?.split(';')[0], contact };
   }
 
   const admin = (await call('POST', '/api/admin/auth/login', { payload: ADMIN })).body.data.token;
@@ -144,8 +146,8 @@ test('JWT access tokens carry { id, role }; roles are separated; logins are logg
   assert.ok(claims.exp > claims.iat);
 
   assert.equal((await call('GET', '/api/admin/titles', { token: user.token })).status, 401, 'user JWT must not open admin APIs');
-  assert.equal((await call('GET', '/api/app/home', { token: admin })).status, 401, 'admin JWT must not open app APIs');
-  assert.equal((await call('GET', '/api/app/home', { token: `${user.token}x` })).status, 401);
+  assert.equal((await call('GET', '/api/app/content', { token: admin })).status, 401, 'admin JWT must not open app APIs');
+  assert.equal((await call('GET', '/api/app/content', { token: `${user.token}x` })).status, 401);
 
   const forged = `${user.token.split('.').slice(0, 2).join('.')}.${createHmac('sha256', 'other').update('x').digest('base64url')}`;
   assert.equal((await call('GET', '/api/app/profile', { token: forged })).status, 401);
@@ -234,16 +236,25 @@ test('app catalog: home, browse, details, episodes, similar, search; drafts and 
   });
   const { token } = await signUp();
 
-  const home = await call('GET', '/api/app/home', { token });
+  const home = await call('GET', '/api/app/content', { token });
   assert.equal(home.status, 200);
   assert.deepEqual(home.body.data.categories.map(item => item.slug), ['movies', 'web-series']);
-  assert.deepEqual(home.body.data.banners.map(item => item.title), ['Tiranga']);
-  assert.equal(home.body.data.banners[0].trailer.format, 'hls');
+  assert.deepEqual(Object.keys(home.body.data), ['categories', 'continueWatching', 'trending', 'sections', 'pagination']);
+  assert.deepEqual(home.body.data.sections.map(row => row.slug), ['movies', 'web-series']);
+  assert.deepEqual(home.body.data.pagination, { page: 1, limit: 10, total: 2, totalPages: 1, hasMore: false });
+
+  const first = (await call('GET', '/api/app/content?page=1&limit=1', { token })).body.data;
+  assert.deepEqual([first.sections.map(row => row.slug), first.pagination], [['movies'], { page: 1, limit: 1, total: 2, totalPages: 2, hasMore: true }]);
+  const second = (await call('GET', '/api/app/content?page=2&limit=1', { token })).body.data;
+  assert.deepEqual([second.sections.map(row => row.slug), second.pagination.hasMore], [['web-series'], false]);
+  assert.equal(second.trending.length, 3, 'header lists come on every page');
+  assert.deepEqual((await call('GET', '/api/app/content?page=3&limit=1', { token })).body.data.sections, []);
+  assert.equal((await call('GET', '/api/app/content?limit=51', { token })).status, 400);
   assert.equal(home.body.data.trending.length, 3);
   assert.ok(!JSON.stringify(home.body).includes('Secret draft'));
   assert.ok(!JSON.stringify(home.body).includes('Coming soon'));
 
-  const tab = await call('GET', '/api/app/home?category=web-series', { token });
+  const tab = await call('GET', '/api/app/content?category=web-series', { token });
   assert.deepEqual(tab.body.data.trending.map(item => item.title), ['Squid Game']);
 
   const browse = await call('GET', `/api/app/contents?category=${movies.slug}&sort=title`, { token });
@@ -255,7 +266,7 @@ test('app catalog: home, browse, details, episodes, similar, search; drafts and 
   assert.deepEqual(detail.body.data.seasons, [{ seasonNumber: 1, episodeCount: 2 }]);
   assert.equal(detail.body.data.locked, true);
   assert.equal(detail.body.data.inWatchlist, false);
-  assert.equal(detail.body.data.video, undefined, 'details never expose the stream URL');
+  assert.equal(detail.body.data.video, null, 'locked titles never expose the stream URL');
 
   const episodes = await call('GET', `/api/app/contents/${show.id}/episodes?season=1`, { token });
   assert.deepEqual(episodes.body.data.map(item => item.title), ['The Beginning', 'Hell']);
@@ -269,6 +280,78 @@ test('app catalog: home, browse, details, episodes, similar, search; drafts and 
   assert.equal(suggestions.body.data.items.length, 3);
 
   assert.equal((await call('GET', '/api/app/contents/does-not-exist', { token })).status, 404);
+});
+
+test('Studio priority orders titles in the app: 1 first, then the titles without priority', async t => {
+  const { call, signUp, admin } = await setup(t);
+  const { film, show, mature, movies } = await seedCatalog(call, admin);
+  const { token } = await signUp();
+  const setPriority = (title, priority) => call('PATCH', `/api/admin/titles/${title.id}`, { token: admin, payload: { priority } });
+  const trending = async () => (await call('GET', '/api/app/content', { token })).body.data.trending.map(item => item.title);
+
+  assert.equal(film.priority, null);
+  assert.match(film.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal((await setPriority(mature, 1)).body.data.priority, 1);
+  assert.equal((await setPriority(show, 2)).body.data.priority, 2);
+  assert.deepEqual(await trending(), ['Custody', 'Squid Game', 'Tiranga']);
+
+  const content = (await call('GET', '/api/app/content', { token })).body.data;
+  assert.deepEqual(content.sections.find(row => row.slug === movies.slug).items.map(item => item.title), ['Custody', 'Tiranga']);
+  const browse = await call('GET', '/api/app/contents', { token });
+  assert.deepEqual(browse.body.data.items.map(item => item.title), ['Custody', 'Squid Game', 'Tiranga']);
+
+  // Another edit keeps the priority; null clears it.
+  const renamed = await call('PATCH', `/api/admin/titles/${show.id}`, { token: admin, payload: { synopsis: 'Updated.' } });
+  assert.equal(renamed.body.data.priority, 2);
+  await setPriority(film, 1);
+  await setPriority(mature, null);
+  assert.deepEqual(await trending(), ['Tiranga', 'Squid Game', 'Custody']);
+  const listed = (await call('GET', '/api/admin/titles', { token: admin })).body.data;
+  assert.deepEqual(Object.fromEntries(listed.map(item => [item.name, item.priority])), { Tiranga: 1, 'Squid Game': 2, Custody: null });
+
+  for (const bad of [10000, 1.5, -1]) assert.equal((await setPriority(film, bad)).status, 400, String(bad));
+});
+
+test('content and details give the main video URL only when the user may play the film', async t => {
+  const { call, signUp, admin } = await setup(t);
+  const { film, show, mature, movies, plan } = await seedCatalog(call, admin);
+  const paid = (await call('POST', '/api/admin/titles', {
+    token: admin,
+    payload: {
+      name: 'Paid Film', type: 'Film', status: 'Published', access: 'Subscription', genre: 'Drama', synopsis: 'Members only.',
+      releaseDate: '2026-02-01', rating: 'U', runtime: 100, categoryId: movies.id,
+      assets: { main: video('https://cdn.example.com/paid.m3u8'), poster: https('https://cdn.example.com/p.jpg'), thumbnail: https('https://cdn.example.com/t.jpg') },
+    },
+  })).body.data;
+  const { token } = await signUp();
+  const videos = async () => {
+    const data = (await call('GET', '/api/app/content', { token })).body.data;
+    return Object.fromEntries(data.trending.map(item => [item.title, item.video?.url ?? null]));
+  };
+  const detailVideo = async title => (await call('GET', `/api/app/contents/${title.id}`, { token })).body.data;
+
+  assert.deepEqual(await videos(), {
+    'Paid Film': null, // needs a plan
+    Tiranga: 'https://cdn.example.com/tiranga.m3u8',
+    'Squid Game': null, // series: episodes play through the Play API
+    Custody: 'https://cdn.example.com/custody.m3u8',
+  });
+  const content = (await call('GET', '/api/app/content', { token })).body.data;
+  assert.equal(content.sections.find(row => row.slug === movies.slug).items.find(item => item.title === 'Tiranga').video.url, 'https://cdn.example.com/tiranga.m3u8');
+  assert.deepEqual((await detailVideo(film)).video, { url: 'https://cdn.example.com/tiranga.m3u8', format: 'hls' });
+  assert.deepEqual([(await detailVideo(paid)).video, (await detailVideo(paid)).locked], [null, true]);
+  assert.equal((await detailVideo(show)).video, null);
+
+  const checkout = await call('POST', '/api/app/subscription/checkout', { token, payload: { planId: plan.id } });
+  await call('POST', '/api/app/subscription/verify', { token, payload: { subscriptionId: checkout.body.data.subscriptionId } });
+  assert.equal((await videos())['Paid Film'], 'https://cdn.example.com/paid.m3u8');
+  assert.equal((await detailVideo(paid)).video.url, 'https://cdn.example.com/paid.m3u8');
+
+  // Parental controls: the A-rated film needs the PIN, so its URL only comes from the Play API.
+  await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, requirePinForMature: true, allowedRating: 'U/A 13+', pin: '4321' } });
+  assert.equal((await videos()).Custody, null);
+  assert.equal((await detailVideo(mature)).video, null);
+  assert.equal((await videos()).Tiranga, 'https://cdn.example.com/tiranga.m3u8');
 });
 
 test('subscription: play needs a plan, dev checkout activates it, billing lists it, downloads follow the plan', async t => {
@@ -398,7 +481,7 @@ test('My List, Continue Watching and Watch History', async t => {
   advance(60_000);
   await call('PUT', `/api/app/watch-history/${film.id}`, { token, payload: { positionSeconds: 7000, durationSeconds: 7200 } });
 
-  const home = await call('GET', '/api/app/home', { token });
+  const home = await call('GET', '/api/app/content', { token });
   assert.deepEqual(home.body.data.continueWatching.map(item => [item.title, item.progress.positionSeconds]), [['Squid Game', 600]]);
 
   const resume = await call('GET', `/api/app/contents/${show.id}/play?episodeId=${episodeId}`, { token });
@@ -447,6 +530,46 @@ test('notifications: audience, filters, read state', async t => {
   assert.equal(list.body.data.unreadCount, 1);
   assert.equal((await call('POST', '/api/app/notifications/read-all', { token })).body.data.marked, 2);
   assert.equal((await call('GET', '/api/app/notifications', { token })).body.data.unreadCount, 0);
+});
+
+test('notifications: a user deletes one or clears all, only for themselves', async t => {
+  const { call, signUp, admin } = await setup(t);
+  const first = await signUp();
+  const second = await signUp();
+  const publish = async (name, type) => (await call('POST', '/api/admin/notifications', {
+    token: admin,
+    payload: { name, message: 'Watch now.', type, audience: 'All users', state: 'Published' },
+  })).body.data.id;
+  const movie = await publish('New movie released', 'New Releases');
+  await publish('Weekend offer', 'Offers');
+  await publish('New episode', 'Episodes');
+  const titles = async token => (await call('GET', '/api/app/notifications', { token })).body.data;
+
+  const removed = await call('DELETE', `/api/app/notifications/${movie}`, { token: first.token });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.message, 'Notification deleted.');
+  let mine = await titles(first.token);
+  assert.deepEqual(mine.items.map(item => item.title).sort(), ['New episode', 'Weekend offer']);
+  assert.equal(mine.unreadCount, 2);
+  assert.equal((await titles(second.token)).items.length, 3, 'other users still see it');
+
+  const again = await call('DELETE', `/api/app/notifications/${movie}`, { token: first.token });
+  assert.deepEqual([again.status, again.body.code], [404, 'NOTIFICATION_NOT_FOUND']);
+  assert.equal((await call('POST', `/api/app/notifications/${movie}/read`, { token: first.token })).status, 404);
+  assert.equal((await call('POST', '/api/app/notifications/read-all', { token: first.token })).body.data.marked, 2);
+
+  const offers = await call('DELETE', '/api/app/notifications?type=offers', { token: first.token });
+  assert.deepEqual(offers.body, { success: true, message: 'Notifications cleared.', data: { deleted: 1 } });
+  assert.deepEqual((await titles(first.token)).items.map(item => item.title), ['New episode']);
+
+  assert.equal((await call('DELETE', '/api/app/notifications', { token: first.token })).body.data.deleted, 1);
+  mine = await titles(first.token);
+  assert.deepEqual([mine.items.length, mine.total, mine.unreadCount], [0, 0, 0]);
+
+  await publish('Fresh news', 'New Releases');
+  assert.deepEqual((await titles(first.token)).items.map(item => item.title), ['Fresh news'], 'later notifications still arrive');
+  assert.equal((await call('DELETE', '/api/app/notifications/123', { token: first.token })).status, 400);
+  assert.equal((await call('DELETE', '/api/app/notifications')).status, 401);
 });
 
 test('preferences and parental PIN control playback of mature titles', async t => {
@@ -498,7 +621,7 @@ test('change password, suspend from the Studio Panel, delete account', async t =
     return call('POST', '/api/app/auth/login', { payload: { verificationToken: verified.body.data.verificationToken, password: 'Bhiyu@456' } });
   };
 
-  const other = (await call('POST', '/api/app/auth/refresh-token', { token: user.refreshToken })).body.data;
+  const other = (await call('POST', '/api/app/auth/refresh-token', { headers: { cookie: user.refreshCookie } })).body.data;
   const wrong = await call('POST', '/api/app/auth/change-password', {
     token: other.token,
     payload: { currentPassword: 'nope', newPassword: 'Bhiyu@456', confirmPassword: 'Bhiyu@456' },
@@ -537,7 +660,7 @@ test('catalog APIs answer 503 DATABASE_REQUIRED without MongoDB; Swagger lists t
   assert.equal(response.json().code, 'DATABASE_REQUIRED');
 
   const spec = (await app.inject('/api/docs/json')).json();
-  for (const path of ['/api/app/home', '/api/app/contents/{id}/play', '/api/app/subscription/checkout', '/api/admin/titles/{id}', '/api/app/preferences/parental']) {
+  for (const path of ['/api/app/content', '/api/app/contents/{id}/play', '/api/app/subscription/checkout', '/api/admin/titles/{id}', '/api/app/preferences/parental']) {
     assert.ok(spec.paths[path], `${path} is documented`);
   }
 });

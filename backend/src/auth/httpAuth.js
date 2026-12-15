@@ -36,6 +36,24 @@ export function adminSessionCookie(token, { maxAgeSeconds, secure }) {
   return parts.join('; ');
 }
 
+export const USER_REFRESH_COOKIE = 'bhiyu_refresh_token';
+
+/**
+ * Set-Cookie value for the app user's refresh token: HttpOnly (never in the response body),
+ * only sent to /api/app/auth (refresh-token and logout). Empty token = clear the cookie.
+ */
+export function userRefreshCookie(token, { maxAgeSeconds, secure }) {
+  const parts = [
+    `${USER_REFRESH_COOKIE}=${token ? encodeURIComponent(token) : ''}`,
+    'Path=/api/app/auth',
+    'HttpOnly',
+    'SameSite=Strict',
+    `Max-Age=${token ? Math.max(0, Math.floor(maxAgeSeconds)) : 0}`,
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
 /**
  * Extracts a token from an `Authorization: Bearer <token>` header.
  */

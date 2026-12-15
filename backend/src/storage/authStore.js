@@ -79,11 +79,11 @@ export function createMongoAuthStore({
       withId(await OtpModel.findOne({ verificationTokenHash, consumedAt: null }).lean()),
     updateOtp: async (requestId, patch) =>
       withId(await OtpModel.findOneAndUpdate({ requestId }, { $set: patch }, { new: true }).lean()),
-    /** Marks an OTP as used exactly once. Returns false if it was already used. */
-    consumeOtp: async requestId =>
-      Boolean(
-        await OtpModel.findOneAndUpdate({ requestId, consumedAt: null }, { $set: { consumedAt: new Date() } }).lean()
-      ),
+    /**
+     * Uses an OTP exactly once: the record is deleted, as the reference backend deletes its OTP
+     * after a successful verify. Returns false if it was already used.
+     */
+    consumeOtp: async requestId => (await OtpModel.deleteOne({ requestId, consumedAt: null })).deletedCount === 1,
 
     createSession: async payload => withId((await SessionModel.create(payload)).toObject()),
     findSessionByHash: async tokenHash => withId(await SessionModel.findOne({ tokenHash }).lean()),
@@ -207,7 +207,8 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
     consumeOtp: async requestId => {
       const item = findOtp(requestId);
       if (!item || item.consumedAt) return false;
-      update(state.otps, [], item.id, { consumedAt: stamp() });
+      state.otps = state.otps.filter(entry => entry !== item);
+      persist();
       return true;
     },
 

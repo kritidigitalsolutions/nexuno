@@ -13,7 +13,7 @@ export default function SubscribedAccounts({ data, rows, query, onSearch, filter
   const [viewId, setViewId] = useState(null);
   const users = new Map(data.users.map(user => [user.id, user]));
   const plans = new Map(data.plans.map(plan => [plan.id, plan.name]));
-  const planName = row => plans.get(row.plan) || 'Unavailable';
+  const planName = row => plans.get(row.plan) || row.planName || 'Unavailable';
   const visibleRows = planFilter ? rows.filter(row => row.plan === planFilter) : rows;
   const view = viewId == null ? null : data.subscriptions.find(row => row.id === viewId);
   const columns = [
@@ -27,7 +27,7 @@ export default function SubscribedAccounts({ data, rows, query, onSearch, filter
     ['Renewal date', row => formatDate(row.renewal), 'user-column-detail user-joined'],
   ];
   const summary = view && [
-    ['Subscriber', users.get(view.user)?.name || 'Unknown user'],
+    ['Subscriber', users.get(view.user)?.name || view.userName || 'Unknown user'],
     ['Email', users.get(view.user)?.email || 'Not set'],
     ['Plan', <PlanBadge label={planName(view)} />],
     ['Status', <StateBadge state={view.state} />],
@@ -47,7 +47,7 @@ export default function SubscribedAccounts({ data, rows, query, onSearch, filter
       </div>}
       renderActions={row => <div className="row-actions user-account-actions" role="group" aria-label={'Subscription actions for ' + (row.name || row.id)}>
         <button type="button" className="icon-button" aria-label={'View subscription for ' + (row.name || row.id)} title="View subscription" onClick={() => setViewId(row.id)}><Icon name="eye" size={16} /></button>
-        <button type="button" className="icon-button" aria-label={'Edit subscription for ' + (row.name || row.id)} title="Edit subscription" onClick={() => onEdit(row)}><Icon name="edit" size={16} /></button>
+        {onEdit && <button type="button" className="icon-button" aria-label={'Edit subscription for ' + (row.name || row.id)} title="Edit subscription" onClick={() => onEdit(row)}><Icon name="edit" size={16} /></button>}
       </div>} />
     {view && <RecordForm title="Subscription details" variant="drawer" values={{}} fields={[]} readOnly onClose={() => setViewId(null)}>
       <dl className="viewer-drawer-fields op-wide">{summary.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

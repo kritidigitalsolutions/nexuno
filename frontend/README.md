@@ -1,6 +1,10 @@
 # Bhiyu Universum Studio
 
-Run `npm start` in this folder and open **Content Library → Upload content**. **Load demo title** fills the editor with test assets. The library also includes HLS and MP4 demo titles with a **Preview** action.
+Run `npm start` in this folder and open **Content Library → Upload content**. **Load demo title** fills the editor with test assets.
+
+When a backend address is known (`REACT_APP_STUDIO_API_URL`, `REACT_APP_API_BASE_URL`, or `http://localhost:8080/api` while running on localhost), the **Content Library** lists, saves and deletes the titles in the backend database (`/api/admin/titles`), asks once for the backend admin sign-in, and uploads local files through `POST /api/admin/uploads` when a title is saved. Only without a backend address does it show the HLS and MP4 demo titles stored in this browser.
+
+**Push Notifications** sends from the backend: **Send push** publishes the notification in the app's Notifications screen and pushes it (FCM) to the chosen audience's devices; **Push Notification Records** shows the delivery result and can send a published notification again.
 
 ## Uploading media
 

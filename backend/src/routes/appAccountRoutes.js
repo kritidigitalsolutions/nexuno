@@ -12,14 +12,15 @@ const bool = { type: 'boolean' };
 
 /**
  * My Space: plans and payments, billing history, notifications, preferences and account security.
- * Preferences, password and device token work with either store; plans, billing and notifications
- * need MongoDB.
+ * Preferences and password work with either store; plans, billing and notifications need MongoDB.
+ * Push device tokens are in routes/pushRoutes.js.
  */
 export function createAppAccountRoutes({
   subscriptionService,
   notificationService,
   preferencesService,
   libraryService,
+  pushService,
   userAuthService,
   guards,
   requireDatabase,
@@ -293,6 +294,53 @@ export function createAppAccountRoutes({
       }
     );
 
+    fastify.delete(
+      '/notifications/:id',
+      {
+        ...withDb,
+        schema: {
+          tags: NOTIFICATIONS,
+          summary: 'Delete a notification',
+          description:
+            'Removes the notification from this user\'s Notifications screen only (other users still see it). It no longer counts as unread.',
+          security,
+          params: { type: 'object', required: ['id'], properties: { id: objectId } },
+          response: { 200: okMessage, ...errors(401, 404) },
+        },
+      },
+      async request => {
+        await notificationService.remove(userId(request), request.params.id);
+        return { success: true, message: 'Notification deleted.' };
+      }
+    );
+
+    fastify.delete(
+      '/notifications',
+      {
+        ...withDb,
+        schema: {
+          tags: NOTIFICATIONS,
+          summary: 'Clear all notifications',
+          description:
+            'Deletes every notification on this user\'s Notifications screen (or only one filter chip with `type`). Notifications published later still appear.',
+          security,
+          querystring: {
+            type: 'object',
+            properties: { type: { type: 'string', enum: ['new_releases', 'episodes', 'subscriptions', 'offers', 'continue_watching'] } },
+          },
+          response: {
+            200: { type: 'object', properties: { success: bool, message: { type: 'string' }, data: { type: 'object', properties: { deleted: { type: 'integer' } } } } },
+            ...errors(400, 401),
+          },
+        },
+      },
+      async request => ({
+        success: true,
+        message: 'Notifications cleared.',
+        data: await notificationService.removeAll(userId(request), request.query),
+      })
+    );
+
     // Preferences
     fastify.get(
       '/preferences',
@@ -422,38 +470,19 @@ export function createAppAccountRoutes({
           tags: SETTINGS,
           summary: 'Delete Account',
           description:
-            'Privacy & Security → Delete Account. Signs out everywhere and deletes the account, My List, history and notification reads. Payment records are kept for accounting.',
+            'Privacy & Security → Delete Account. Signs out everywhere and deletes the account, My List, history, notification reads and push devices. Payment records are kept for accounting.',
           security,
           response: { 200: okMessage, ...errors(401) },
         },
       },
       async request => {
         const id = userId(request);
-        if (requireDatabase.isAvailable()) await libraryService.deleteUserData(id);
+        if (requireDatabase.isAvailable()) {
+          await libraryService.deleteUserData(id);
+          await pushService?.removeAllDevices(id);
+        }
         await userAuthService.deleteAccount(id);
         return { success: true, message: 'Your account has been deleted.' };
-      }
-    );
-
-    fastify.put(
-      '/device-token',
-      {
-        schema: {
-          tags: SETTINGS,
-          summary: 'Save device token',
-          description: 'Firebase Cloud Messaging token of this device, for push notifications. Send an empty string on logout.',
-          security,
-          body: {
-            type: 'object',
-            required: ['fcmToken'],
-            properties: { fcmToken: { type: 'string', maxLength: 4096 } },
-          },
-          response: { 200: okMessage, ...errors(400, 401) },
-        },
-      },
-      async request => {
-        await userAuthService.setDeviceToken(userId(request), request.body.fcmToken);
-        return { success: true, message: 'Device token saved.' };
       }
     );
   };

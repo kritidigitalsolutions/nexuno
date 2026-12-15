@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { RecordSaveError } from './components/AdminUi';
-import Directory from './pages/Directory';
+import LiveDirectory from './pages/LiveDirectory';
 import Plans from './pages/Plans';
 import Categories from './pages/Categories';
 import Notifications from './pages/Notifications';
@@ -14,7 +14,7 @@ import Banners from './pages/Banners';
 import './Management.css';
 
 const screens = {
-  'Categories': Categories, 'Users': Directory, 'Subscribed Users': Directory, 'Subscriptions': Plans,
+  'Categories': Categories, 'Users': LiveDirectory, 'Subscribed Users': LiveDirectory, 'Subscriptions': Plans,
   'Notifications': Notifications, 'Company Info': CompanyInfo,
   'Help & Support': Support, 'Settings': Settings,
   'Google AdMob': FeatureDrafts, 'Push Notifications': PushNotifications, 'Legal Policies': CompanyInfo,

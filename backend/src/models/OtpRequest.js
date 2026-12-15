@@ -14,7 +14,8 @@ const otpRequestSchema = new mongoose.Schema(
     email: { type: String },
     fullName: { type: String, default: '' },
     otpHash: { type: String, required: true },
-    // MongoDB removes the record one hour after the code expires.
+    // Deleted as soon as it is used (sign up, login, password reset or a resend); an unused code
+    // is removed by MongoDB one hour after it expires.
     expiresAt: { type: Date, required: true, expires: 3600 },
     attempts: { type: Number, default: 0 },
     lastSentAt: { type: Date, required: true },

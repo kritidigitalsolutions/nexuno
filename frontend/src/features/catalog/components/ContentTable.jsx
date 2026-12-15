@@ -23,7 +23,7 @@ function CatalogArtwork({ asset, type }) {
   </span>;
 }
 
-export default function ContentTable({ titles, categories = [], onEdit, onPreview, onView, onDelete, emptyAction, compact = false, emptyMessage = 'No titles match your filters.' }) {
+export default function ContentTable({ titles, categories = [], onEdit, onPreview, onView, onDelete, onPriority, emptyAction, compact = false, emptyMessage = 'No titles match your filters.' }) {
   if (!titles.length) {
     return <div className="empty">
       <p>{emptyMessage}</p>
@@ -33,7 +33,7 @@ export default function ContentTable({ titles, categories = [], onEdit, onPrevie
 
   const categoryById = Object.fromEntries(categories.map(category => [category.id, category.name]));
 
-  return <div className="table-scroll"><table><thead><tr><th scope="col">Title</th><th className="catalog-col-type" scope="col">Type</th>{compact && <th className="catalog-col-genre" scope="col">Genres</th>}<th className="catalog-col-language" scope="col">Language</th><th scope="col">Status</th><th className="catalog-col-updated" scope="col">Updated</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+  return <div className="table-scroll"><table><thead><tr><th scope="col">Title</th><th className="catalog-col-type" scope="col">Type</th>{compact && <th className="catalog-col-genre" scope="col">Genres</th>}<th className="catalog-col-language" scope="col">Language</th><th scope="col">Status</th>{onPriority && <th className="catalog-col-priority" scope="col">Priority</th>}<th className="catalog-col-updated" scope="col">Updated</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
     <tbody>{titles.map(title => {
       const thumb = title.assets?.thumbnail || title.assets?.poster || title.assets?.banner;
       const categoryName = categoryById[title.categoryId];
@@ -58,6 +58,11 @@ export default function ContentTable({ titles, categories = [], onEdit, onPrevie
         {compact && <td className="catalog-col-genre">{title.genre?.trim() ? <GenreBadge label={title.genre.trim()} /> : 'Not set'}</td>}
         <td className="catalog-col-language">{title.language}</td>
         <td><StatusBadge status={title.status} /> </td>
+        {onPriority && <td className="catalog-col-priority">
+          <button type="button" className="text-button catalog-priority" onClick={() => onPriority(title)}
+            aria-label={(title.priority ? `App priority ${title.priority}` : 'No app priority') + ' for ' + title.name + '. Change'}
+            title="Set app priority">{title.priority ? '#' + title.priority : 'Set'}</button>
+        </td>}
         <td className="catalog-col-updated">{dateLabel(title.date)}</td>
         <td>
           <div className={compact ? 'title-actions row-actions catalog-row-actions' : 'title-actions'}>

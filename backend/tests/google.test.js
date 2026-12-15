@@ -55,7 +55,8 @@ test('Continue with Google signs up a new user, then signs the same user in', as
   assert.equal(data.user.fullName, 'Anaya Sharma');
   assert.equal(data.user.hasPassword, false);
   assert.equal(data.user.googleLinked, true);
-  assert.ok(data.token && data.refreshToken);
+  // Access token in the body; the refresh token is the HttpOnly cookie only.
+  assert.ok(data.token && !data.refreshToken);
   assert.equal((await call('GET', '/api/app/profile', { token: data.token })).status, 200);
 
   const again = await call('POST', '/api/app/auth/google', { payload: { idToken: TOKEN_A } });

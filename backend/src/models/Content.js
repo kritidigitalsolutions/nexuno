@@ -66,7 +66,8 @@ const contentSchema = new mongoose.Schema(
     // Home hero banner: featured titles, lowest bannerPriority first.
     isFeatured: { type: Boolean, default: false },
     bannerPriority: { type: Number, default: 0 },
-    // Higher priority appears first in lists.
+    // Higher priority appears first in lists; 0 = none. The Studio shows it as "priority 1 = first"
+    // (services/adminCatalogService.js studioPriority).
     priority: { type: Number, default: 0 },
 
     media: {

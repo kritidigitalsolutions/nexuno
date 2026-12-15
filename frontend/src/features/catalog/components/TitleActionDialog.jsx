@@ -57,7 +57,7 @@ export default function TitleActionDialog({ kind, title, categories, onClose, on
   const fields = [
     ['Type', title.type], ['Genre', title.genre], ['Language', title.language],
     ['Category', categories.find(category => category.id === title.categoryId)?.name],
-    ['Access', title.access], ['Updated', title.date && dateLabel(title.date)],
+    ['Access', title.access], ['App priority', title.priority ? '#' + title.priority : 'None'], ['Updated', title.date && dateLabel(title.date)],
   ].filter(([, value]) => value);
   const content = <div className={deleting ? "modal-backdrop" : "modal-backdrop catalog-details-backdrop"} onClick={event => { if (event.target === event.currentTarget && !inFlight.current) onClose(); }}>
     <div ref={dialog} tabIndex={-1} className={deleting ? "modal-dialog catalog-action-dialog" : "modal-dialog catalog-action-dialog catalog-details-drawer"} role={deleting ? 'alertdialog' : 'dialog'}

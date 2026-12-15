@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js';
 import { AppUser } from '../models/AppUser.js';
+import { DeviceToken } from '../models/DeviceToken.js';
 import { CYCLE_DAYS, Plan, VIDEO_QUALITIES } from '../models/Plan.js';
 import { Subscription } from '../models/Subscription.js';
 import { isObjectId } from './subscriptionService.js';
@@ -32,7 +33,7 @@ export function formatAdminPlan(plan) {
   };
 }
 
-function formatAdminUser(user, subscription) {
+function formatAdminUser(user, subscription, pushDevices = 0) {
   return {
     id: String(user._id),
     accountId: user.accountId,
@@ -48,6 +49,9 @@ function formatAdminUser(user, subscription) {
     lastLoginAt: toIso(user.lastLoginAt),
     lastActiveAt: toIso(user.lastActiveAt),
     loginCount: user.loginCount || 0,
+    // Devices registered for push (FCM); fcmTokenUpdatedAt = when the latest one was last seen.
+    pushDevices,
+    fcmTokenUpdatedAt: toIso(user.fcmTokenUpdatedAt),
   };
 }
 
@@ -77,6 +81,12 @@ function formatAdminSubscription(row) {
  * Studio Panel membership pages: plans, users (block / unblock) and subscriptions (list, grant).
  */
 export function createAdminManagementService({ subscriptions, sessions, now = () => Date.now() }) {
+  /** Push devices per user id. */
+  async function countDevices(userIds) {
+    const rows = await DeviceToken.aggregate([{ $match: { user: { $in: userIds } } }, { $group: { _id: '$user', count: { $sum: 1 } } }]);
+    return new Map(rows.map(row => [String(row._id), row.count]));
+  }
+
   async function readPlan(body, existing) {
     const patch = {};
     if (body.name !== undefined) {
@@ -169,7 +179,13 @@ export function createAdminManagementService({ subscriptions, sessions, now = ()
         endDate: { $gt: new Date(now()) },
       }).lean();
       const byUser = new Map(active.map(row => [String(row.user), row]));
-      return { items: rows.map(row => formatAdminUser(row, byUser.get(String(row._id)))), total, page: Number(page) || 1, limit: size };
+      const devices = await countDevices(rows.map(row => row._id));
+      return {
+        items: rows.map(row => formatAdminUser(row, byUser.get(String(row._id)), devices.get(String(row._id)))),
+        total,
+        page: Number(page) || 1,
+        limit: size,
+      };
     },
 
     /** Block / Unblock. Suspending ends every session of the user. */
@@ -182,7 +198,7 @@ export function createAdminManagementService({ subscriptions, sessions, now = ()
         { new: true }
       ).lean();
       if (state === 'Suspended') await sessions.revokeAll('user', String(user._id));
-      return formatAdminUser(updated, await subscriptions.getActive(user._id));
+      return formatAdminUser(updated, await subscriptions.getActive(user._id), (await countDevices([user._id])).get(String(user._id)));
     },
 
     async listSubscriptions({ state, userId } = {}) {

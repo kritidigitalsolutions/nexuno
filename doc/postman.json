@@ -55,10 +55,6 @@
       "value": ""
     },
     {
-      "key": "refreshToken",
-      "value": ""
-    },
-    {
       "key": "firebaseIdToken",
       "value": ""
     },
@@ -73,6 +69,14 @@
     {
       "key": "bannerId",
       "value": ""
+    },
+    {
+      "key": "fcmToken",
+      "value": "fcm-token-from-FirebaseMessaging.getToken"
+    },
+    {
+      "key": "deviceId",
+      "value": "postman-device-1"
     }
   ],
   "event": [
@@ -114,30 +118,56 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
             },
-            "description": "Checks API server health and MongoDB connection status."
+            "description": "Checks API server health and MongoDB connection status.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [
             {
               "name": "200 OK",
               "originalRequest": {
                 "method": "GET",
-                "header": [{ "key": "Accept", "value": "application/json" }],
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
                 "url": {
                   "raw": "{{baseUrl}}/health",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["health"]
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"status\": \"ok\",\n  \"service\": \"bhiyu-backend\",\n  \"database\": \"connected\",\n  \"timestamp\": \"2026-12-07T06:18:00.000Z\"\n}"
             }
           ]
@@ -172,30 +202,58 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/app/terms-and-conditions",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "terms-and-conditions"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "terms-and-conditions"
+              ]
             },
-            "description": "Returns published Terms & Conditions: intro, numbered items (1-8), contactEmail, footer, and full body text."
+            "description": "Returns published Terms & Conditions: intro, numbered items (1-8), contactEmail, footer, and full body text.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [
             {
               "name": "200 OK — Terms & Conditions",
               "originalRequest": {
                 "method": "GET",
-                "header": [{ "key": "Accept", "value": "application/json" }],
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
                 "url": {
                   "raw": "{{baseUrl}}/app/terms-and-conditions",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["app", "terms-and-conditions"]
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "app",
+                    "terms-and-conditions"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"success\": true,\n  \"data\": {\n    \"title\": \"Terms & Conditions\",\n    \"intro\": \"By accessing or using Bhiyu Universum, you agree to the following terms:\",\n    \"items\": [\n      {\n        \"order\": 1,\n        \"title\": \"Account\",\n        \"text\": \"Provide accurate information and keep your login credentials secure.\"\n      },\n      {\n        \"order\": 2,\n        \"title\": \"Subscription\",\n        \"text\": \"Paid content requires an active subscription. Applicable charges and renewal terms will be displayed before payment.\"\n      },\n      {\n        \"order\": 3,\n        \"title\": \"Content Usage\",\n        \"text\": \"Movies, series and other content are for personal viewing only. Unauthorized copying or distribution is prohibited.\"\n      },\n      {\n        \"order\": 4,\n        \"title\": \"User Conduct\",\n        \"text\": \"Do not misuse, hack or disrupt the platform.\"\n      },\n      {\n        \"order\": 5,\n        \"title\": \"Privacy\",\n        \"text\": \"Your personal information will be handled according to our Privacy Policy.\"\n      },\n      {\n        \"order\": 6,\n        \"title\": \"Service Availability\",\n        \"text\": \"Content availability and streaming services may change due to technical or licensing requirements.\"\n      },\n      {\n        \"order\": 7,\n        \"title\": \"Account Termination\",\n        \"text\": \"Accounts violating these terms may be suspended or terminated.\"\n      },\n      {\n        \"order\": 8,\n        \"title\": \"Updates\",\n        \"text\": \"Bhiyu Universum LLP may update these terms when required.\"\n      }\n    ],\n    \"contactEmail\": \"support@bhiyuuniversum.com\",\n    \"footer\": \"By continuing to use Bhiyu Universum, you acknowledge and accept these Terms & Conditions.\",\n    \"body\": \"By accessing or using Bhiyu Universum, you agree to the following terms:\\n\\n1. Account: Provide accurate information and keep your login credentials secure.\\n\\n...\",\n    \"version\": \"1.0\",\n    \"effectiveDate\": \"2026-12-01\",\n    \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n  }\n}"
             }
           ]
@@ -229,11 +287,21 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/app/faqs",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "faqs"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "faqs"
+              ],
               "query": [
                 {
                   "key": "category",
@@ -249,24 +317,42 @@
                 }
               ]
             },
-            "description": "Returns all published FAQs ordered for the accordion list on the Help & Support screen."
+            "description": "Returns all published FAQs ordered for the accordion list on the Help & Support screen.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [
             {
               "name": "200 OK — FAQs",
               "originalRequest": {
                 "method": "GET",
-                "header": [{ "key": "Accept", "value": "application/json" }],
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
                 "url": {
                   "raw": "{{baseUrl}}/app/faqs",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["app", "faqs"]
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "app",
+                    "faqs"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": \"675401a1b2c3d4e5f6000001\",\n      \"order\": 1,\n      \"question\": \"How do I change my subscription?\",\n      \"answer\": \"Go to My Space > Subscription and choose the plan you want. Your new plan starts from the next billing cycle.\",\n      \"category\": \"Subscription & Payments\",\n      \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n    },\n    {\n      \"id\": \"675401a1b2c3d4e5f6000002\",\n      \"order\": 2,\n      \"question\": \"How do I download content?\",\n      \"answer\": \"When your plan and a title support downloads, tap the download icon on the title page and find it in Your Downloads.\",\n      \"category\": \"Playback Problem\",\n      \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n    }\n  ],\n  \"total\": 6\n}"
             }
           ]
@@ -293,11 +379,21 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/app/faqs?search=subscription",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "faqs"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "faqs"
+              ],
               "query": [
                 {
                   "key": "search",
@@ -305,7 +401,10 @@
                 }
               ]
             },
-            "description": "Filters published FAQs by keyword in question or answer."
+            "description": "Filters published FAQs by keyword in question or answer.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": []
         },
@@ -330,11 +429,21 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/app/faqs?category=Account%20%26%20Login",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "faqs"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "faqs"
+              ],
               "query": [
                 {
                   "key": "category",
@@ -342,7 +451,10 @@
                 }
               ]
             },
-            "description": "Filters published FAQs by category."
+            "description": "Filters published FAQs by category.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": []
         }
@@ -377,11 +489,21 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/app/help-support",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "help-support"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "help-support"
+              ],
               "query": [
                 {
                   "key": "category",
@@ -395,24 +517,42 @@
                 }
               ]
             },
-            "description": "Single endpoint for the Help & Support screen: returns the top card text ('How can we help you?'), supportEmail, issueTypes dropdown options, and published FAQs."
+            "description": "Single endpoint for the Help & Support screen: returns the top card text ('How can we help you?'), supportEmail, issueTypes dropdown options, and published FAQs.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [
             {
               "name": "200 OK — Help & Support Screen",
               "originalRequest": {
                 "method": "GET",
-                "header": [{ "key": "Accept", "value": "application/json" }],
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
                 "url": {
                   "raw": "{{baseUrl}}/app/help-support",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["app", "help-support"]
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "app",
+                    "help-support"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"success\": true,\n  \"data\": {\n    \"heading\": \"How can we help you?\",\n    \"subtitle\": \"Find answers to common questions or contact our support team\",\n    \"actionLabel\": \"Contact Support\",\n    \"supportEmail\": \"support@bhiyuuniversum.com\",\n    \"issueTypes\": [\n      \"Subscription & Payments\",\n      \"Playback Problem\",\n      \"Account & Login\",\n      \"Other\"\n    ],\n    \"faqs\": [\n      {\n        \"id\": \"675401a1b2c3d4e5f6000001\",\n        \"order\": 1,\n        \"question\": \"How do I change my subscription?\",\n        \"answer\": \"Go to My Space > Subscription and choose the plan you want. Your new plan starts from the next billing cycle.\",\n        \"category\": \"Subscription & Payments\",\n        \"updatedAt\": \"2026-12-07T06:00:00.000Z\"\n      }\n    ]\n  }\n}"
             }
           ]
@@ -441,8 +581,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -450,10 +596,18 @@
             },
             "url": {
               "raw": "{{baseUrl}}/app/help-support",
-              "host": ["{{baseUrl}}"],
-              "path": ["app", "help-support"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "help-support"
+              ]
             },
-            "description": "Called when a user taps 'Contact Support' and submits a help request."
+            "description": "Called when a user taps 'Contact Support' and submits a help request.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [
             {
@@ -461,8 +615,14 @@
               "originalRequest": {
                 "method": "POST",
                 "header": [
-                  { "key": "Accept", "value": "application/json" },
-                  { "key": "Content-Type", "value": "application/json" }
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
                 ],
                 "body": {
                   "mode": "raw",
@@ -470,14 +630,24 @@
                 },
                 "url": {
                   "raw": "{{baseUrl}}/app/help-support",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["app", "help-support"]
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "app",
+                    "help-support"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
               "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"success\": true,\n  \"message\": \"Your support request has been submitted.\",\n  \"data\": {\n    \"id\": \"675402b1b2c3d4e5f6000010\",\n    \"subject\": \"Playback stops midway\",\n    \"email\": \"user@example.com\",\n    \"type\": \"Playback Problem\",\n    \"message\": \"Video buffering every few minutes on mobile app.\",\n    \"state\": \"Open\",\n    \"createdAt\": \"2026-12-07T06:20:00.000Z\"\n  }\n}"
             }
           ]
@@ -497,7 +667,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('adminToken', d.token);"
+                  "if (d.token) { pm.collectionVariables.set('adminToken', d.token); if (pm.environment.has('adminToken')) pm.environment.set('adminToken', d.token); }"
                 ]
               }
             }
@@ -525,19 +695,17 @@
                 "login"
               ]
             },
-            "description": "Returns a token (saved as adminToken) and sets the admin session cookie."
+            "description": "Returns a token (saved as adminToken) and sets the admin session cookie.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
           "name": "Get Admin",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/auth/me",
               "host": [
@@ -547,6 +715,16 @@
                 "admin",
                 "auth",
                 "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
               ]
             }
           }
@@ -559,10 +737,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -580,19 +754,24 @@
                 "credentials"
               ]
             },
-            "description": "Leave newPassword empty to keep the password. New password: at least 8 characters."
+            "description": "Leave newPassword empty to keep the password. New password: at least 8 characters.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Admin Logout",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/auth/logout",
               "host": [
@@ -603,6 +782,16 @@
                 "auth",
                 "logout"
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         }
@@ -610,7 +799,7 @@
     },
     {
       "name": "06. User Auth",
-      "description": "Sign Up: Send OTP → Verify OTP → Create Password → Set Up Profile\nLogin: Send OTP → Verify OTP → Enter Password\nForgot Password: Login OTP → Verify OTP → Reset Password\n\nUse mobile (countryCode + mobile) or email in Send OTP / Verify OTP.\nOutside production the OTP comes back as devOtp and is saved as {{otp}}.\nPassword: at least 8 characters with letters, numbers and symbols.\nTokens: userToken (access, 1 hour) + refreshToken (30 days). On 401 TOKEN_EXPIRED call Refresh Token with Bearer {{refreshToken}}.",
+      "description": "Sign Up: Send OTP → Verify OTP → Create Password → Set Up Profile\nLogin: Send OTP → Verify OTP → Enter Password\nForgot Password: Login OTP → Verify OTP → Reset Password\n\nUse mobile (countryCode + mobile) or email in Send OTP / Verify OTP.\nOutside production the OTP comes back as devOtp and is saved as {{otp}}.\nPassword: at least 8 characters with letters, numbers and symbols.\nTokens: the response body has the access token `token` (saved as userToken, 7 days). The refresh token is the HttpOnly cookie bhiyu_refresh_token (30 days), which Postman keeps; on 401 TOKEN_EXPIRED run Refresh Token (No Auth, the cookie is sent automatically).",
       "item": [
         {
           "name": "Signup - Send OTP",
@@ -621,8 +810,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "// New mobile/email each run so sign up can be repeated.",
-                  "pm.collectionVariables.set('mobile', '9' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0'));",
-                  "pm.collectionVariables.set('email', 'user' + Date.now() + '@example.com');"
+                  "{ pm.collectionVariables.set('mobile', '9' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0')); if (pm.environment.has('mobile')) pm.environment.set('mobile', '9' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0')); }",
+                  "{ pm.collectionVariables.set('email', 'user' + Date.now() + '@example.com'); if (pm.environment.has('email')) pm.environment.set('email', 'user' + Date.now() + '@example.com'); }"
                 ]
               }
             },
@@ -632,7 +821,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.devOtp) pm.collectionVariables.set('otp', d.devOtp);"
+                  "if (d.devOtp) { pm.collectionVariables.set('otp', d.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', d.devOtp); }"
                 ]
               }
             }
@@ -660,7 +849,10 @@
                 "send-otp"
               ]
             },
-            "description": "Create your account → Send Sign Up OTP. Call again to resend (after 30 seconds).\nFor email use: { \"purpose\": \"signup\", \"fullName\": \"...\", \"email\": \"name@gmail.com\" }"
+            "description": "Create your account → Send Sign Up OTP. Call again to resend (after 30 seconds).\nFor email use: { \"purpose\": \"signup\", \"fullName\": \"...\", \"email\": \"name@gmail.com\" }",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -672,7 +864,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.verificationToken) pm.collectionVariables.set('verificationToken', d.verificationToken);"
+                  "if (d.verificationToken) { pm.collectionVariables.set('verificationToken', d.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', d.verificationToken); }"
                 ]
               }
             }
@@ -700,7 +892,10 @@
                 "verify-otp"
               ]
             },
-            "description": "Verify & Continue. Returns verificationToken for Create Password."
+            "description": "Verify & Continue. Returns verificationToken for Create Password. Returns `purpose` and `isNewUser` (true → Create Password, false → Enter Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. The OTP is deleted once used.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -712,8 +907,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
-                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                  "if (d.token) { pm.collectionVariables.set('userToken', d.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', d.token); }"
                 ]
               }
             }
@@ -728,7 +922,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}"
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/register",
@@ -741,7 +935,10 @@
                 "register"
               ]
             },
-            "description": "Create Password → Continue. Creates the account and returns userToken."
+            "description": "Create Password → Continue. Creates the account and returns userToken. Optional `fcmToken` (FirebaseMessaging.instance.getToken()), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login. The refresh token is not in the body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps and sends to Refresh Token.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -752,10 +949,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
             "body": {
@@ -773,7 +966,17 @@
                 "profile-setup"
               ]
             },
-            "description": "avatar: the `id` the user picked from 07. Avatars → App - Get Avatars ({{avatarId}}); built-in avatar-1 … avatar-6 also work. profileType: Personal | Kids | Family."
+            "description": "avatar: the `id` the user picked from 07. Avatars → App - Get Avatars ({{avatarId}}); built-in avatar-1 … avatar-6 also work. profileType: Personal | Kids | Family.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -785,7 +988,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.devOtp) pm.collectionVariables.set('otp', d.devOtp);"
+                  "if (d.devOtp) { pm.collectionVariables.set('otp', d.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', d.devOtp); }"
                 ]
               }
             }
@@ -813,7 +1016,10 @@
                 "send-otp"
               ]
             },
-            "description": "Login → Send Login OTP."
+            "description": "Login → Send Login OTP.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -825,7 +1031,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.verificationToken) pm.collectionVariables.set('verificationToken', d.verificationToken);"
+                  "if (d.verificationToken) { pm.collectionVariables.set('verificationToken', d.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', d.verificationToken); }"
                 ]
               }
             }
@@ -840,7 +1046,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}"
+              "raw": "{\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/verify-otp",
@@ -853,7 +1059,10 @@
                 "verify-otp"
               ]
             },
-            "description": "Returns verificationToken for Enter Password."
+            "description": "Returns verificationToken for Enter Password. Returns `purpose` and `isNewUser` (true → Create Password, false → Enter Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. The OTP is deleted once used.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -865,8 +1074,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
-                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                  "if (d.token) { pm.collectionVariables.set('userToken', d.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', d.token); }"
                 ]
               }
             }
@@ -881,7 +1089,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\"\n}"
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/login",
@@ -894,7 +1102,10 @@
                 "login"
               ]
             },
-            "description": "Enter Password → Sign In. Returns userToken."
+            "description": "Enter Password → Sign In. Returns `token` (saved as userToken). Optional `fcmToken` (FirebaseMessaging.instance.getToken()), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login. The refresh token is not in the body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps and sends to Refresh Token.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -906,8 +1117,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
-                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                  "if (d.token) { pm.collectionVariables.set('userToken', d.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', d.token); }"
                 ]
               }
             }
@@ -922,7 +1132,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\"\n}"
+              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/google",
@@ -935,7 +1145,10 @@
                 "google"
               ]
             },
-            "description": "Welcome → Continue with Google (sign in and sign up in one call). Sign in with Google in the app through Firebase Auth, then send the Firebase ID token (currentUser.getIdToken()) as idToken. Returns userToken + refreshToken; isNewUser true → new account, profileSetupRequired true → Set Up Profile."
+            "description": "Welcome → Continue with Google (sign in and sign up in one call). Sign in with Google in the app through Firebase Auth, then send the Firebase ID token (currentUser.getIdToken()) as idToken. Returns `token` (saved as userToken). + refresh cookie; isNewUser true → new account, profileSetupRequired true → Set Up Profile. Optional `fcmToken` (FirebaseMessaging.instance.getToken()), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login. The refresh token is not in the body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps and sends to Refresh Token.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -947,7 +1160,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.devOtp) pm.collectionVariables.set('otp', d.devOtp);"
+                  "if (d.devOtp) { pm.collectionVariables.set('otp', d.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', d.devOtp); }"
                 ]
               }
             }
@@ -975,7 +1188,10 @@
                 "send-otp"
               ]
             },
-            "description": "Forgot Password uses the login OTP."
+            "description": "Forgot Password uses the login OTP.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -987,7 +1203,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.verificationToken) pm.collectionVariables.set('verificationToken', d.verificationToken);"
+                  "if (d.verificationToken) { pm.collectionVariables.set('verificationToken', d.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', d.verificationToken); }"
                 ]
               }
             }
@@ -1002,7 +1218,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}"
+              "raw": "{\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/verify-otp",
@@ -1014,6 +1230,10 @@
                 "auth",
                 "verify-otp"
               ]
+            },
+            "description": " Returns `purpose` and `isNewUser` (true → Create Password, false → Enter Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. The OTP is deleted once used.",
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -1026,8 +1246,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
-                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                  "if (d.token) { pm.collectionVariables.set('userToken', d.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', d.token); }"
                 ]
               }
             }
@@ -1042,7 +1261,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}"
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/app/auth/reset-password",
@@ -1055,19 +1274,17 @@
                 "reset-password"
               ]
             },
-            "description": "Sets a new password, signs out other devices and returns userToken."
+            "description": "Sets a new password, signs out other devices and returns userToken. Optional `fcmToken` (FirebaseMessaging.instance.getToken()), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login. The refresh token is not in the body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps and sends to Refresh Token.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
           "name": "Get Profile",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/app/profile",
               "host": [
@@ -1078,7 +1295,17 @@
                 "profile"
               ]
             },
-            "description": "Account ID, name, email, mobile, country and profile (avatar, profile name, date of birth)."
+            "description": "Account ID, name, email, mobile, country and profile (avatar, profile name, date of birth).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1089,10 +1316,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
             "body": {
@@ -1109,7 +1332,17 @@
                 "profile"
               ]
             },
-            "description": "One API for Edit Profile (Save Changes) and Update Information. Send only the fields that changed. avatar: avatar-1 … avatar-6, country: India | United States | United Kingdom, dateOfBirth: YYYY-MM-DD."
+            "description": "One API for Edit Profile (Save Changes) and Update Information. Send only the fields that changed. avatar: avatar-1 … avatar-6, country: India | United States | United Kingdom, dateOfBirth: YYYY-MM-DD.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1121,20 +1354,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "const d = pm.response.json().data || {};",
-                  "if (d.token) pm.collectionVariables.set('userToken', d.token);",
-                  "if (d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                  "if (d.token) { pm.collectionVariables.set('userToken', d.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', d.token); }"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{refreshToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/app/auth/refresh-token",
               "host": [
@@ -1146,7 +1373,10 @@
                 "refresh-token"
               ]
             },
-            "description": "Send the refresh token as Bearer (no body). Call when an API returns 401 TOKEN_EXPIRED (access token lasts 1 hour). Returns a new token and a new refreshToken (30 days); save both — the old refreshToken stops working."
+            "description": "When a call returns `401 TOKEN_EXPIRED`. No body, No Auth: the HttpOnly `bhiyu_refresh_token` cookie set by login / sign up is sent by Postman automatically. Returns the new access token in `token` (saved as {{userToken}}) and sets a new refresh cookie; the old one stops working. `401 REFRESH_TOKEN_REQUIRED` → log in first.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -1155,8 +1385,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
@@ -1170,7 +1400,26 @@
                 "logout"
               ]
             },
-            "description": "Ends the session. Bearer can be the access token or the refresh token."
+            "description": "Ends the session and clears the refresh cookie. Bearer = access token (the refresh cookie alone also works after the access token has expired). Optional `fcmToken`: this phone stops getting push notifications (the reference backend's logout clears the token).",
+            "body": {
+              "mode": "raw",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              },
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]
@@ -1191,7 +1440,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const json = pm.response.json();",
-                  "if (json.data && json.data.id) pm.collectionVariables.set('avatarId', json.data.id);"
+                  "if (json.data && json.data.id) { pm.collectionVariables.set('avatarId', json.data.id); if (pm.environment.has('avatarId')) pm.environment.set('avatarId', json.data.id); }"
                 ]
               }
             }
@@ -1202,10 +1451,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1222,7 +1467,17 @@
                 "avatars"
               ]
             },
-            "description": "\"Add avatar\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 5 MB). category: General | Kids | Featured; status: Draft | Published (only Published show in the app)."
+            "description": "\"Add avatar\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 5 MB). category: General | Kids | Featured; status: Draft | Published (only Published show in the app).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1233,10 +1488,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1253,19 +1504,24 @@
                 "avatars"
               ]
             },
-            "description": "\"Add avatar\" with an HTTPS artwork link instead of an upload."
+            "description": "\"Add avatar\" with an HTTPS artwork link instead of an upload.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Admin - List Avatars",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/avatars",
               "host": [
@@ -1276,7 +1532,17 @@
                 "avatars"
               ]
             },
-            "description": "Every avatar, drafts included."
+            "description": "Every avatar, drafts included.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1287,10 +1553,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1308,7 +1570,17 @@
                 "{{avatarId}}"
               ]
             },
-            "description": "Send only what changed. A new `image` or `imageUrl` replaces the artwork (profiles using it get the new image)."
+            "description": "Send only what changed. A new `image` or `imageUrl` replaces the artwork (profiles using it get the new image).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1323,7 +1595,7 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const list = pm.response.json().data || [];",
-                  "if (list.length) pm.collectionVariables.set('avatarId', list[0].id);"
+                  "if (list.length) { pm.collectionVariables.set('avatarId', list[0].id); if (pm.environment.has('avatarId')) pm.environment.set('avatarId', list[0].id); }"
                 ]
               }
             }
@@ -1341,7 +1613,10 @@
                 "avatars"
               ]
             },
-            "description": "Avatar picker on Set up your profile / Edit Profile: Published avatars in order, each `{ id, name, category, imageUrl }`. No token needed. Optional `?category=Kids`."
+            "description": "Avatar picker on Set up your profile / Edit Profile: Published avatars in order, each `{ id, name, category, imageUrl }`. No token needed. Optional `?category=Kids`.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -1352,10 +1627,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
               }
             ],
             "body": {
@@ -1372,19 +1643,24 @@
                 "profile"
               ]
             },
-            "description": "Saves the avatar the user picked (same API as Edit Profile). The response has `profile.avatar` (id) and `profile.avatarUrl` (image). For a new account, send `avatar` in Set Up Profile instead."
+            "description": "Saves the avatar the user picked (same API as Edit Profile). The response has `profile.avatar` (id) and `profile.avatarUrl` (image). For a new account, send `avatar` in Set Up Profile instead.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Admin - Delete Avatar",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/avatars/{{avatarId}}",
               "host": [
@@ -1396,7 +1672,17 @@
                 "{{avatarId}}"
               ]
             },
-            "description": "Deletes the avatar; profiles using it go back to no avatar."
+            "description": "Deletes the avatar; profiles using it go back to no avatar.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]
@@ -1417,19 +1703,14 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const list = pm.response.json().data || [];",
-                  "if (list.length) pm.collectionVariables.set('contentId', list[0].id);"
+                  "if (list.length) { pm.collectionVariables.set('contentId', list[0].id); if (pm.environment.has('contentId')) pm.environment.set('contentId', list[0].id); }"
                 ]
               }
             }
           ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/titles",
               "host": [
@@ -1440,7 +1721,17 @@
                 "titles"
               ]
             },
-            "description": "Titles a banner can open. Saves the first one's id as {{contentId}}."
+            "description": "Titles a banner can open. Saves the first one's id as {{contentId}}.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1455,7 +1746,7 @@
                   "  pm.response.to.have.status(201);",
                   "});",
                   "const json = pm.response.json();",
-                  "if (json.data && json.data.id) pm.collectionVariables.set('bannerId', json.data.id);"
+                  "if (json.data && json.data.id) { pm.collectionVariables.set('bannerId', json.data.id); if (pm.environment.has('bannerId')) pm.environment.set('bannerId', json.data.id); }"
                 ]
               }
             }
@@ -1466,10 +1757,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1486,7 +1773,17 @@
                 "banners"
               ]
             },
-            "description": "\"Add banner\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 10 MB). Tap opens the title {{contentId}}. priority 1 = first (the others move down). status: Draft | Published."
+            "description": "\"Add banner\" with an uploaded file. `image` = data URL or base64 of a PNG, JPG, WebP or AVIF (up to 10 MB). Tap opens the title {{contentId}}. priority 1 = first (the others move down). status: Draft | Published.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1497,10 +1794,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1517,19 +1810,24 @@
                 "banners"
               ]
             },
-            "description": "Artwork by HTTPS link; tap opens a web page. Use `linkType: none` for a banner without a tap action."
+            "description": "Artwork by HTTPS link; tap opens a web page. Use `linkType: none` for a banner without a tap action.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Admin - List Banners",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/banners",
               "host": [
@@ -1540,7 +1838,17 @@
                 "banners"
               ]
             },
-            "description": "Every banner, drafts included, in carousel order (`priority`)."
+            "description": "Every banner, drafts included, in carousel order (`priority`).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1551,10 +1859,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
               }
             ],
             "body": {
@@ -1572,7 +1876,17 @@
                 "{{bannerId}}"
               ]
             },
-            "description": "Send only what changed: `priority` moves it; `linkType` / `contentId` / `linkUrl` change the tap action; `image` or `imageUrl` replaces the artwork."
+            "description": "Send only what changed: `priority` moves it; `linkType` / `contentId` / `linkUrl` change the tap action; `image` or `imageUrl` replaces the artwork.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -1590,19 +1904,17 @@
                 "banners"
               ]
             },
-            "description": "Home carousel: Published banners in order, each `{ id, title, headline, imageUrl, action }`. No token needed. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing."
+            "description": "Home carousel: Published banners in order, each `{ id, title, headline, imageUrl, action }`. No token needed. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
           "name": "Admin - Delete Banner",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/banners/{{bannerId}}",
               "host": [
@@ -1614,7 +1926,367 @@
                 "{{bannerId}}"
               ]
             },
-            "description": "Deletes the banner and its image; the others close the gap."
+            "description": "Deletes the banner and its image; the others close the gap.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Push Notifications (FCM)",
+      "description": "The FCM token is created in the app by the Firebase Messaging SDK (`FirebaseMessaging.instance.getToken()`, again on `onTokenRefresh`) — the server cannot generate it. Send it after login / sign up (or in the login, register, reset-password and google bodies). The latest token is shown on the user (`app_users.fcmToken`, `fcmTokenUpdatedAt`); every device is in `device_tokens`. Run 06. User Auth first (userToken) and 05. Admin Auth (adminToken).",
+      "item": [
+        {
+          "name": "Connect FCM Token (PATCH, reference path)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "fcm-token"
+              ]
+            },
+            "description": "The reference backend's `router.patch(\"/fcm-token\", isAuth, saveFcmToken)`. Token as `fcmToken`, `fcm_token` or `token`. Answers `FCM token connected to user successfully` with `data.userId` and `data.hasFcmToken`. `400 FCM_TOKEN_REQUIRED` without a token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Connect FCM Token (POST, reference path)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "fcm-token"
+              ]
+            },
+            "description": "Same as PATCH (the reference backend's `router.post(\"/fcm-token\", ...)`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcm_token\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Connect FCM Token (app path)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/app/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "fcm-token"
+              ]
+            },
+            "description": "Same API under /api/app; POST works too.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register Device Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Same as Connect FCM Token with `fcmToken` only. Up to 10 devices per account; a token signed in on another account moves to it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Devices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/app/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "devices"
+              ]
+            },
+            "description": "Devices registered for push (tokens are never returned).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin - Users (push devices)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?q={{mobile}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{mobile}}"
+                }
+              ]
+            },
+            "description": "Studio Panel → Users: each viewer has `pushDevices` and `fcmTokenUpdatedAt`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin - Push Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/push/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "push",
+                "status"
+              ]
+            },
+            "description": "`configured: false` → no Firebase service account, no pushes are sent.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin - Send Test Push",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/push/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "push",
+                "test"
+              ]
+            },
+            "description": "To one raw `fcmToken`, or to every device of a viewer with `userId` instead. A real token from the app shows the notification on the phone; a placeholder gives `failureCount: 1`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"title\": \"Bhiyu test\",\n  \"body\": \"Push notifications work.\",\n  \"data\": {\n    \"screen\": \"home\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove FCM Token (before logout)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Or send `fcmToken` in Logout. Delete Account removes every device.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]

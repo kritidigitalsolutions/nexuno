@@ -60,7 +60,14 @@ export function createSessionService(store, { jwt, now = () => Date.now() } = {}
     async resolve(subjectType, token) {
       if (!token) return null;
       const verified = jwt.verify(token);
-      if (!verified) return null;
+      if (!verified) {
+        // Signed with an earlier JWT_SECRET (a restart without JWT_SECRET, or a changed secret).
+        // The stored hash proves this server issued it, so let the app use its refresh token
+        // (401 TOKEN_EXPIRED) instead of signing the user out.
+        const session = await findSession(subjectType, token, jwt.decode?.(token));
+        const refreshable = session?.refreshTokenHash && new Date(session.refreshExpiresAt).getTime() > now();
+        return refreshable ? { accessExpired: true } : null;
+      }
       const session = await findSession(subjectType, token, verified.expired ? verified.payload : verified);
       if (!session) return null;
       if (new Date(session.purgeAt ?? session.expiresAt).getTime() <= now()) {

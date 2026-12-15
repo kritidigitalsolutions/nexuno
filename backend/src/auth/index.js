@@ -8,7 +8,8 @@ import { createConsoleOtpSender, createOtpRouter, createSmtpEmailSender } from '
 import { createSessionService } from './sessions.js';
 
 export const DEFAULT_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-export const DEFAULT_USER_ACCESS_TTL_MS = 60 * 60 * 1000;
+// 7 days, as the reference backend's JWT_EXPIRE; the refresh token then keeps the user signed in.
+export const DEFAULT_USER_ACCESS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_USER_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**

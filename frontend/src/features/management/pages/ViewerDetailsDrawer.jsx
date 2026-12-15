@@ -86,7 +86,7 @@ function ActivityList({ group, entries, titles, onRemove }) {
   </section>;
 }
 
-export default function ViewerDetailsDrawer({ account, data, titles, commit, onEdit, onClose }) {
+export default function ViewerDetailsDrawer({ account, data, titles, commit, onEdit, onClose, live = false }) {
   const dialog = useRef(null);
   const heading = useRef(null);
   const body = useRef(null);
@@ -95,7 +95,8 @@ export default function ViewerDetailsDrawer({ account, data, titles, commit, onE
   const [removal, setRemoval] = useState(null);
   const provided = data.viewerActivity && Object.hasOwn(data.viewerActivity, account.id) ? data.viewerActivity[account.id] : null;
   const entriesFor = key => {
-    const entries = provided?.[key] ?? (isDemo ? viewerActivityDemo[account.id]?.[key] ?? [] : null);
+    // Live viewers: activity is not connected yet (null), never the demo fixtures.
+    const entries = provided?.[key] ?? (isDemo && !live ? viewerActivityDemo[account.id]?.[key] ?? [] : null);
     return Array.isArray(entries) ? entries.filter(entry => entry && (entry.titleId || entry.title)) : null;
   };
   const titleById = new Map(titles.map(title => [title.id, title]));
@@ -151,18 +152,22 @@ export default function ViewerDetailsDrawer({ account, data, titles, commit, onE
           <section aria-label="Profile information">
             <h3>Profile information</h3>
             <dl className="viewer-drawer-fields">
-              <div><dt>Account ID</dt><dd>{account.id}</dd></div>
+              <div><dt>Account ID</dt><dd>{account.accountId || account.id}</dd></div>
+              {account.mobile && <div><dt>Mobile</dt><dd>{account.mobile}</dd></div>}
+              {live && <div><dt>Last login</dt><dd>{safeDate(account.lastLoginAt)}</dd></div>}
+              {live && <div><dt>Push notifications</dt><dd>{account.pushDevices
+                ? `${account.pushDevices} ${account.pushDevices === 1 ? 'device' : 'devices'} registered` : 'No device registered'}</dd></div>}
               <div><dt>Joined</dt><dd>{safeDate(account.joined)}</dd></div>
               <div><dt>Preferred language</dt><dd>{account.language || 'Not set'}</dd></div>
             </dl>
           </section>
           <ViewerSubscription accountId={account.id} data={data} details />
         </> : <ActivityList key={section} group={group} entries={entriesFor(section)} titles={titleById}
-          onRemove={isDemo ? setRemoval : undefined} />}
+          onRemove={isDemo && !live ? setRemoval : undefined} />}
       </div>
       <footer className="viewer-drawer-footer">
         <button type="button" className="button secondary" onClick={onClose}>Close</button>
-        <button type="button" className="button primary" onClick={onEdit}>Edit user</button>
+        {onEdit && <button type="button" className="button primary" onClick={onEdit}>Edit user</button>}
       </footer>
     </div>
   </dialog>, document.body)}

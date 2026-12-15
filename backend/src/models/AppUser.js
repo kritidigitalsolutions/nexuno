@@ -41,8 +41,10 @@ const appUserSchema = new mongoose.Schema(
     // Activity, as in the reference backend (throttled updates from the auth guard).
     lastActiveAt: { type: Date, default: null },
     loginCount: { type: Number, default: 0 },
-    // Firebase Cloud Messaging device token for push notifications.
+    // Latest FCM token of the user's devices, as in the reference backend (fcmToken /
+    // fcmTokenUpdatedAt). Every device is in device_tokens (models/DeviceToken.js); pushes use that.
     fcmToken: { type: String, default: '' },
+    fcmTokenUpdatedAt: { type: Date, default: null },
 
     // Playback, notification, language and parental-control settings from My Space. Stored as one
     // object; missing keys take the defaults in services/preferencesService.js.

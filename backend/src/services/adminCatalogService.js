@@ -16,6 +16,21 @@ const VIDEO_FORMATS = ['auto', 'hls', 'dash', 'file'];
 const fromLabel = (labels, value) => Object.keys(labels).find(key => labels[key] === value || key === value);
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
+
+/**
+ * Studio priority 1 is shown first. Content.priority is sorted "higher first" (0 = none), so a
+ * Studio priority p is stored as PRIORITY_BASE - p: 1 → 9999, 2 → 9998 … and none stays 0.
+ */
+const PRIORITY_BASE = 10000;
+export const studioPriority = stored => (stored > 0 && stored < PRIORITY_BASE ? PRIORITY_BASE - stored : null);
+function storedPriority(value) {
+  if (value === undefined || value === null || value === '' || Number(value) === 0) return 0;
+  const priority = Number(value);
+  if (!Number.isInteger(priority) || priority < 1 || priority >= PRIORITY_BASE) {
+    throw new ValidationError(`Priority must be a whole number from 1 to ${PRIORITY_BASE - 1}, or empty for no priority.`, 'INVALID_PRIORITY');
+  }
+  return PRIORITY_BASE - priority;
+}
 const toDay = value => (value ? new Date(value).toISOString().slice(0, 10) : '');
 const list = value => (Array.isArray(value) ? value : String(value || '').split(','))
   .map(item => String(item).trim())
@@ -66,6 +81,8 @@ export function toAdminTitle(content, episodes = []) {
     territories: (content.territories || []).join(', '),
     featured: Boolean(content.isFeatured),
     bannerPriority: content.bannerPriority || 0,
+    priority: studioPriority(content.priority),
+    date: toIso(content.updatedAt)?.slice(0, 10) ?? '',
     assets: {
       main: assetOut(content.media?.video),
       trailer: assetOut(content.media?.trailer),
@@ -204,6 +221,7 @@ async function readTitle(input, now) {
       territories: list(input.territories),
       isFeatured: Boolean(input.featured),
       bannerPriority: Number(input.bannerPriority) || 0,
+      priority: storedPriority(input.priority),
       media: {
         video: type === 'series' ? null : assetIn(assets.main, 'Main video', 'video'),
         trailer: assetIn(assets.trailer, 'Trailer', 'video'),

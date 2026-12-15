@@ -8,7 +8,8 @@ import SubscribedAccounts from './SubscribedAccounts';
 import ViewerSubscription from './ViewerSubscription';
 import ViewerPlanEditor from './ViewerPlanEditor';
 
-export default function Directory({ data, commit, titles = [], subscriptions = false }) {
+/** `live`: viewers from the backend (LiveDirectory) — Block / Unblock only, no local edits. */
+export default function Directory({ data, commit, titles = [], subscriptions = false, live = false, status = null }) {
   const editor = useDraft();
   const [planEditor, setPlanEditor] = useState(null);
   const [query, setQuery] = useState('');
@@ -19,8 +20,8 @@ export default function Directory({ data, commit, titles = [], subscriptions = f
   const byUser = Object.fromEntries(data.users.map(user => [user.id, user]));
   const byPlan = Object.fromEntries(data.plans.map(plan => [plan.id, plan]));
   const rows = data[group].filter(row => (filter === 'All' || row.state === filter) &&
-    matches(query, subscriptions ? [byUser[row.user]?.name, byUser[row.user]?.email, byPlan[row.plan]?.name] : [row.name, row.email, row.language]))
-    .map(row => subscriptions ? { ...row, name: byUser[row.user]?.name } : row);
+    matches(query, subscriptions ? [byUser[row.user]?.name, byUser[row.user]?.email, byPlan[row.plan]?.name ?? row.planName] : [row.name, row.email, row.mobile, row.accountId, row.language]))
+    .map(row => subscriptions ? { ...row, name: byUser[row.user]?.name ?? row.userName } : row);
 
   function open(row) { setError(''); editor.open(row); }
   async function save(values) {
@@ -56,9 +57,10 @@ export default function Directory({ data, commit, titles = [], subscriptions = f
     ['language', 'Preferred language', preferenceLanguages, true], ['state', 'Account status', states, true],
   ];
   return <>
-    <Header title={subscriptions ? 'Subscribed Users' : 'Users'} description={subscriptions ? 'Review plan assignments, renewal dates, and subscription status.' : (isDemo ? 'Manage viewer profiles, subscriptions, and demo account access.' : 'Find viewer accounts and manage their account status.')}
+    <Header title={subscriptions ? 'Subscribed Users' : 'Users'} description={subscriptions ? 'Review plan assignments, renewal dates, and subscription status.' : (isDemo && !live ? 'Manage viewer profiles, subscriptions, and demo account access.' : 'Find viewer accounts and manage their account status.')}
     />
     <StatBar items={[[subscriptions ? 'Subscriptions' : 'Accounts', data[group].length, subscriptions ? 'member' : 'people'], ['Active', counts(data[group], 'Active'), 'check'], [subscriptions ? 'Pending' : 'Suspended', counts(data[group], subscriptions ? 'Pending' : 'Suspended'), subscriptions ? 'clock' : 'close']]} />
+    {status}
     {error && !editor.draft && <p className="editor-feedback" role="alert">{error}</p>}
     {editor.draft && <RecordForm title={subscriptions ? (editor.draft.id ? 'Edit subscription' : 'Add subscription') : 'Edit user'}
       variant="drawer"
@@ -71,6 +73,6 @@ export default function Directory({ data, commit, titles = [], subscriptions = f
     {isDemo && !subscriptions && editor.draft && planEditor && <ViewerPlanEditor account={editor.draft} data={data}
       subscription={planEditor.subscription} commit={commit} onClose={() => setPlanEditor(null)} />}
     {subscriptions ? <SubscribedAccounts data={data} rows={rows} query={query} onSearch={setQuery}
-      filter={filter} onFilter={setFilter} states={states} onEdit={open} /> : <UserAccounts titles={titles} data={data} rows={rows} query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} onEdit={open} commit={commit} />}
+      filter={filter} onFilter={setFilter} states={states} onEdit={live ? undefined : open} /> : <UserAccounts titles={titles} data={data} rows={rows} query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} onEdit={live ? undefined : open} commit={commit} live={live} />}
   </>;
 }

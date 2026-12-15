@@ -233,8 +233,8 @@ test('GET and POST /api/app/help-support serve Help & Support screen data and cr
 test('doc/postman.json is valid and every request succeeds against the app', async t => {
   const collection = JSON.parse(readFileSync(postmanPath, 'utf8'));
   assert.equal(collection.info.schema, 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
-  // Auth folders are replayed in auth.test.js; Avatars and Banners (need MongoDB) in their own tests.
-  const supportFolders = collection.item.filter(folder => !/Auth|Avatars|Banners/.test(folder.name));
+  // Auth folders are replayed in auth.test.js; Avatars, Banners and Push (need MongoDB) in their own tests.
+  const supportFolders = collection.item.filter(folder => !/Auth|Avatars|Banners|Push/.test(folder.name));
   assert.equal(supportFolders.length, 4);
 
   const models = createInMemoryModels();

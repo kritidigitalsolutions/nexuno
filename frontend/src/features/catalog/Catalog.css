@@ -88,6 +88,8 @@
 .catalog-poster { color: var(--subtle); background: var(--surface-deep); }
 .catalog-library .catalog-row-actions { display: grid; grid-template-columns: repeat(4, var(--row-action-size)); }
 .catalog-action-dialog { max-width: 520px; }
+.catalog-library th.catalog-col-priority { width: 9%; }
+.catalog-priority { min-height: 44px; font-variant-numeric: tabular-nums; font-weight: 700; }
 .catalog-action-dialog .modal-header .status { margin-top: 5px; }
 .catalog-title-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 14px 0; }
 .catalog-title-details > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-deep); }
