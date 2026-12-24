@@ -1,7 +1,7 @@
 import { requestFrom, studioApiUrl } from 'shared/api/client';
 
 /**
- * Studio pages that already save to the Bhiyu backend (Avatars, Banners) while the rest of the
+ * Studio pages that already save to the Nexuno backend (Avatars, Banners) while the rest of the
  * Studio runs as the local demo. Responses are `{ success, data }`; these helpers return `data`.
  */
 export const backendUrl = studioApiUrl;

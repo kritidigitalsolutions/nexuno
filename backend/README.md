@@ -1,4 +1,4 @@
-# Bhiyu Universum Backend API
+# Nexuno Backend API
 
 Node.js + Fastify + MongoDB (Mongoose) backend providing **admin and app-user authentication** and app APIs for **Terms & Conditions**, **FAQs**, and **Help & Support**.
 

@@ -41,9 +41,9 @@ const TERMS_ITEMS = [
   },
 ];
 
-const TERMS_INTRO = 'By accessing or using Bhiyu Universum, you agree to the following terms:';
+const TERMS_INTRO = 'By accessing or using Nexuno, you agree to the following terms:';
 const TERMS_CONTACT = 'support@bhiyuuniversum.com';
-const TERMS_FOOTER = 'By continuing to use Bhiyu Universum, you acknowledge and accept these Terms & Conditions.';
+const TERMS_FOOTER = 'By continuing to use Nexuno, you acknowledge and accept these Terms & Conditions.';
 
 export const DEFAULT_TERMS_AND_CONDITIONS = {
   key: 'default',

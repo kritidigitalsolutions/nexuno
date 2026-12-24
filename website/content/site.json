@@ -1,0 +1,42 @@
+{
+  "apiBaseUrl": "",
+  "policiesApproved": false,
+  "company": {
+    "name": "Nexuno",
+    "legalName": "Bhiyu Universum LLP",
+    "email": "support@bhiyuuniversum.com",
+    "summary": "Nexuno is a streaming app for movies, web series and originals, run by Bhiyu Universum LLP.",
+    "website": "",
+    "phone": "",
+    "supportHours": "",
+    "address": "",
+    "llpin": "",
+    "gstin": "",
+    "grievanceName": "",
+    "grievanceEmail": "",
+    "grievancePhone": "",
+    "selfRegulatoryBody": "",
+    "courtCity": "",
+    "effectiveDate": ""
+  },
+  "links": { "googlePlay": "", "appStore": "", "instagram": "", "youtube": "", "facebook": "" },
+  "taxPercent": 18,
+  "plans": [
+    { "name": "Basic", "price": 149, "for": "For one person", "quality": "720p HD", "screens": 1, "devices": 1, "downloads": false, "kids": false },
+    { "name": "Premium", "price": 299, "for": "For watching on several devices", "quality": "1080p Full HD", "screens": 2, "devices": 3, "downloads": true, "kids": false },
+    { "name": "Family", "price": 449, "for": "For the whole home", "quality": "4K Ultra HD", "screens": 4, "devices": 6, "downloads": true, "kids": true }
+  ],
+  "faqs": [
+    { "id": "w1", "type": "Other", "question": "What is Nexuno?", "answer": "Nexuno is a streaming app for movies, web series and originals. It is run by Bhiyu Universum LLP." },
+    { "id": "w2", "type": "Account & Login", "question": "How do I create an account?", "answer": "Open the app, choose Sign Up and continue with your mobile number, your email address or your Google account. For mobile and email we send a 4-digit code to confirm it is you." },
+    { "id": "w3", "type": "Subscription & Payments", "question": "Will my plan renew automatically?", "answer": "No. Each payment covers 30 days. When the 30 days end, your plan stops and nothing more is charged. To keep watching paid titles, buy a plan again from My Space > Subscription Plans." },
+    { "id": "w4", "type": "Subscription & Payments", "question": "How do I change my plan?", "answer": "Go to My Space > Subscription Plans, choose another plan and pay for it. The new plan starts straight away and replaces the current one. Days left on the old plan are not carried over, so the best time to switch is near the end of your 30 days." },
+    { "id": "w5", "type": "Subscription & Payments", "question": "Which payment methods can I use?", "answer": "UPI, credit or debit card, and net banking. Payments are handled by Razorpay. GST is added to the plan price, and you see the full amount before you pay." },
+    { "id": "w6", "type": "Subscription & Payments", "question": "I paid, but my plan is not active. What should I do?", "answer": "Check My Space > Billing & Transactions first. If the payment is not there, or it is marked failed but money left your account, write to us with the payment date, the amount and the UPI or bank reference number. Never send us your card number, PIN or OTP." },
+    { "id": "w7", "type": "Playback Problem", "question": "How do I download a title?", "answer": "Downloads are included in the Premium and Family plans. If a title can be downloaded, you will see a Download button in the player. Your saved titles are in My Space > Your Downloads." },
+    { "id": "w8", "type": "Playback Problem", "question": "The video keeps stopping. How can I fix it?", "answer": "Check your internet connection, then lower the video quality in the player or turn on Data Saver in My Space > Playback Preferences. If it still stops, contact us and tell us the title, your phone model and the time it happened." },
+    { "id": "w9", "type": "Account & Login", "question": "How do I control what my children watch?", "answer": "Go to My Space > Parental Controls. You can set the highest age rating allowed, ask for a 4-digit PIN before mature titles and lock the kids profile." },
+    { "id": "w10", "type": "Account & Login", "question": "I forgot my password. How do I reset it?", "answer": "On the login screen, enter your mobile number or email address and confirm the code we send you. Then choose Forgot Password and set a new one. Your other devices are signed out." },
+    { "id": "w11", "type": "Account & Login", "question": "How do I delete my account?", "answer": "Go to My Space > Privacy & Security > Delete Account. This cannot be undone, and any days left on your plan are lost. If you cannot open the app, email us from the address linked to your account." }
+  ]
+}

@@ -273,7 +273,7 @@ export function createUserAuthRoutes({
       async (request, reply) => {
         const data = await userAuthService.login(request.body, meta(request));
         await saveDevice(request, data);
-        return { success: true, message: 'Welcome back to Bhiyu.', data: withRefreshCookie(reply, data) };
+        return { success: true, message: 'Welcome back to Nexuno.', data: withRefreshCookie(reply, data) };
       }
     );
 
@@ -321,7 +321,7 @@ export function createUserAuthRoutes({
       async (request, reply) => {
         const data = await userAuthService.googleSignIn(request.body, meta(request));
         await saveDevice(request, data);
-        return { success: true, message: data.isNewUser ? 'Welcome to Bhiyu.' : 'Welcome back to Bhiyu.', data: withRefreshCookie(reply, data) };
+        return { success: true, message: data.isNewUser ? 'Welcome to Nexuno.' : 'Welcome back to Nexuno.', data: withRefreshCookie(reply, data) };
       }
     );
 

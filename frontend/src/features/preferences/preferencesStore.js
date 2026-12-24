@@ -1,10 +1,13 @@
 const profileKey = 'bhiyu-admin-profile';
-const defaultProfile = { name: 'Bhiyu Studio', email: '', title: '' };
+const defaultProfile = { name: 'Nexuno Studio', email: '', title: '' };
 
 export function readProfile() {
   try {
     const profile = JSON.parse(localStorage.getItem(profileKey));
-    return profile?.name ? { ...defaultProfile, ...profile } : defaultProfile;
+    if (!profile?.name) return defaultProfile;
+    // The default name before the rebrand; a name the admin chose is kept.
+    const name = profile.name === 'Bhiyu Studio' ? defaultProfile.name : profile.name;
+    return { ...defaultProfile, ...profile, name };
   } catch {
     return defaultProfile;
   }

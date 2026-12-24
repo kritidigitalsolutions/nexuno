@@ -4,7 +4,7 @@ import { deleteDemoTitle, readDemoTitles, saveDemoTitle } from './data/demoCatal
 const titlesPath = '/admin/titles';
 
 /**
- * The Content Library reads and saves titles on the Bhiyu backend (MongoDB) whenever a backend
+ * The Content Library reads and saves titles on the Nexuno backend (MongoDB) whenever a backend
  * address is known (REACT_APP_STUDIO_API_URL / REACT_APP_API_BASE_URL, or the local backend on
  * localhost). Only without one does it fall back to the demo catalog stored in this browser.
  */

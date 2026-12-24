@@ -1,0 +1,32 @@
+{
+  "samples": true,
+  "heroPosters": {
+    "rightsConfirmed": false,
+    "items": [
+      { "id": "pathaan", "name": "Pathaan" },
+      { "id": "kabir", "name": "Kabir Singh" },
+      { "id": "uri", "name": "Uri: The Surgical Strike" },
+      { "id": "joker", "name": "Joker" }
+    ]
+  },
+  "titles": [
+    { "id": "monsoon", "name": "The Monsoon Files", "type": "Series", "genre": "Thriller", "language": "Hindi", "rating": "U/A 16+", "length": "8 episodes", "text": "Every July, someone in the city disappears in the rain. This year a records clerk finds the file that links them all." },
+    { "id": "orbit", "name": "Orbit 27", "type": "Series", "genre": "Sci-fi", "language": "English", "rating": "U/A 13+", "length": "6 episodes", "text": "A repair engineer loses her line to the station and has twenty-seven orbits to get back inside." },
+    { "id": "dunes", "name": "Beyond the Dunes", "type": "Film", "genre": "Adventure", "language": "Hindi", "rating": "U/A 7+", "length": "2 h 12 min", "text": "Four riders cross the desert with a map that is right only at sunset." },
+    { "id": "jungle", "name": "Kaala Jungle", "type": "Film", "genre": "Horror", "language": "Hindi", "rating": "A", "length": "1 h 48 min", "text": "The village has one rule about the forest: never carry a light. Meera carries a lantern." },
+    { "id": "over", "name": "Last Over", "type": "Film", "genre": "Sports drama", "language": "Tamil", "rating": "U/A 7+", "length": "2 h 25 min", "text": "Six balls, eleven runs and a bowler who promised his father he would never play again." },
+    { "id": "river", "name": "Raag of the River", "type": "Documentary", "genre": "Music", "language": "Bengali", "rating": "U", "length": "1 h 24 min", "text": "One boat, one season and the last singers who learned their songs on the water." },
+    { "id": "local", "name": "Midnight Local", "type": "Film", "genre": "Drama", "language": "Marathi", "rating": "U/A 13+", "length": "1 h 56 min", "text": "Five strangers share the last train home, and none of them wants to get off." },
+    { "id": "chai", "name": "Chai Pe Kalesh", "type": "Series", "genre": "Comedy", "language": "Hindi", "rating": "U/A 13+", "length": "10 episodes", "text": "Two brothers, one tea stall and a painted line down the middle of the counter." },
+    { "id": "lighthouse", "name": "The Last Lighthouse", "type": "Film", "genre": "Mystery", "language": "English", "rating": "U/A 13+", "length": "1 h 51 min", "text": "The keeper left years ago. On the night of the storm, the lamp comes on." },
+    { "id": "haveli", "name": "Haveli No. 9", "type": "Series", "genre": "Supernatural", "language": "Hindi", "rating": "U/A 16+", "length": "7 episodes", "text": "A family inherits a house with nine rooms. They keep counting ten." },
+    { "id": "pahadi", "name": "Pahadi Express", "type": "Series", "genre": "Family", "language": "Hindi", "rating": "U", "length": "12 episodes", "text": "A small red engine, a stubborn driver and a new passenger at every hill station." },
+    { "id": "rickshaw", "name": "Neon Rickshaw", "type": "Film", "genre": "Action", "language": "Telugu", "rating": "U/A 16+", "length": "2 h 08 min", "text": "One wrong fare turns a night driver into the most wanted man in the city." }
+  ],
+  "featured": ["monsoon", "orbit", "dunes", "jungle", "over"],
+  "rows": [
+    { "title": "Trending now", "card": "poster", "scroll": "left", "ids": ["chai", "haveli", "over", "lighthouse", "rickshaw", "dunes", "local", "jungle", "pahadi", "monsoon", "river", "orbit"] },
+    { "title": "Series and documentaries", "card": "wide", "scroll": "right", "ids": ["pahadi", "monsoon", "river", "chai", "orbit", "haveli"] },
+    { "title": "Top films", "card": "ranked", "ids": ["rickshaw", "over", "local", "dunes", "lighthouse", "jungle"] }
+  ]
+}

@@ -99,7 +99,7 @@ export default function Banners() {
   return <>
     <Header title="Banners" description="Prepare promotional banners for the app."
       action={ready ? 'Add banner' : undefined} onAction={() => open(blank)} />
-    <p className="op-info">Banners are saved on the Bhiyu backend. Published banners appear in the app's home carousel in priority order; a tap opens the chosen title or link.</p>
+    <p className="op-info">Banners are saved on the Nexuno backend. Published banners appear in the app's home carousel in priority order; a tap opens the chosen title or link.</p>
     {notice && <p className="op-note" role="status">{notice}</p>}
     {error && !draft && !removing && ready && <p className="editor-feedback" role="alert">{error}</p>}
     <BackendAccess backend={backend} label="banners" />

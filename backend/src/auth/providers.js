@@ -16,7 +16,7 @@ const escapeHtml = value =>
   String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 /** Subject, intro and plain/HTML bodies of the OTP email. */
-export function otpEmailContent({ otp, purpose, expiresInMinutes = 5, appName = 'Bhiyu' }) {
+export function otpEmailContent({ otp, purpose, expiresInMinutes = 5, appName = 'Nexuno' }) {
   const isSignup = purpose === 'signup';
   const subject = isSignup ? `${otp} is your ${appName} sign up code` : `${otp} is your ${appName} login code`;
   const intro = isSignup
@@ -61,7 +61,7 @@ export function createSmtpEmailSender({
   user,
   pass,
   from,
-  appName = 'Bhiyu',
+  appName = 'Nexuno',
   transport,
 }) {
   const transporter =

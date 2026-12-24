@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "fd4f386d-630a-5203-b596-19add01af78f",
-    "name": "Bhiyu App API",
-    "description": "Every API the Bhiyu mobile app uses, in screen order: Sign Up, Login, Forgot Password, Home, Browse & Search, Title Details, Subscription, Player, My List, History, Notifications, Profile, Settings and Help.\n\n**Run order:** 00. Setup uploads test content to this server (local upload: posters, video and subtitles go to backend/uploads/content) — select a file in each upload request's Body → binary. Then run 01 → 15 top to bottom; each request saves what the next one needs (tokens, ids). 99. Cleanup removes the test content.\n\n**Auth:** signed-in calls send `Authorization: Bearer {{userToken}}` (Authorization tab). The refresh token is never in a response body: login / sign up set the HttpOnly cookie `bhiyu_refresh_token`, which Postman keeps and sends to 02. Login → Refresh Token. On `401 TOKEN_EXPIRED` run Refresh Token.\n\n**Errors** always look like `{ \"success\": false, \"message\": \"...\", \"code\": \"...\", \"details\": {} }`.\n\nLive docs: Swagger at {{baseUrl}}/docs.",
+    "name": "Nexuno App API",
+    "description": "Every API the Nexuno mobile app uses, in screen order: Sign Up, Login, Forgot Password, Home, Browse & Search, Title Details, Subscription, Player, My List, History, Notifications, Profile, Settings and Help.\n\n**Run order:** 00. Setup uploads test content to this server (local upload: posters, video and subtitles go to backend/uploads/content) — select a file in each upload request's Body → binary. Then run 01 → 15 top to bottom; each request saves what the next one needs (tokens, ids). 99. Cleanup removes the test content.\n\n**Auth:** signed-in calls send `Authorization: Bearer {{userToken}}` (Authorization tab). The refresh token is never in a response body: login / sign up set the HttpOnly cookie `bhiyu_refresh_token`, which Postman keeps and sends to 02. Login → Refresh Token. On `401 TOKEN_EXPIRED` run Refresh Token.\n\n**Errors** always look like `{ \"success\": false, \"message\": \"...\", \"code\": \"...\", \"details\": {} }`.\n\nLive docs: Swagger at {{baseUrl}}/docs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -3413,7 +3413,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"title\": \"Bhiyu test\",\n  \"body\": \"Push notifications work.\",\n  \"data\": {\n    \"screen\": \"home\"\n  }\n}",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"title\": \"Nexuno test\",\n  \"body\": \"Push notifications work.\",\n  \"data\": {\n    \"screen\": \"home\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

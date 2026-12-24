@@ -72,7 +72,7 @@ export default function AppLayout({ activePage, profile, notifications = [], onS
       <div className="breadcrumb">
         <button className="icon-button mobile-toggle" aria-label="Toggle navigation" aria-controls="workspace-navigation" aria-expanded={mobileNav} onClick={toggleNavigation}><Icon name={mobileNav ? 'close' : 'menu'} /></button>
         <button type="button" className="icon-button desktop-rail-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={railExpanded} onClick={() => setRailExpanded(value => !value)}><Icon name="menu" size={18} /></button>
-        <span className="brand-wordmark" aria-label="Bhiyu Studio Panel"><strong>Bhiyu</strong><span className="brand-studio">Studio Panel</span></span>
+        <span className="brand-wordmark" aria-label="Nexuno Studio Panel"><img className="brand-mark" src="/nexuno-icon.png" alt="" /><strong>Nexuno</strong><span className="brand-studio">Studio Panel</span></span>
       </div>
       <div ref={toolbarRef} className="topbar-actions workspace-tools">
         <button ref={searchButton} type="button" className="toolbar-search" aria-label="Search workspace" title="Search workspace (Ctrl+K)" aria-expanded={searchOpen} aria-controls="workspace-search" onClick={() => { setPopover(null); setSearchOpen(value => !value); }}><Icon name="search" /></button>

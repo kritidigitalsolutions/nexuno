@@ -1,4 +1,4 @@
-# Bhiyu Universum — App API Documentation
+# Nexuno — App API Documentation
 
 Simple, focused REST APIs for the Studio Panel and the mobile/web app covering **admin and user authentication**, **Terms & Conditions**, **FAQs**, and **Help & Support**.
 
@@ -9,7 +9,7 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 
 ## Admin UI design
 
-- [Bhiyu design system](./DESIGN_SYSTEM.md): Current project guidance and shared styles.
+- [Nexuno design system](./DESIGN_SYSTEM.md): Current project guidance and shared styles.
 - [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md): The original badge specification used for palette and component references.
 
 
@@ -80,7 +80,7 @@ Full request and response bodies for every API are in Swagger at `/api/docs`.
   "success": true,
   "data": {
     "title": "Terms & Conditions",
-    "intro": "By accessing or using Bhiyu Universum, you agree to the following terms:",
+    "intro": "By accessing or using Nexuno, you agree to the following terms:",
     "items": [
       {
         "order": 1,
@@ -89,8 +89,8 @@ Full request and response bodies for every API are in Swagger at `/api/docs`.
       }
     ],
     "contactEmail": "support@bhiyuuniversum.com",
-    "footer": "By continuing to use Bhiyu Universum, you acknowledge and accept these Terms & Conditions.",
-    "body": "By accessing or using Bhiyu Universum, you agree to the following terms:\n\n...",
+    "footer": "By continuing to use Nexuno, you acknowledge and accept these Terms & Conditions.",
+    "body": "By accessing or using Nexuno, you agree to the following terms:\n\n...",
     "version": "1.0",
     "effectiveDate": "2026-12-01",
     "updatedAt": "2026-12-07T06:00:00.000Z"
@@ -184,12 +184,12 @@ Response `200` (also sets `bhiyu_admin_session` HttpOnly cookie, 8 hours):
 ```json
 {
   "success": true,
-  "message": "Signed in to Bhiyu Studio.",
+  "message": "Signed in to Nexuno Studio.",
   "data": {
     "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6Ii4uLiIsInJvbGUiOiJBRE1JTiJ9.…",
     "tokenType": "Bearer",
     "expiresAt": "2026-12-08T20:00:00.000Z",
-    "admin": { "id": "…", "name": "Bhiyu Studio", "email": "admin@gmail.com", "role": "super_admin", "status": "active", "lastLoginAt": "…", "createdAt": "…" }
+    "admin": { "id": "…", "name": "Nexuno Studio", "email": "admin@gmail.com", "role": "super_admin", "status": "active", "lastLoginAt": "…", "createdAt": "…" }
   }
 }
 ```
@@ -461,7 +461,7 @@ Response `200`:
 ```json
 {
   "success": true,
-  "message": "Welcome to Bhiyu.",
+  "message": "Welcome to Nexuno.",
   "data": {
     "token": "<access token>",
     "tokenType": "Bearer",
@@ -487,7 +487,7 @@ Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED`, `400 GOOGLE_EMAI
 
 ## Sign up / Login with Email (OTP by email)
 
-Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 4-digit code is emailed from the Bhiyu Gmail account and is valid 5 minutes (resend after 30 seconds).
+Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 4-digit code is emailed from the Nexuno Gmail account and is valid 5 minutes (resend after 30 seconds).
 
 **Sign Up:** Send OTP → Verify OTP → Create Password → Set up your profile
 

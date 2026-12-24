@@ -79,7 +79,7 @@ export default function Avatars() {
   return <>
     <Header title="Avatars" description="Curate artwork for the viewer profile avatar picker."
       action={ready ? 'Add avatar' : undefined} onAction={() => open(blank)} />
-    <p className="op-info">Avatars are saved on the Bhiyu backend. Published avatars appear in the app's avatar picker on Set up your profile and Edit Profile.</p>
+    <p className="op-info">Avatars are saved on the Nexuno backend. Published avatars appear in the app's avatar picker on Set up your profile and Edit Profile.</p>
     {notice && <p className="op-note" role="status">{notice}</p>}
     {error && !editor.draft && !removing && ready && <p className="editor-feedback" role="alert">{error}</p>}
     <BackendAccess backend={backend} label="avatars" />

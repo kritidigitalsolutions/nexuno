@@ -1,6 +1,6 @@
 import { callBackend, readDataUrl } from './studioBackend';
 
-/** Avatars are saved on the Bhiyu backend (the app's avatar picker reads them from there). */
+/** Avatars are saved on the Nexuno backend (the app's avatar picker reads them from there). */
 export const maxAvatarBytes = 5 * 1024 * 1024;
 
 export const listAvatars = signal => callBackend('/admin/avatars', { signal });

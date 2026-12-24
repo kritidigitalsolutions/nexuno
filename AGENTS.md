@@ -1,7 +1,7 @@
-# Bhiyu-ADM contributor instructions
+# Nexuno-ADM contributor instructions
 
-- For frontend UI changes, read [doc/DESIGN_SYSTEM.md](doc/DESIGN_SYSTEM.md) first. Use the existing Bhiyu layout and tokens instead of creating page-specific palettes.
-- Keep the full **Bhiyu Studio Panel** wordmark, the manual left-side sidebar toggle, and real page URLs. Keep the sidebar, workspace search, and browser Back/Forward working together.
+- For frontend UI changes, read [doc/DESIGN_SYSTEM.md](doc/DESIGN_SYSTEM.md) first. Use the existing Nexuno layout and tokens instead of creating page-specific palettes.
+- Keep the full **Nexuno Studio Panel** wordmark, the manual left-side sidebar toggle, and real page URLs. Keep the sidebar, workspace search, and browser Back/Forward working together.
 - Add shared UI primitives where they will be reused; keep page-specific layout in the feature stylesheet. Do not change data, authentication, or unrelated page behavior for a visual task.
 - Preserve the localhost-only demo sign-in. Never treat the demo session as production authorization or add committed secrets.
 - Before finishing UI work, run `npm run check:design` and the relevant frontend tests from `frontend/`. Check the actual page on desktop and mobile, in light and dark mode. Report anything you could not verify.

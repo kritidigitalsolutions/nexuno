@@ -102,12 +102,12 @@ async function startServer() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   const address = await app.listen({ port: config.port, host: config.host });
-  app.log.info(`Bhiyu backend listening on ${address}`);
+  app.log.info(`Nexuno backend listening on ${address}`);
 }
 
 startServer().catch(async error => {
   if (!isMongoUnavailableError(error)) {
-    console.error('Failed to start Bhiyu backend:', error);
+    console.error('Failed to start Nexuno backend:', error);
   }
   await disconnectDatabase();
   process.exit(1);

@@ -59,9 +59,9 @@ test('email sign up and login: the OTP arrives by email, then password', async t
   assert.equal(outbox.length, 1);
   const [mail] = outbox;
   assert.equal(mail.to, EMAIL);
-  assert.equal(mail.from, '"Bhiyu" <nexuno.bhiyu@gmail.com>');
+  assert.equal(mail.from, '"Nexuno" <nexuno.bhiyu@gmail.com>');
   const signupCode = codeFrom(mail);
-  assert.match(mail.subject, new RegExp(`^${signupCode} is your Bhiyu sign up code$`));
+  assert.match(mail.subject, new RegExp(`^${signupCode} is your Nexuno sign up code$`));
   assert.ok(mail.html.includes(signupCode));
 
   const verified = await post('/api/app/auth/verify-otp', { purpose: 'signup', email: EMAIL, otp: signupCode });

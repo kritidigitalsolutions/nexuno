@@ -11,7 +11,7 @@ export default function LoginPage({ onSignIn }) {
   const [submitting, setSubmitting] = useState(false);
   useEffect(() => {
     const priorTitle = document.title;
-    document.title = 'Sign in | Bhiyu Studio';
+    document.title = 'Sign in | Nexuno Studio';
     return () => { document.title = priorTitle; };
   }, []);
 
@@ -46,7 +46,8 @@ export default function LoginPage({ onSignIn }) {
   return <main className="studio-login">
     <div className="studio-login__frame">
       <header className="studio-login__brand-panel">
-        <p className="studio-login__brand"><strong>Bhiyu</strong> Studio <span>Panel</span></p>
+        <img className="studio-login__mark" src="/logo192.png" alt="Nexuno" />
+        <p className="studio-login__brand"><strong>Nexuno</strong> Studio <span>Panel</span></p>
       </header>
       <section className="studio-login__panel" aria-labelledby="login-title">
         <div className="studio-login__body">

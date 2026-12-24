@@ -2,12 +2,13 @@ import { assignCategoryPriorities } from '../categoryLayout';
 import { managementFixtures } from './managementFixtures';
 import { viewerActivityDemo } from './viewerActivityDemo';
 import { subscriptionDates } from '../subscriptionDates';
+import { addSiteContent } from './siteContentUpgrade';
 
 const key = 'bhiyu-admin-management-v1';
 
 export function readManagement() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key));
+    const saved = addSiteContent(JSON.parse(localStorage.getItem(key)));
     const current = { ...managementFixtures, ...saved };
     return { ...current, subscriptions: current.subscriptions.map(subscription => {
       const clean = { ...subscription };

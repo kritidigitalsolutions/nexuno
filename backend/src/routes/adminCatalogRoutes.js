@@ -266,7 +266,7 @@ export function createAdminCatalogRoutes({
       type: 'object',
       properties: {
         name: { type: 'string', maxLength: 120, examples: ['New movie released'] },
-        message: { type: 'string', maxLength: 500, examples: ['A new movie is available to watch on Bhiyu.'] },
+        message: { type: 'string', maxLength: 500, examples: ['A new movie is available to watch on Nexuno.'] },
         type: { type: 'string', enum: ['New Releases', 'Episodes', 'Subscriptions', 'Offers', 'Continue Watching'] },
         audience: { type: 'string', enum: ['All users', 'Subscribers'] },
         state: { type: 'string', enum: ['Draft', 'Published'] },

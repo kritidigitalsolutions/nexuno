@@ -72,7 +72,7 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
       async (request, reply) => {
         const data = await adminAuthService.login(request.body, { userAgent: request.headers['user-agent'] });
         reply.header('set-cookie', adminSessionCookie(data.token, { maxAgeSeconds, secure: cookieSecure }));
-        return { success: true, message: 'Signed in to Bhiyu Studio.', data };
+        return { success: true, message: 'Signed in to Nexuno Studio.', data };
       }
     );
 

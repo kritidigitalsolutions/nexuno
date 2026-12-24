@@ -13,7 +13,7 @@ const adminUserSchema = new mongoose.Schema(
       unique: true,
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address.'],
     },
-    name: { type: String, trim: true, maxlength: 120, default: 'Bhiyu Studio' },
+    name: { type: String, trim: true, maxlength: 120, default: 'Nexuno Studio' },
     role: { type: String, enum: ADMIN_ROLES, default: 'admin' },
     passwordHash: { type: String, required: true },
     status: { type: String, enum: ['active', 'disabled'], default: 'active' },

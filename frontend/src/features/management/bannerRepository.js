@@ -1,6 +1,6 @@
 import { callBackend, readDataUrl } from './studioBackend';
 
-/** Banners are saved on the Bhiyu backend; the app's home carousel reads GET /api/app/banners. */
+/** Banners are saved on the Nexuno backend; the app's home carousel reads GET /api/app/banners. */
 export const maxBannerBytes = 10 * 1024 * 1024;
 
 export const listBanners = signal => callBackend('/admin/banners', { signal });

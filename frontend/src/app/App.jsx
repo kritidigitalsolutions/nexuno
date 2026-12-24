@@ -116,7 +116,7 @@ export function Workspace({ logOut }) {
   }, [page]);
 
   useEffect(() => {
-    document.title = page === 'Overview' ? 'Bhiyu Studio Panel' : `${page} | Bhiyu Studio Panel`;
+    document.title = page === 'Overview' ? 'Nexuno Studio Panel' : `${page} | Nexuno Studio Panel`;
     setMobileNav(false);
     document.scrollingElement?.scrollTo?.({ top: 0, left: 0, behavior: 'instant' });
   }, [page, route.path]);

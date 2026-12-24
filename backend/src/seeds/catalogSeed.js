@@ -5,7 +5,7 @@ import { Plan } from '../models/Plan.js';
 export const DEFAULT_CATEGORIES = [
   { name: 'Movies', slug: 'movies', description: 'Feature films and short films.', priority: 1 },
   { name: 'Web Series', slug: 'web-series', description: 'Season-based and episodic titles.', priority: 2 },
-  { name: 'Originals', slug: 'originals', description: 'Bhiyu original titles.', priority: 3 },
+  { name: 'Originals', slug: 'originals', description: 'Nexuno original titles.', priority: 3 },
   { name: 'Comedy', slug: 'comedy', description: 'Comedy films and series.', priority: 4 },
 ];
 

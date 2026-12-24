@@ -1,7 +1,7 @@
 {
   "name": "bhiyu-backend",
   "version": "1.0.0",
-  "description": "Bhiyu Universum OTT backend API service (Fastify + MongoDB/Mongoose)",
+  "description": "Nexuno OTT backend API service (Fastify + MongoDB/Mongoose)",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

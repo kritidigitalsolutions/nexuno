@@ -33,10 +33,10 @@ export async function registerApiDocs(fastify) {
     openapi: {
       openapi: '3.0.3',
       info: {
-        title: 'Bhiyu Universum API',
+        title: 'Nexuno API',
         version: '1.0.0',
         description: [
-          'Live API reference for the Bhiyu app and the Studio Panel. It is generated from the server code, so it always matches the running API.',
+          'Live API reference for the Nexuno app and the Studio Panel. It is generated from the server code, so it always matches the running API.',
           '',
           '**How to try authenticated APIs**',
           '1. Sign up or log in (User Auth) — the response has `token` and `refreshToken`.',

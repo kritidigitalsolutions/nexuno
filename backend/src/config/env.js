@@ -91,7 +91,7 @@ export function loadConfig(overrides = {}) {
       host: process.env.EMAIL_HOST || 'smtp.gmail.com',
       port: Number(process.env.EMAIL_PORT) || 465,
       from: process.env.EMAIL_FROM || '',
-      appName: 'Bhiyu',
+      appName: 'Nexuno',
     },
     // Firebase service account for "Continue with Google" (verifies Firebase ID tokens) and push.
     // Without one, POST /api/app/auth/google answers 503 GOOGLE_SIGN_IN_NOT_CONFIGURED.
@@ -126,7 +126,7 @@ export function loadConfig(overrides = {}) {
     bootstrapAdmin: {
       email: overrides.adminEmail ?? (process.env.ADMIN_EMAIL || (isProduction ? '' : 'admin@gmail.com')),
       password: overrides.adminPassword ?? (process.env.ADMIN_PASSWORD || (isProduction ? '' : '123456')),
-      name: process.env.ADMIN_NAME || 'Bhiyu Studio',
+      name: process.env.ADMIN_NAME || 'Nexuno Studio',
     },
   };
 }

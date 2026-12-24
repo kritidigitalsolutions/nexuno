@@ -192,7 +192,7 @@ export function createUserAuthService({
     const name = String(profile.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (name.length >= 2) return name;
     const local = profile.email.split('@')[0].replace(/[._-]+/g, ' ').trim().slice(0, 80);
-    return local.length >= 2 ? local : 'Bhiyu viewer';
+    return local.length >= 2 ? local : 'Nexuno viewer';
   }
 
   async function startSession(user, meta, event) {
@@ -539,7 +539,7 @@ export function createUserAuthService({
     /**
      * Welcome → "Continue with Google" (sign in and sign up in one call). The app signs in with
      * Google through Firebase Auth and sends the Firebase ID token. A new Google account gets a
-     * Bhiyu account (then "Set up your profile"); an existing account with the same verified email
+     * Nexuno account (then "Set up your profile"); an existing account with the same verified email
      * is linked to Google.
      */
     async googleSignIn({ idToken }, meta = {}) {

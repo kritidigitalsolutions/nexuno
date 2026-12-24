@@ -1,4 +1,4 @@
-# Bhiyu Universum Studio
+# Nexuno Studio
 
 Run `npm start` in this folder and open **Content Library → Upload content**. **Load demo title** fills the editor with test assets.
 
@@ -86,4 +86,4 @@ routes that do not match a real file. Do not rewrite API or static asset routes.
 
 ## Design system
 
-Read the [Bhiyu design system](../doc/DESIGN_SYSTEM.md) before changing UI. Run `npm run check:design` to catch palette drift.
+Read the [Nexuno design system](../doc/DESIGN_SYSTEM.md) before changing UI. Run `npm run check:design` to catch palette drift.

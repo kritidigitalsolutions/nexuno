@@ -141,6 +141,7 @@ test('requires policy copy before publication and persists the approved edit', a
   }
   showAppPages();
   fireEvent.click(screen.getByRole('button', { name: 'Edit Privacy Policy' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Page content' }), { target: { value: '' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Visibility' }), { target: { value: 'Published' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(screen.getByRole('alert')).toHaveTextContent('add the approved copy');
@@ -301,7 +302,7 @@ test('keeps policy editing and download entitlements connected to the existing d
   fireEvent.click(workspace.getByRole('link', { name: 'Legal Policies' }));
   const policies = within(screen.getByRole('table', { name: 'Policy documents' }));
   expect(policies.getByText('Privacy Policy')).toBeInTheDocument();
-  expect(policies.queryByText('About Bhiyu')).not.toBeInTheDocument();
+  expect(policies.queryByText('About Nexuno')).not.toBeInTheDocument();
   fireEvent.click(workspace.getByRole('link', { name: 'Subscriptions' }));
   fireEvent.click(screen.getByRole('button', { name: 'Edit Basic plan' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Offline downloads' }));
@@ -427,7 +428,7 @@ test('validates local sign-in and returns to login after profile logout', async 
   window.history.replaceState(null, '', '/login');
   try {
     const { unmount } = render(<App />);
-    expect(screen.getByText('Panel', { exact: true }).closest('.studio-login__brand')).toHaveTextContent('Bhiyu Studio Panel');
+    expect(screen.getByText('Panel', { exact: true }).closest('.studio-login__brand')).toHaveTextContent('Nexuno Studio Panel');
     expect(screen.getByRole('heading', { name: 'Sign in to Studio' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Workspace' })).not.toBeInTheDocument();
     const email = screen.getByRole('textbox', { name: 'Email address' });

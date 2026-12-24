@@ -1,8 +1,8 @@
-# Bhiyu Studio Panel design system
+# Nexuno Studio Panel design system
 
 ## Palette and hierarchy
 
-The source of truth is [theme.css](../frontend/src/shared/styles/theme.css). Keep a neutral canvas, legible charcoal or light text, and warm Bhiyu orange for branding, selection, and emphasis. Use shared roles rather than choosing new hex values per page.
+The source of truth is [theme.css](../frontend/src/shared/styles/theme.css). Keep a neutral canvas, legible charcoal or light text, and warm Nexuno orange for branding, selection, and emphasis. Use shared roles rather than choosing new hex values per page.
 
 | Role | Tokens and usage |
 | --- | --- |
@@ -16,11 +16,15 @@ The source of truth is [theme.css](../frontend/src/shared/styles/theme.css). Kee
 
 The login surface is intentionally dark regardless of workspace preference. Keep that exception in the shared `--login-*` palette. Artwork, thumbnails, and video are content; do not recolor them to match the admin UI.
 
-The badge palette follows the [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md): emerald for positive states, rose for inactive states, amber for attention, slate for drafts and free accounts, and violet, apricot, sky, mint, and rose for known plans and genres. Summary cards reuse these tones for icon tiles only. Keep card backgrounds flat and use the shared text, sizing, and layout. Primary buttons use charcoal on light surfaces and pale slate in dark mode. Keep Bhiyu orange for brand and selection accents, and row action icons monochrome. Badge text/fill contrast is checked in both themes.
+The badge palette follows the [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md): emerald for positive states, rose for inactive states, amber for attention, slate for drafts and free accounts, and violet, apricot, sky, mint, and rose for known plans and genres. Summary cards reuse these tones for icon tiles only. Keep card backgrounds flat and use the shared text, sizing, and layout. Primary buttons use charcoal on light surfaces and pale slate in dark mode. Keep Nexuno orange for brand and selection accents, and row action icons monochrome. Badge text/fill contrast is checked in both themes.
+
+## Logo
+
+The Nexuno mark (`/nexuno-icon.png`, `/logo192.png`) sits beside the Nexuno Studio Panel wordmark in the header and on the sign-in page. Do not recolor it. The public website and its logo files are in [website/](../website/README.md).
 
 ## Reporting colors
 
-Use the same slate bars and Bhiyu orange highlight for Viewing activity on Overview and Analytics. Keep publishing colors fixed: emerald for Published, amber for Scheduled, and slate for Draft. Borrowed from the [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md), the violet and warm orange access-tier tones are assigned by label, not by sort order. These accents distinguish data without changing the workspace theme.
+Use the same slate bars and Nexuno orange highlight for Viewing activity on Overview and Analytics. Keep publishing colors fixed: emerald for Published, amber for Scheduled, and slate for Draft. Borrowed from the [Badge Design System reference](./BADGE_DESIGN_SYSTEM.md), the violet and warm orange access-tier tones are assigned by label, not by sort order. These accents distinguish data without changing the workspace theme.
 
 ## Shared patterns
 

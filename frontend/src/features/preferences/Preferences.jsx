@@ -125,7 +125,7 @@ export function AppearancePage({ theme, onChange }) {
   return <>
     <div className="page-heading"><div><h1>Appearance</h1><p>Choose how the admin panel looks on this browser.</p></div></div>
     <section className="panel preferences-panel" aria-labelledby="appearance-theme">
-      <div className="section-header"><div><h2 id="appearance-theme">Admin theme</h2><p>Apply a light or dark color scheme across Bhiyu Studio.</p></div></div>
+      <div className="section-header"><div><h2 id="appearance-theme">Admin theme</h2><p>Apply a light or dark color scheme across Nexuno Studio.</p></div></div>
       <fieldset className="theme-options">
         <legend className="sr-only">Color scheme</legend>
         {['light', 'dark'].map(option => <label key={option} className="theme-option">

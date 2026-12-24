@@ -19,7 +19,7 @@ jest.mock('shared/api/client', () => {
 });
 
 beforeEach(() => {
-  // Studio backend calls answer `{ success, data }`, like the Bhiyu backend.
+  // Studio backend calls answer `{ success, data }`, like the Nexuno backend.
   requestFrom.mockImplementation(async (base, path, options) => {
     const data = await request(path, options);
     return data === undefined ? undefined : { success: true, data };

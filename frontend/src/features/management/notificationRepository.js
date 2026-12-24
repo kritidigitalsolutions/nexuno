@@ -1,7 +1,7 @@
 import { callBackend } from './studioBackend';
 
 /**
- * Push notifications are saved on the Bhiyu backend. Publishing one (state Published) lists it in
+ * Push notifications are saved on the Nexuno backend. Publishing one (state Published) lists it in
  * the app's Notifications screen and sends an FCM push to the audience's devices once.
  */
 export async function loadPushNotifications(signal) {

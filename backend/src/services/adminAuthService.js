@@ -18,7 +18,7 @@ const toIso = value => (value ? new Date(value).toISOString() : null);
 export function formatAdmin(admin) {
   return {
     id: String(admin.id),
-    name: admin.name || 'Bhiyu Studio',
+    name: admin.name || 'Nexuno Studio',
     email: admin.email,
     role: admin.role,
     status: admin.status,
@@ -49,7 +49,7 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
       if ((await store.countAdmins()) > 0) return { created: false };
       await store.createAdmin({
         email: cleanEmail,
-        name: String(name || 'Bhiyu Studio').trim(),
+        name: String(name || 'Nexuno Studio').trim(),
         role: 'super_admin',
         passwordHash: await hashPassword(password),
         status: 'active',

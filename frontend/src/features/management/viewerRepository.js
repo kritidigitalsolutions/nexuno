@@ -1,7 +1,7 @@
 import { callBackend } from './studioBackend';
 
 /**
- * Users and Subscribed Users read the viewers, their subscriptions and the plans from the Bhiyu
+ * Users and Subscribed Users read the viewers, their subscriptions and the plans from the Nexuno
  * backend (MongoDB): GET /admin/users, /admin/subscriptions and /admin/plans.
  */
 export async function loadViewers(signal) {

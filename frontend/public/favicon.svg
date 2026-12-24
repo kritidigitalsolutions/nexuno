@@ -1,12 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
-  <rect x="1" y="1" width="34" height="34" rx="9" fill="#091320" stroke="#253852" stroke-width="1.5" />
-  <text
-    x="18"
-    y="24.5"
-    text-anchor="middle"
-    fill="#f57908"
-    font-family="system-ui, -apple-system, Segoe UI, sans-serif"
-    font-size="21"
-    font-weight="800"
-  >B</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 1456"><defs>
+<linearGradient id="e" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ab9f2"/><stop offset="0.5" stop-color="#8d6bd0"/><stop offset="1" stop-color="#ff8a2b"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a7d"/><stop offset="1" stop-color="#0f0f38"/></linearGradient>
+<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1cc0e8"/><stop offset="0.55" stop-color="#4a8be6"/><stop offset="1" stop-color="#6a52e0"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2601c"/><stop offset="1" stop-color="#ffa814"/></linearGradient><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fb5ee"/><stop offset="1" stop-color="#5c7fe0"/></linearGradient><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f86e4"/><stop offset="1" stop-color="#8557dc"/></linearGradient></defs>
+<rect x="16" y="16" width="1424" height="1424" rx="330" fill="url(#g)" stroke="url(#e)" stroke-width="32"/>
+<g transform="translate(-183 -251)"><path fill="url(#b)" d="M396 1391L780 982L825 1030Q925 1140 866 1272L805 1335Q750 1391 670 1391Z"/><path fill="url(#a)" d="M390 567H640Q735 567 800 625L1000 830Q1063 895 1063 975T1005 1120L866 1272Q925 1140 825 1030Z"/><path fill="url(#c)" d="M1001 761L1085 670Q1125 628 1190 628L1430 629L1114 968Q1105 845 1001 761Z"/><path fill="url(#d)" d="M1111 1001L1431 1334H1190Q1120 1334 1075 1285L995 1201Q1105 1110 1111 1001Z"/></g></svg>

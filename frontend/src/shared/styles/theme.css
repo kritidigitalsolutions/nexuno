@@ -5,7 +5,7 @@
   font-display: swap;
 }
 
-/* One source of truth for the Bhiyu palette and UI tokens. */
+/* One source of truth for the Nexuno palette and UI tokens. */
 :root {
   --accent: #d97945;
   --brand-accent: var(--accent);
