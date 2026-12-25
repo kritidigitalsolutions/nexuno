@@ -182,7 +182,7 @@ test('GET /api/app/faqs lists published FAQs and supports search and category fi
   const searchRes = await app.inject({ method: 'GET', url: '/api/app/faqs?search=password' });
   assert.equal(searchRes.statusCode, 200);
   assert.equal(searchRes.json().total, 1);
-  assert.equal(searchRes.json().data[0].question, 'How do I reset my password?');
+  assert.equal(searchRes.json().data[0].question, 'Do I need a password to log in?');
 
   const catRes = await app.inject({
     method: 'GET',

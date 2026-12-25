@@ -93,6 +93,17 @@ export function loadConfig(overrides = {}) {
       from: process.env.EMAIL_FROM || '',
       appName: 'Nexuno',
     },
+    // SMSGatewayHub for mobile OTPs. BASE_URL is the gateway's address, not this API's.
+    sms: {
+      baseUrl: (process.env.BASE_URL || 'https://smsc.co.in').trim().replace(/\/+$/, ''),
+      apiKey: (process.env.SMS_GH_API_KEY || '').trim(),
+      senderId: (process.env.SMS_GH_SENDER_ID || '').trim(),
+      entityId: (process.env.SMS_GH_ENTITY_ID || '').trim(),
+      templateId: (process.env.SMS_GH_DLT_TEMPLATE_ID || '').trim(),
+      route: (process.env.SMS_GH_ROUTE || '').trim(),
+      channel: (process.env.SMS_GH_CHANNEL || 'OTP').trim(),
+      text: (process.env.SMS_GH_OTP_TEXT || '').trim(),
+    },
     // Firebase service account for "Continue with Google" (verifies Firebase ID tokens) and push.
     // Without one, POST /api/app/auth/google answers 503 GOOGLE_SIGN_IN_NOT_CONFIGURED.
     firebaseServiceAccount:

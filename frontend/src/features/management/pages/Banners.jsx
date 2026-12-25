@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import ArtworkField from '../components/ArtworkField';
 import { Header, RecordForm, RecordTable, StateBadge, useDraft } from '../components/AdminUi';
 import { BackendAccess, useBackendRecords } from '../components/BackendAccess';
 import { deleteBanner, listBannerTitles, listBanners, saveBanner } from '../bannerRepository';
+import { profileTypes } from '../viewerRepository';
 
 const linkChoices = [['none', 'Nothing'], ['content', 'Open a title'], ['url', 'Open a web link']];
-const blank = { name: '', headline: '', status: 'Published', linkType: 'none', contentId: '', linkUrl: '', imageUrl: '', artwork: null };
+const blank = { name: '', headline: '', status: 'Published', audience: [], linkType: 'none', contentId: '', linkUrl: '', imageUrl: '', artwork: null };
 
 const loadBanners = async signal => {
   const [banners, titles] = await Promise.all([listBanners(signal), listBannerTitles(signal)]);
@@ -23,6 +24,28 @@ function opens(row) {
   return 'Nothing';
 }
 
+/** Chosen profile types that cannot see the title the banner opens, in words ('' when there are none). */
+const ratingNote = banner => (banner.hiddenFrom.length
+  ? `Not shown to ${banner.hiddenFrom.join(' or ')}: the title is ${banner.contentRating ? 'rated ' + banner.contentRating : 'not rated'}` : '');
+
+function ShownTo({ banner }) {
+  const types = banner.audience.filter(type => !banner.hiddenFrom.includes(type));
+  return <div className="op-banner-name"><span>{types.join(', ') || 'Nobody'}</span>
+    {banner.hiddenFrom.length > 0 && <small>{ratingNote(banner)}</small>}</div>;
+}
+
+/** Which profile types get the banner: one or more. */
+function AudienceField({ value, onChange }) {
+  const id = useId();
+  const toggle = type => onChange(profileTypes.filter(item => (item === type) !== value.includes(item)));
+  return <div className="op-banner-audience op-wide" role="group" aria-labelledby={id + '-label'} aria-describedby={id + '-help'}>
+    <strong id={id + '-label'}>Show to</strong>
+    <div>{profileTypes.map(type => <button key={type} type="button" className="choice-button" aria-pressed={value.includes(type)}
+      onClick={() => toggle(type)}>{value.includes(type) && <Icon name="check" size={14} />}{type}</button>)}</div>
+    <small id={id + '-help'}>Choose one or more. A profile that is too young for the linked title does not get the banner.</small>
+  </div>;
+}
+
 function BannerImage({ banner }) {
   const [failed, setFailed] = useState(false);
   if (!banner.imageUrl || failed) return <span className="op-feature-icon"><Icon name="image" size={19} /></span>;
@@ -31,7 +54,8 @@ function BannerImage({ banner }) {
 
 /**
  * Studio Panel → Banners. Banners are saved on the backend; the app's home carousel
- * (GET /api/app/banners) shows the Published ones in priority order and opens the linked title or link.
+ * (GET /api/app/banners) shows the Published ones for the active profile (Kids, Teen or Adult) in
+ * priority order and opens the linked title or link.
  */
 export default function Banners() {
   const backend = useBackendRecords(loadBanners, { banners: [], titles: [] });
@@ -53,13 +77,15 @@ export default function Banners() {
 
   async function save(values) {
     if (!values.name?.trim()) { setError('Enter a banner name.'); return; }
+    if (!values.audience.length) { setError('Choose who sees this banner: Kids, Teen or Adult.'); return; }
     try {
       const previous = values.id ? rows.find(row => row.id === values.id) : null;
-      await saveBanner(values, previous);
+      const saved = await saveBanner(values, previous);
       // Priorities of the other banners move too: read the order back.
       const fresh = await listBanners();
       setRows(() => Array.isArray(fresh) ? fresh : []);
-      setNotice(previous ? 'Banner saved.' : 'Banner added.');
+      const note = ratingNote(saved);
+      setNotice((previous ? 'Banner saved.' : 'Banner added.') + (note && ` ${note}.`));
       setError('');
       editor.close();
     } catch (issue) {
@@ -99,7 +125,7 @@ export default function Banners() {
   return <>
     <Header title="Banners" description="Prepare promotional banners for the app."
       action={ready ? 'Add banner' : undefined} onAction={() => open(blank)} />
-    <p className="op-info">Banners are saved on the Nexuno backend. Published banners appear in the app's home carousel in priority order; a tap opens the chosen title or link.</p>
+    <p className="op-info">Banners are saved on the Nexuno backend. Published banners appear in the app's home carousel, for the profiles you choose, in priority order. A tap opens the chosen title or link.</p>
     {notice && <p className="op-note" role="status">{notice}</p>}
     {error && !draft && !removing && ready && <p className="editor-feedback" role="alert">{error}</p>}
     <BackendAccess backend={backend} label="banners" />
@@ -109,6 +135,7 @@ export default function Banners() {
         ['Priority', row => row.priority],
         ['Image', row => <BannerImage banner={row} />],
         ['Name', row => <div className="op-banner-name"><strong>{row.name}</strong>{row.headline && <small>{row.headline}</small>}</div>],
+        ['Shown to', row => <ShownTo banner={row} />],
         ['Opens', row => opens(row)],
         ['Status', row => <StateBadge state={row.status} />],
       ]}
@@ -120,6 +147,7 @@ export default function Banners() {
     {draft && <RecordForm title={draft.id ? 'Edit banner' : 'Add banner'} values={draft} fields={fields}
       onChange={editor.change} onSubmit={save} onClose={() => { editor.close(); setError(''); }}
       submitText={draft.id ? 'Save banner' : 'Add banner'} error={error} scrollLabel="Banner details">
+      <AudienceField value={draft.audience} onChange={value => editor.change('audience', value)} />
       <ArtworkField imageUrl={draft.imageUrl} artwork={draft.artwork} onChange={editor.change} />
     </RecordForm>}
     {removing && <RecordForm title="Delete banner" fields={[]} values={{}} error={error}

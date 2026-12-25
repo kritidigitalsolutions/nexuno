@@ -79,6 +79,11 @@ export function createMongoAuthStore({
       withId(await OtpModel.findOne({ verificationTokenHash, consumedAt: null }).lean()),
     updateOtp: async (requestId, patch) =>
       withId(await OtpModel.findOneAndUpdate({ requestId }, { $set: patch }, { new: true }).lean()),
+    /** Counts a try before the code is compared, so parallel requests cannot get extra tries. Null = none left. */
+    takeOtpAttempt: async (requestId, max) =>
+      withId(
+        await OtpModel.findOneAndUpdate({ requestId, attempts: { $lt: max } }, { $inc: { attempts: 1 } }, { new: true }).lean()
+      ),
     /**
      * Uses an OTP exactly once: the record is deleted, as the reference backend deletes its OTP
      * after a successful verify. Returns false if it was already used.
@@ -91,6 +96,8 @@ export function createMongoAuthStore({
     /** Replaces the tokens of the session that owns `refreshTokenHash`, atomically. */
     rotateSession: async (refreshTokenHash, patch) =>
       withId(await SessionModel.findOneAndUpdate({ refreshTokenHash }, { $set: patch }, { new: true }).lean()),
+    updateSession: async (tokenHash, patch) =>
+      withId(await SessionModel.findOneAndUpdate({ tokenHash }, { $set: patch }, { new: true }).lean()),
     deleteSessionByHash: tokenHash => SessionModel.deleteOne({ tokenHash }),
     deleteSessionsForSubject: (subjectType, subjectId, keepHash) =>
       SessionModel.deleteMany({
@@ -204,6 +211,10 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
       const item = findOtp(requestId);
       return item ? update(state.otps, [], item.id, patch) : null;
     },
+    takeOtpAttempt: async (requestId, max) => {
+      const item = findOtp(requestId);
+      return item && (item.attempts || 0) < max ? update(state.otps, [], item.id, { attempts: (item.attempts || 0) + 1 }) : null;
+    },
     consumeOtp: async requestId => {
       const item = findOtp(requestId);
       if (!item || item.consumedAt) return false;
@@ -218,6 +229,10 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
       copy(state.sessions.find(item => item.refreshTokenHash === refreshTokenHash)),
     rotateSession: async (refreshTokenHash, patch) => {
       const item = state.sessions.find(entry => entry.refreshTokenHash === refreshTokenHash);
+      return item ? update(state.sessions, [], item.id, patch) : null;
+    },
+    updateSession: async (tokenHash, patch) => {
+      const item = state.sessions.find(entry => entry.tokenHash === tokenHash);
       return item ? update(state.sessions, [], item.id, patch) : null;
     },
     deleteSessionByHash: async tokenHash => {

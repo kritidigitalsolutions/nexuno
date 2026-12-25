@@ -8,7 +8,7 @@ Nexuno is run by Bhiyu Universum LLP, a limited liability partnership in India. 
 
 - **A price you can see.** Every plan is shown per month, and the full amount with GST appears before you pay.
 - **No surprise renewals.** A payment covers 30 days. We do not charge you again on our own.
-- **Safe viewing at home.** Titles carry an age rating, and parents can set a limit and a PIN.
+- **Safe viewing at home.** Titles carry an age rating. Parents can set a limit and add Kids and Teen profiles.
 - **Your language.** You can choose your app, audio and subtitle language. The choices for each title depend on that title.
 
 ## Talk to us

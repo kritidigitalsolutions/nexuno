@@ -3,7 +3,7 @@ import { errors } from '../docs/apiDocs.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
 import { requestBaseUrl } from '../services/avatarService.js';
 
-const avatarField = {
+export const avatarField = {
   type: 'string',
   minLength: 1,
   maxLength: 40,
@@ -14,10 +14,10 @@ const avatarField = {
 /*
  * App user endpoints under /api/app, following the app screens.
  *
- * Sign Up: POST /auth/send-otp → POST /auth/verify-otp → POST /auth/register (Create Password)
+ * Sign Up: POST /auth/send-otp → POST /auth/verify-otp → POST /auth/register
  *          → POST /auth/profile-setup (Set up your profile)
- * Login:   POST /auth/send-otp → POST /auth/verify-otp → POST /auth/login (Enter Password)
- *          or POST /auth/reset-password (Forgot Password)
+ * Login:   POST /auth/send-otp → POST /auth/verify-otp → POST /auth/login
+ * There are no passwords. Then "Who's watching?": routes/profileRoutes.js.
  * Profile: GET /profile, PUT /profile (Edit Profile + Update Information in one API)
  * Google:  POST /auth/google (Continue with Google: sign in and sign up)
  * Tokens:  POST /auth/refresh-token, POST /auth/logout
@@ -46,7 +46,7 @@ const contact = {
   email: { type: 'string', maxLength: 254, description: 'Email address. Send this OR mobile.', examples: ['anaya@gmail.com'] },
 };
 
-const purpose = { type: 'string', enum: ['signup', 'login'], description: '`signup` for Sign Up, `login` for Login and Forgot Password' };
+const purpose = { type: 'string', enum: ['signup', 'login'], description: '`signup` for Sign Up, `login` for Login' };
 
 const userSchema = {
   type: 'object',
@@ -61,16 +61,16 @@ const userSchema = {
     country: { type: 'string', examples: ['India'] },
     profile: {
       type: 'object',
+      description: 'The main profile. Every profile, and the one in use: GET /api/app/profiles',
       properties: {
         name: { type: 'string', description: 'Profile name', examples: ['Anaya'] },
         avatar: nullableString('Chosen avatar id (from GET /api/app/avatars)', '675a1c2e9f1b2c3d4e5f6a7b'),
         avatarUrl: nullableString('Image of the chosen avatar (null for the built-in avatar-1 … avatar-6)', 'https://api.example.com/api/media/avatars/675a1c2e9f1b2c3d4e5f6a7b'),
-        type: { type: 'string', examples: ['Personal'] },
+        type: { type: 'string', enum: PROFILE_TYPES },
         dateOfBirth: nullableString('YYYY-MM-DD', '1998-04-21'),
       },
     },
     profileSetupRequired: { type: 'boolean', description: 'true → show "Set up your profile"' },
-    hasPassword: { type: 'boolean', description: 'false for Continue with Google accounts until a password is set (Forgot Password)' },
     googleLinked: { type: 'boolean', description: 'true once Continue with Google has been used' },
     createdAt: nullableString('ISO date-time'),
     lastLoginAt: nullableString('ISO date-time'),
@@ -103,16 +103,7 @@ const sessionResponse = envelope({
 const userResponse = envelope(userSchema);
 const messageResponse = { type: 'object', properties: { success: { type: 'boolean' }, message: { type: 'string' } } };
 
-const passwordFields = {
-  verificationToken: { type: 'string', minLength: 1, maxLength: 100, description: 'From Verify OTP' },
-  password: {
-    type: 'string',
-    maxLength: 128,
-    description: 'At least 8 characters with letters, numbers and symbols',
-    examples: ['Bhiyu@123'],
-  },
-  confirmPassword: { type: 'string', maxLength: 128, description: 'Must match password', examples: ['Bhiyu@123'] },
-};
+const verificationToken = { type: 'string', minLength: 1, maxLength: 100, description: 'From Verify OTP' };
 
 const meta = request => ({ userAgent: request.headers['user-agent'] });
 
@@ -166,13 +157,13 @@ export function createUserAuthRoutes({
       {
         schema: {
           tags: AUTH_TAG,
-          summary: 'Send OTP (Sign Up / Login / Forgot Password)',
+          summary: 'Send OTP (Sign Up / Login)',
           description: [
             '"Send Sign Up OTP" / "Send Login OTP". Send `countryCode` + `mobile` **or** `email`. `fullName` is required for signup.',
             '',
             'Call again to resend a new code (after 30 seconds, else `429 OTP_RESEND_TOO_SOON`). Code: 4 digits, valid 5 minutes.',
             '',
-            'Errors: `404 ACCOUNT_NOT_FOUND` (login, not registered), `409 ACCOUNT_EXISTS` (signup, already registered).',
+            'Errors: `404 ACCOUNT_NOT_FOUND` (login, not registered), `409 ACCOUNT_EXISTS` (signup, already registered), `429 OTP_TOO_MANY_ATTEMPTS` (10 wrong codes in an hour).',
           ].join('\n'),
           body: {
             type: 'object',
@@ -208,7 +199,7 @@ export function createUserAuthRoutes({
           tags: AUTH_TAG,
           summary: 'Verify OTP',
           description:
-            '"Verify & Continue". Same mobile/email as Send OTP; the newest code sent to it is checked (`purpose` is optional). Returns `verificationToken` (valid 10 minutes) and `purpose` / `isNewUser`: `signup` → Create Password (register), `login` → Enter Password (login) or Reset Password. Verifying the same code again gives a new token.\n\nErrors: `400 OTP_INVALID` (`details.attemptsRemaining`), `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `429 OTP_TOO_MANY_ATTEMPTS`.',
+            '"Verify & Continue". Same mobile/email as Send OTP; the newest code sent to it is checked (`purpose` is optional). Returns `verificationToken` (valid 10 minutes) and `purpose` / `isNewUser`: `signup` → call Register, `login` → call Login, straight away and without another screen. Verifying the same code again gives a new token.\n\nErrors: `400 OTP_INVALID` (`details.attemptsRemaining`), `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `429 OTP_TOO_MANY_ATTEMPTS`.',
           body: {
             type: 'object',
             required: ['otp'],
@@ -222,7 +213,7 @@ export function createUserAuthRoutes({
                 verificationToken: { type: 'string' },
                 expiresInSeconds: { type: 'number', examples: [600] },
                 purpose: { type: 'string', enum: ['signup', 'login'], description: 'Which Send OTP this code came from' },
-                isNewUser: { type: 'boolean', description: 'true → Create Password (register); false → Enter Password (login)' },
+                isNewUser: { type: 'boolean', description: 'true → call Register; false → call Login' },
               },
             }),
             ...errors(400, 404, 429),
@@ -240,10 +231,10 @@ export function createUserAuthRoutes({
       {
         schema: {
           tags: AUTH_TAG,
-          summary: 'Create Password (Sign Up)',
+          summary: 'Register (Sign Up)',
           description:
-            '"Create Password" → Continue. Use the `verificationToken` from Verify OTP (purpose `signup`). Creates the account and returns tokens.\n\nErrors: `400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`, `401 VERIFICATION_EXPIRED`, `409 ACCOUNT_EXISTS`.' + REFRESH_COOKIE_NOTE,
-          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: { ...passwordFields, ...deviceFields } },
+            'Call it straight after Verify OTP when `isNewUser` is true, with its `verificationToken` (works once). Creates the account and returns tokens. No password.\n\nErrors: `401 VERIFICATION_EXPIRED`, `409 ACCOUNT_EXISTS`.' + REFRESH_COOKIE_NOTE,
+          body: { type: 'object', required: ['verificationToken'], properties: { verificationToken, ...deviceFields } },
           response: { 201: sessionResponse, ...errors(400, 401, 409) },
         },
       },
@@ -259,15 +250,11 @@ export function createUserAuthRoutes({
       {
         schema: {
           tags: AUTH_TAG,
-          summary: 'Enter Password (Login)',
+          summary: 'Login',
           description:
-            '"Enter Password" → Sign In. Use the `verificationToken` from Verify OTP (purpose `login`).\n\nErrors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `429 TOO_MANY_PASSWORD_ATTEMPTS` (request a new OTP), `401 VERIFICATION_EXPIRED`.' + REFRESH_COOKIE_NOTE,
-          body: {
-            type: 'object',
-            required: ['verificationToken', 'password'],
-            properties: { verificationToken: passwordFields.verificationToken, password: passwordFields.password, ...deviceFields },
-          },
-          response: { 200: sessionResponse, ...errors(400, 401, 403, 404, 429) },
+            'Call it straight after Verify OTP when `isNewUser` is false, with its `verificationToken` (works once). No password. Then show "Who\'s watching?" (GET /api/app/profiles).\n\nErrors: `401 VERIFICATION_EXPIRED`, `403 ACCOUNT_SUSPENDED`, `404 ACCOUNT_NOT_FOUND`.' + REFRESH_COOKIE_NOTE,
+          body: { type: 'object', required: ['verificationToken'], properties: { verificationToken, ...deviceFields } },
+          response: { 200: sessionResponse, ...errors(400, 401, 403, 404) },
         },
       },
       async (request, reply) => {
@@ -326,25 +313,6 @@ export function createUserAuthRoutes({
     );
 
     fastify.post(
-      '/auth/reset-password',
-      {
-        schema: {
-          tags: AUTH_TAG,
-          summary: 'Reset Password (Forgot Password)',
-          description:
-            '"Forgot Password?". Use the `verificationToken` from Verify OTP with purpose `login`. Sets the new password, signs out other devices and returns new tokens.' + REFRESH_COOKIE_NOTE,
-          body: { type: 'object', required: ['verificationToken', 'password', 'confirmPassword'], properties: { ...passwordFields, ...deviceFields } },
-          response: { 200: sessionResponse, ...errors(400, 401, 403, 404) },
-        },
-      },
-      async (request, reply) => {
-        const data = await userAuthService.resetPassword(request.body, meta(request));
-        await saveDevice(request, data);
-        return { success: true, message: 'Your password has been changed.', data: withRefreshCookie(reply, data) };
-      }
-    );
-
-    fastify.post(
       '/auth/refresh-token',
       {
         schema: {
@@ -394,7 +362,7 @@ export function createUserAuthRoutes({
           tags: PROFILE_TAG,
           summary: 'Set up your profile',
           description:
-            '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true). `avatar` is the `id` the user picked from GET /api/app/avatars.',
+            '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true). Sets the main profile; add the others with POST /api/app/profiles. `avatar` is the `id` the user picked from GET /api/app/avatars.',
           security: [{ userToken: [] }],
           body: {
             type: 'object',
@@ -405,13 +373,13 @@ export function createUserAuthRoutes({
               profileType: {
                 type: ['string', 'null'],
                 maxLength: 20,
-                default: 'Personal',
-                description: `${PROFILE_TYPES.join(' | ')} (any letter case; empty → Personal)`,
-                examples: ['Personal'],
+                default: 'Adult',
+                description: `${PROFILE_TYPES.join(' | ')} (any letter case; empty → Adult). Personal and Family from older app versions are saved as Adult.`,
+                examples: ['Adult'],
               },
             },
           },
-          response: { 200: userResponse, ...errors(400, 401) },
+          response: { 200: userResponse, ...errors(400, 401, 403) },
         },
       },
       async request => {
@@ -443,7 +411,7 @@ export function createUserAuthRoutes({
           tags: PROFILE_TAG,
           summary: 'Edit Profile',
           description:
-            'One API for "Edit Profile" (Save Changes) and "Update Information". Send only the fields that changed.\n\nErrors: `409 EMAIL_TAKEN`, `409 MOBILE_TAKEN`.',
+            'One API for "Edit Profile" (Save Changes) and "Update Information". `profileName` and `avatar` are those of the main profile; edit the others with PUT /api/app/profiles/:id. Send only the fields that changed.\n\nErrors: `409 EMAIL_TAKEN`, `409 MOBILE_TAKEN`.',
           security: [{ userToken: [] }],
           body: {
             type: 'object',
@@ -458,7 +426,7 @@ export function createUserAuthRoutes({
               dateOfBirth: { type: 'string', maxLength: 10, description: 'YYYY-MM-DD', examples: ['1998-04-21'] },
             },
           },
-          response: { 200: userResponse, ...errors(400, 401, 409) },
+          response: { 200: userResponse, ...errors(400, 401, 403, 409) },
         },
       },
       async request => {

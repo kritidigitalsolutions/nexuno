@@ -357,20 +357,82 @@ export function createAdminCatalogRoutes({
       async request => ({ success: true, data: await adminManagementService.listUsers(request.query) })
     );
 
+    fastify.get(
+      '/users/:id',
+      {
+        schema: {
+          tags: MEMBERSHIP,
+          summary: 'View viewer',
+          description:
+            'Everything stored about one viewer: details, profiles, watchlist, watch history, payments, devices, sign-ins and settings.',
+          security,
+          params: idParam,
+          response: { 200: one('AdminViewerDetail'), ...errors(401, 404) },
+        },
+      },
+      async request => ({ success: true, data: await adminManagementService.getUser(request.params.id) })
+    );
+
     fastify.patch(
       '/users/:id',
       {
         schema: {
           tags: MEMBERSHIP,
-          summary: 'Block / Unblock viewer',
-          description: '`state: Suspended` blocks the account and signs it out everywhere.',
+          summary: 'Edit, block or unblock viewer',
+          description:
+            'Send only what changed. `state: Suspended` blocks the account and signs it out everywhere. The viewer signs in with `email` or `mobile`: an empty one is removed, but one must remain. `profiles` changes the name or type of existing profiles.',
           security,
           params: idParam,
-          body: { type: 'object', required: ['state'], properties: { state: { type: 'string', enum: ['Active', 'Suspended'] } } },
-          response: { 200: one('AdminViewer'), ...errors(400, 401, 404) },
+          body: {
+            type: 'object',
+            minProperties: 1,
+            properties: {
+              state: { type: 'string', enum: ['Active', 'Suspended'] },
+              name: { type: 'string', maxLength: 80 },
+              email: { type: 'string', maxLength: 254 },
+              countryCode: { type: 'string', maxLength: 5, examples: ['+91'] },
+              mobile: { type: 'string', maxLength: 20 },
+              country: { type: 'string', maxLength: 40 },
+              dateOfBirth: { type: 'string', maxLength: 10, description: 'YYYY-MM-DD, or empty to clear' },
+              language: { type: 'string', maxLength: 20, description: 'App language' },
+              profiles: {
+                type: 'array',
+                maxItems: 5,
+                items: {
+                  type: 'object',
+                  required: ['id'],
+                  properties: {
+                    id: objectId,
+                    name: { type: 'string', maxLength: 80 },
+                    type: { type: 'string', maxLength: 20, description: 'Kids | Teen | Adult' },
+                  },
+                },
+              },
+            },
+          },
+          response: { 200: one('AdminViewer'), ...errors(400, 401, 404, 409) },
         },
       },
       async request => ({ success: true, data: await adminManagementService.updateUser(request.params.id, request.body) })
+    );
+
+    fastify.delete(
+      '/users/:id',
+      {
+        schema: {
+          tags: MEMBERSHIP,
+          summary: 'Delete viewer',
+          description:
+            'Deletes the account with its profiles, watchlist, watch history and devices, and signs it out everywhere. An active plan is cancelled; payment records and the sign-in log are kept.',
+          security,
+          params: idParam,
+          response: { 200: okMessage, ...errors(401, 404) },
+        },
+      },
+      async request => {
+        await adminManagementService.deleteUser(request.params.id);
+        return { success: true, message: 'Viewer account deleted.' };
+      }
     );
 
     // Subscriptions

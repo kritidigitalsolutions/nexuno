@@ -21,7 +21,7 @@ export function otpEmailContent({ otp, purpose, expiresInMinutes = 5, appName = 
   const subject = isSignup ? `${otp} is your ${appName} sign up code` : `${otp} is your ${appName} login code`;
   const intro = isSignup
     ? `Use this code to verify your email and create your ${appName} account.`
-    : `Use this code to log in to ${appName}, or to reset your password.`;
+    : `Use this code to log in to ${appName}.`;
   const text = [
     `Hi,`,
     '',
@@ -88,14 +88,94 @@ export function createSmtpEmailSender({
   };
 }
 
+const INDIAN_MOBILE = /^\+91[6-9]\d{9}$/;
+
+/** The SMS_GH_* settings that are missing or unusable (none → SMS can be sent). */
+export function missingSmsSettings({ apiKey, senderId, entityId, templateId, text } = {}) {
+  return [
+    ['SMS_GH_API_KEY', apiKey],
+    ['SMS_GH_SENDER_ID', senderId],
+    ['SMS_GH_ENTITY_ID', entityId],
+    ['SMS_GH_DLT_TEMPLATE_ID', templateId],
+    ['SMS_GH_OTP_TEXT (with {{otp}} in it)', text?.includes('{{otp}}')],
+  ]
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+}
+
 /**
- * Routes each OTP to the sender for its channel (`email` or `mobile`). A channel without a sender
- * is reported by `supports`, so the API can answer 503 for it.
+ * Sends mobile OTPs through SMSGatewayHub. `text` is the DLT-approved template with `{{otp}}` in
+ * place of the variable; every other character must match the template or the SMS is blocked.
+ * Channel OTP, not 2 (transactional): on this account channel 2 is accepted, then "Undelivered".
+ * The template and route are for India, so only +91 numbers are accepted.
+ * API: https://www.smsgatewayhub.com/free-sms-gateway-developer-api
+ */
+export function createSmsGatewayHubSender({
+  baseUrl = 'https://smsc.co.in',
+  apiKey,
+  senderId,
+  entityId,
+  templateId,
+  text,
+  route,
+  channel = 'OTP',
+  fetchImpl = fetch,
+  logger = console,
+}) {
+  /** Errors carry the gateway's code and message only, never the API key or the OTP. */
+  async function request(path, options) {
+    const response = await fetchImpl(`${baseUrl}/api/mt/${path}`, { ...options, signal: AbortSignal.timeout(10_000) });
+    const body = await response.json().catch(() => null);
+    // Success is "000" on SendSMS and "0" on GetBalance.
+    if (!response.ok || !/^0+$/.test(String(body?.ErrorCode ?? ''))) {
+      throw new Error(`SMSGatewayHub ${body?.ErrorCode ?? `HTTP ${response.status}`}: ${body?.ErrorMessage ?? 'unexpected answer'}`);
+    }
+    return body;
+  }
+
+  return {
+    accepts: destination => INDIAN_MOBILE.test(destination),
+
+    /** Checks the API key without sending an SMS; returns the account's balance. */
+    async verify() {
+      return (await request(`GetBalance?APIKey=${encodeURIComponent(apiKey)}`)).Balance;
+    },
+
+    async send({ destination, otp }) {
+      const body = await request('SendSMS', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          Account: {
+            APIKey: apiKey,
+            SenderId: senderId,
+            Channel: channel,
+            DCS: '0',
+            EntityId: entityId,
+            ...(route ? { Route: route } : {}),
+          },
+          Messages: [
+            { Number: destination.replace('+', ''), Text: text.replaceAll('{{otp}}', otp), DLTTemplateId: templateId },
+          ],
+        }),
+      });
+      // Accepted, not yet delivered: the delivery report in the panel is found by this JobId.
+      logger.info?.(`Mobile OTP accepted by SMSGatewayHub for ******${destination.slice(-4)} (JobId ${body.JobId}).`);
+    },
+  };
+}
+
+/**
+ * Routes each OTP to the sender for its channel (`email` or `mobile`). A channel without a sender,
+ * or a number its sender does not accept, is reported by `supports`, so the API can answer 503.
  */
 export function createOtpRouter({ email = null, mobile = null } = {}) {
   const senders = { email, mobile };
   return {
-    supports: channel => Boolean(senders[channel]),
+    supports: (channel, destination) => {
+      const sender = senders[channel];
+      return Boolean(sender) && (destination === undefined || (sender.accepts?.(destination) ?? true));
+    },
     async send(message) {
       const sender = senders[message.channel];
       if (!sender) throw new Error(`No OTP sender for ${message.channel}.`);

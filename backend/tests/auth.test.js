@@ -152,7 +152,6 @@ test('admin credentials update checks the current password and signs out other s
 });
 
 const MOBILE = { countryCode: '+91', mobile: '9876543210' };
-const PASSWORD = 'Bhiyu@123';
 
 /** Sends and verifies an OTP; returns the verificationToken. */
 /** The HttpOnly refresh cookie a response sets ('' when it clears it, null when it sets none). */
@@ -172,7 +171,7 @@ async function verifyContact(call, purpose, contact, extra = {}) {
   return verified.json().data.verificationToken;
 }
 
-test('sign up: send OTP → verify → create password → set up profile', async t => {
+test('sign up: send OTP → verify → register → set up profile', async t => {
   const { call, outbox } = await setup(t);
 
   const noName = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', ...MOBILE } });
@@ -208,23 +207,11 @@ test('sign up: send OTP → verify → create password → set up profile', asyn
   const { verificationToken } = verified.json().data;
 
   // A signup verification cannot be used to log in.
-  const wrongStep = await call('POST', '/api/app/auth/login', { payload: { verificationToken, password: PASSWORD } });
+  const wrongStep = await call('POST', '/api/app/auth/login', { payload: { verificationToken } });
   assert.equal(wrongStep.statusCode, 401);
 
-  const weak = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken, password: 'password1', confirmPassword: 'password1' },
-  });
-  assert.equal(weak.statusCode, 400);
-  assert.equal(weak.json().code, 'WEAK_PASSWORD');
-
-  const mismatch = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken, password: PASSWORD, confirmPassword: 'Other@123' },
-  });
-  assert.equal(mismatch.statusCode, 400);
-  assert.equal(mismatch.json().code, 'PASSWORD_MISMATCH');
-
   const registered = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken },
   });
   assert.equal(registered.statusCode, 201);
   const session = registered.json().data;
@@ -233,10 +220,10 @@ test('sign up: send OTP → verify → create password → set up profile', asyn
   assert.equal(session.user.fullName, 'Anaya');
   assert.equal(session.user.mobile, '9876543210');
   assert.equal(session.user.country, 'India');
-  assert.equal(session.user.passwordHash, undefined);
+  assert.equal('hasPassword' in session.user, false);
 
   const reused = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken },
   });
   assert.equal(reused.statusCode, 401);
 
@@ -245,14 +232,14 @@ test('sign up: send OTP → verify → create password → set up profile', asyn
 
   const profile = await call('POST', '/api/app/auth/profile-setup', {
     token: session.token,
-    payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: 'Personal' },
+    payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: 'Teen' },
   });
   assert.equal(profile.statusCode, 200);
   assert.equal(profile.json().data.profileSetupRequired, false);
-  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Personal', dateOfBirth: null });
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Teen', dateOfBirth: null });
 
   // The app may send the profile type in any letter case, or leave it empty.
-  for (const [sent, saved] of [['kids', 'Kids'], ['PERSONAL', 'Personal'], ['Kid', 'Kids'], ['Family', 'Family'], ['family', 'Family'], ['', 'Personal'], [null, 'Personal']]) {
+  for (const [sent, saved] of [['kids', 'Kids'], ['TEEN', 'Teen'], ['Kid', 'Kids'], ['teener', 'Teen'], ['adult', 'Adult'], ['PERSONAL', 'Adult'], ['Family', 'Adult'], ['', 'Adult'], [null, 'Adult']]) {
     const typed = await call('POST', '/api/app/auth/profile-setup', {
       token: session.token,
       payload: { avatar: 'avatar-3', fullName: 'Anaya', profileType: sent },
@@ -274,54 +261,43 @@ test('sign up: send OTP → verify → create password → set up profile', asyn
   assert.equal((await call('GET', '/api/admin/auth/me', { token: session.token })).statusCode, 401);
 });
 
-test('login: send OTP → verify → enter password; forgot password; logout', async t => {
+test('login: the verified OTP signs in, once; no passwords are left; logout', async t => {
   const { call } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
-  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
+  // Older app builds still send a password. It is ignored, and nothing about it is stored.
+  const registered = await call('POST', '/api/app/auth/register', {
+    payload: { verificationToken: signupToken, password: 'Bhiyu@123', confirmPassword: 'Bhiyu@123' },
+  });
+  assert.equal(registered.statusCode, 201, registered.body);
+
+  assert.equal((await call('POST', '/api/app/auth/login', { payload: {} })).statusCode, 400);
+  assert.equal((await call('POST', '/api/app/auth/login', { payload: { verificationToken: 'made-up' } })).json().code, 'VERIFICATION_EXPIRED');
 
   const loginToken = await verifyContact(call, 'login', MOBILE);
-  const wrong = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: 'Wrong@123' } });
-  assert.equal(wrong.statusCode, 401);
-  assert.equal(wrong.json().code, 'INVALID_PASSWORD');
-  assert.equal(wrong.json().details.attemptsRemaining, 4);
-
-  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
-  assert.equal(login.statusCode, 200);
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken } });
+  assert.equal(login.statusCode, 200, login.body);
   const token = login.json().data.token;
   assert.equal(login.json().data.user.mobile, '9876543210');
-
-  const account = await call('GET', '/api/app/profile', { token });
-  assert.equal(account.statusCode, 200);
+  assert.equal((await call('GET', '/api/app/profile', { token })).statusCode, 200);
 
   // The verification is single-use.
-  const replay = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
+  const replay = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken } });
   assert.equal(replay.statusCode, 401);
 
-  // Forgot Password: after the login OTP, set a new password; other devices are signed out.
-  const forgotToken = await verifyContact(call, 'login', MOBILE);
-  const reset = await call('POST', '/api/app/auth/reset-password', {
-    payload: { verificationToken: forgotToken, password: 'NewPass#2026', confirmPassword: 'NewPass#2026' },
-  });
-  assert.equal(reset.statusCode, 200);
+  for (const path of ['reset-password', 'change-password']) {
+    const gone = await call('POST', `/api/app/auth/${path}`, { token, payload: { password: 'Bhiyu@123' } });
+    assert.equal(gone.json().code, 'ROUTE_NOT_FOUND', path);
+  }
+
+  assert.equal((await call('POST', '/api/app/auth/logout', { token })).statusCode, 200);
   assert.equal((await call('GET', '/api/app/profile', { token })).statusCode, 401);
-  const newToken = reset.json().data.token;
-  assert.equal((await call('GET', '/api/app/profile', { token: newToken })).statusCode, 200);
-
-  const oldPassword = await verifyContact(call, 'login', MOBILE);
-  assert.equal(
-    (await call('POST', '/api/app/auth/login', { payload: { verificationToken: oldPassword, password: PASSWORD } })).statusCode,
-    401
-  );
-
-  assert.equal((await call('POST', '/api/app/auth/logout', { token: newToken })).statusCode, 200);
-  assert.equal((await call('GET', '/api/app/profile', { token: newToken })).statusCode, 401);
 });
 
 test('refresh token: expired access token → refresh → new pair; old refresh token stops working', async t => {
   const { call, advance } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
   const registered = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken: signupToken },
   });
   const first = registered.json().data;
   // The body has the access token only; the refresh token is the HttpOnly cookie.
@@ -388,7 +364,7 @@ test('refresh token: expired access token → refresh → new pair; old refresh 
 
   // A refresh token unused for 30 days expires.
   const loginToken = await verifyContact(call, 'login', MOBILE);
-  const third = refreshCookie(await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } }));
+  const third = refreshCookie(await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken } }));
   advance(30 * 24 * 60 * 60 * 1000 + 1);
   assert.equal((await call('POST', '/api/app/auth/refresh-token', { headers: withCookie(third) })).statusCode, 401);
 });
@@ -396,7 +372,7 @@ test('refresh token: expired access token → refresh → new pair; old refresh 
 test('verify OTP finds the newest code by mobile alone, accepts a repeat verify and any mobile format', async t => {
   const { call } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
-  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken } });
 
   // Login OTP sent, but the app verifies with purpose "signup" (or none): the login code is used.
   const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', countryCode: '+91', mobile: '+91 98765-43210' } });
@@ -410,9 +386,9 @@ test('verify OTP finds the newest code by mobile alone, accepts a repeat verify 
   // Verify & Continue tapped twice: the second call also works; only the newest token signs in.
   const again = await call('POST', '/api/app/auth/verify-otp', { payload: { countryCode: '+91', mobile: '919876543210', otp } });
   assert.equal(again.statusCode, 200, again.body);
-  const stale = await call('POST', '/api/app/auth/login', { payload: { verificationToken: wrongPurpose.json().data.verificationToken, password: PASSWORD } });
+  const stale = await call('POST', '/api/app/auth/login', { payload: { verificationToken: wrongPurpose.json().data.verificationToken } });
   assert.equal(stale.statusCode, 401);
-  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: again.json().data.verificationToken, password: PASSWORD } });
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: again.json().data.verificationToken } });
   assert.equal(login.statusCode, 200, login.body);
 
   // After sign-in the code is used up.
@@ -428,7 +404,7 @@ test('a token signed with an earlier JWT secret asks for a refresh instead of si
   const first = await setup(t, { store, config: { jwtSecret: 'first-secret-that-is-long-enough-for-hs256-signing' } });
   const signupToken = await verifyContact(first.call, 'signup', MOBILE, { fullName: 'Anaya' });
   const registered = await first.call('POST', '/api/app/auth/register', {
-    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken: signupToken },
   });
   const session = { ...registered.json().data, refreshToken: refreshCookie(registered) };
 
@@ -446,20 +422,38 @@ test('a token signed with an earlier JWT secret asks for a refresh instead of si
   assert.equal(forged.json().code, 'USER_AUTH_REQUIRED');
 });
 
-test('login locks the verification after 5 wrong passwords', async t => {
-  const { call } = await setup(t);
+test('wrong OTPs are limited over resent codes, and parallel guesses get no extra tries', async t => {
+  const { call, advance } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
-  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD } });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: signupToken } });
 
-  const loginToken = await verifyContact(call, 'login', MOBILE);
-  let last;
-  for (let i = 0; i < 5; i += 1) {
-    last = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: 'Wrong@123' } });
-  }
-  assert.equal(last.statusCode, 429);
-  assert.equal(last.json().code, 'TOO_MANY_PASSWORD_ATTEMPTS');
-  const after = await call('POST', '/api/app/auth/login', { payload: { verificationToken: loginToken, password: PASSWORD } });
-  assert.equal(after.statusCode, 401);
+  const send = () => call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', ...MOBILE } });
+  const guess = async count => {
+    const sent = await send();
+    assert.equal(sent.statusCode, 200, sent.body);
+    const otp = sent.json().data.devOtp === '9999' ? '0000' : '9999';
+    const answers = await Promise.all(Array.from({ length: count }, () => call('POST', '/api/app/auth/verify-otp', { payload: { ...MOBILE, otp } })));
+    return { otp: sent.json().data.devOtp, codes: answers.map(answer => answer.json().code) };
+  };
+
+  // 20 guesses at once on one code: only 5 are compared.
+  const first = await guess(20);
+  assert.equal(first.codes.filter(code => code === 'OTP_INVALID').length, 5);
+  assert.equal(first.codes.filter(code => code === 'OTP_TOO_MANY_ATTEMPTS').length, 15);
+  const right = await call('POST', '/api/app/auth/verify-otp', { payload: { ...MOBILE, otp: first.otp } });
+  assert.equal(right.json().code, 'OTP_TOO_MANY_ATTEMPTS');
+
+  // A new code gives 5 more, then sending stops until an hour after the first wrong try.
+  advance(30_000);
+  await guess(5);
+  advance(30_000);
+  const refused = await send();
+  assert.equal(refused.statusCode, 429);
+  assert.equal(refused.json().code, 'OTP_TOO_MANY_ATTEMPTS');
+  assert.equal(refused.json().details.retryAfterSeconds, 3540);
+  advance(3540 * 1000);
+  const token = await verifyContact(call, 'login', MOBILE);
+  assert.equal((await call('POST', '/api/app/auth/login', { payload: { verificationToken: token } })).statusCode, 200);
 });
 
 test('email OTP: resend cooldown, newest code only, expiry and attempt limit', async t => {
@@ -503,12 +497,12 @@ test('edit profile: one API updates account information and profile', async t =>
   const { call } = await setup(t);
   const signupToken = await verifyContact(call, 'signup', MOBILE, { fullName: 'Anaya' });
   const token = (await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken: signupToken },
   })).json().data.token;
 
   // A second account to test duplicate email/mobile.
   const otherToken = await verifyContact(call, 'signup', { email: 'taken@example.com' }, { fullName: 'Other' });
-  await call('POST', '/api/app/auth/register', { payload: { verificationToken: otherToken, password: PASSWORD, confirmPassword: PASSWORD } });
+  await call('POST', '/api/app/auth/register', { payload: { verificationToken: otherToken } });
 
   // One call can save every field from both screens.
   const updated = await call('PUT', '/api/app/profile', {
@@ -528,7 +522,7 @@ test('edit profile: one API updates account information and profile', async t =>
   assert.equal(updated.json().data.fullName, 'Anaya Sharma');
   assert.equal(updated.json().data.email, 'anaya@email.com');
   assert.equal(updated.json().data.country, 'India');
-  assert.deepEqual(updated.json().data.profile, { name: 'Anaya', avatar: 'avatar-2', avatarUrl: null, type: 'Personal', dateOfBirth: '1998-04-20' });
+  assert.deepEqual(updated.json().data.profile, { name: 'Anaya', avatar: 'avatar-2', avatarUrl: null, type: 'Adult', dateOfBirth: '1998-04-20' });
 
   // Old separate endpoints are gone.
   assert.equal((await call('PUT', '/api/app/account', { token, payload: { fullName: 'X Y' } })).statusCode, 404);
@@ -545,14 +539,14 @@ test('edit profile: one API updates account information and profile', async t =>
     payload: { profileName: 'Anaya', avatar: 'avatar-3', dateOfBirth: '1998-04-21' },
   });
   assert.equal(profile.statusCode, 200);
-  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Personal', dateOfBirth: '1998-04-21' });
+  assert.deepEqual(profile.json().data.profile, { name: 'Anaya', avatar: 'avatar-3', avatarUrl: null, type: 'Adult', dateOfBirth: '1998-04-21' });
 
   const badDate = await call('PUT', '/api/app/profile', { token, payload: { dateOfBirth: '1998-02-30' } });
   assert.equal(badDate.statusCode, 400);
 
   // The new email now works for login too.
   const emailLogin = await verifyContact(call, 'login', { email: 'anaya@email.com' });
-  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: emailLogin, password: PASSWORD } });
+  const login = await call('POST', '/api/app/auth/login', { payload: { verificationToken: emailLogin } });
   assert.equal(login.statusCode, 200);
 });
 
@@ -621,6 +615,8 @@ test('doc/postman.json auth folders run top to bottom without errors', async t =
       if (data.token) values[request.url.raw.includes('/admin/') ? 'adminToken' : 'userToken'] = data.token;
       if (data.devOtp) values.otp = data.devOtp;
       if (data.verificationToken) values.verificationToken = data.verificationToken;
+      if (data.items?.[0]?.isMain) values.mainProfileId = data.items[0].id;
+      if (data.isMain === false) values.profileId = data.id;
       if (data.refreshToken) values.refreshToken = data.refreshToken;
     }
   }
@@ -636,18 +632,18 @@ test('file-backed auth store keeps accounts across restarts and stores only hash
   const contact = { countryCode: '+91', mobile: '9123456789' };
   const signupToken = await verifyContact(call, 'signup', contact, { fullName: 'Kabir' });
   const registered = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken: signupToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken: signupToken },
   });
   const userSession = { ...registered.json().data, refreshToken: refreshCookie(registered) };
 
   const raw = readFileSync(filePath, 'utf8');
-  const secrets = [adminToken, userSession.token, userSession.refreshToken, signupToken, `"${ADMIN.password}"`, PASSWORD];
+  const secrets = [adminToken, userSession.token, userSession.refreshToken, signupToken, `"${ADMIN.password}"`];
   for (const secret of secrets) {
     assert.ok(!raw.includes(secret), 'secrets must not be stored in plain text');
   }
   const saved = JSON.parse(raw);
   assert.match(saved.admins[0].passwordHash, /^\$2[aby]\$12\$/);
-  assert.match(saved.users[0].passwordHash, /^\$2[aby]\$12\$/);
+  assert.equal('passwordHash' in saved.users[0], false);
 
   const restarted = createMemoryAuthStore({ filePath });
   assert.equal(await restarted.countAdmins(), 1);
@@ -667,7 +663,8 @@ test('Swagger UI and OpenAPI spec are served and list every auth API', async t =
     ['post', '/api/app/auth/verify-otp'],
     ['post', '/api/app/auth/register'],
     ['post', '/api/app/auth/login'],
-    ['post', '/api/app/auth/reset-password'],
+    ['get', '/api/app/profiles'],
+    ['post', '/api/app/profiles/{id}/select'],
     ['post', '/api/app/auth/refresh-token'],
     ['post', '/api/app/auth/logout'],
     ['post', '/api/app/auth/profile-setup'],
@@ -678,6 +675,7 @@ test('Swagger UI and OpenAPI spec are served and list every auth API', async t =
   ]) {
     assert.ok(spec.paths[route]?.[method]?.summary, `${method.toUpperCase()} ${route} missing from Swagger`);
   }
+  assert.ok(!spec.paths['/api/app/auth/reset-password'] && !spec.paths['/api/app/auth/change-password']);
   assert.deepEqual(spec.paths['/api/app/auth/refresh-token'].post.security, [{ refreshCookie: [] }]);
   assert.deepEqual(Object.keys(spec.components.securitySchemes).sort(), ['adminToken', 'refreshCookie', 'userToken']);
 

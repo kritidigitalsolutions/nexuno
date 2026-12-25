@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 
 /**
- * Where a user stopped in a title (Continue Watching and Watch History). One entry per user and
- * title; for a series it points at the last episode played.
+ * Where a user stopped in a title (Continue Watching and Watch History). One entry per
+ * profile and title; for a series it points at the last episode played. `user` is the profile id; the
+ * main profile has the account's id.
  */
 const watchProgressSchema = new mongoose.Schema(
   {

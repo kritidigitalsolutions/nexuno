@@ -5,6 +5,7 @@ import { NotificationRead } from '../models/Notification.js';
 import { Watchlist } from '../models/Watchlist.js';
 import { WatchProgress } from '../models/WatchProgress.js';
 import { formatCard, formatEpisode, visibleFilter } from './catalogService.js';
+import { ratingFilter } from './profileFields.js';
 import { isObjectId } from './subscriptionService.js';
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
@@ -12,42 +13,46 @@ const toIso = value => (value ? new Date(value).toISOString() : null);
 const COMPLETED_RATIO = 0.95;
 
 /**
- * My List (watchlist), Continue Watching and Watch History for one user.
+ * My List (watchlist), Continue Watching and Watch History. Each profile has its own, and only sees
+ * the titles its type can watch.
  */
 export function createLibraryService({ now = () => Date.now() } = {}) {
-  async function findVisible(contentId) {
+  const visible = viewer => ({ ...visibleFilter(new Date(now())), ...ratingFilter(viewer.ratings) });
+
+  async function findVisible(viewer, contentId) {
     const content = isObjectId(contentId)
-      ? await Content.findOne({ _id: contentId, ...visibleFilter(new Date(now())) }).lean()
+      ? await Content.findOne({ _id: contentId, ...visible(viewer) }).lean()
       : null;
     if (!content) throw new NotFoundError('This title is not available.', 'CONTENT_NOT_FOUND');
     return content;
   }
 
   /** Joins rows that point at titles with the titles that are still visible, keeping row order. */
-  async function withContent(rows) {
+  async function withContent(viewer, rows) {
     const contents = await Content.find({
       _id: { $in: rows.map(row => row.content) },
-      ...visibleFilter(new Date(now())),
+      ...visible(viewer),
     }).lean();
     const byId = new Map(contents.map(item => [String(item._id), item]));
     return rows.filter(row => byId.has(String(row.content))).map(row => [row, byId.get(String(row.content))]);
   }
 
   return {
-    async watchlist(userId) {
-      const rows = await Watchlist.find({ user: userId }).sort({ createdAt: -1 }).limit(500).lean();
-      return (await withContent(rows)).map(([row, content]) => ({ ...formatCard(content), addedAt: toIso(row.createdAt) }));
+    async watchlist(viewer) {
+      const rows = await Watchlist.find({ user: viewer.profileId }).sort({ createdAt: -1 }).limit(500).lean();
+      return (await withContent(viewer, rows)).map(([row, content]) => ({ ...formatCard(content), addedAt: toIso(row.createdAt) }));
     },
 
     /** "+ My List". Adding a title twice is not an error. */
-    async addToWatchlist(userId, contentId) {
-      const content = await findVisible(contentId);
-      await Watchlist.updateOne({ user: userId, content: content._id }, { $setOnInsert: { user: userId, content: content._id } }, { upsert: true });
+    async addToWatchlist(viewer, contentId) {
+      const content = await findVisible(viewer, contentId);
+      const entry = { user: viewer.profileId, content: content._id };
+      await Watchlist.updateOne(entry, { $setOnInsert: entry }, { upsert: true });
       return { contentId: String(content._id), inWatchlist: true };
     },
 
-    async removeFromWatchlist(userId, contentId) {
-      if (isObjectId(contentId)) await Watchlist.deleteOne({ user: userId, content: contentId });
+    async removeFromWatchlist(viewer, contentId) {
+      if (isObjectId(contentId)) await Watchlist.deleteOne({ user: viewer.profileId, content: contentId });
       return { contentId: String(contentId), inWatchlist: false };
     },
 
@@ -55,8 +60,8 @@ export function createLibraryService({ now = () => Date.now() } = {}) {
      * Saves where the player is (call it every few seconds and on pause/exit). For a series send
      * the episodeId. Near the end the title is marked completed.
      */
-    async saveProgress(userId, contentId, { episodeId, positionSeconds, durationSeconds }) {
-      const content = await findVisible(contentId);
+    async saveProgress(viewer, contentId, { episodeId, positionSeconds, durationSeconds }) {
+      const content = await findVisible(viewer, contentId);
       let episode = null;
       if (content.type === 'series') {
         episode = isObjectId(episodeId) ? await Episode.findOne({ _id: episodeId, contentId: content._id }).lean() : null;
@@ -66,7 +71,7 @@ export function createLibraryService({ now = () => Date.now() } = {}) {
       const position = Math.min(Math.max(0, Number(positionSeconds) || 0), duration || Number.MAX_SAFE_INTEGER);
       const completed = duration > 0 && position >= duration * COMPLETED_RATIO;
       const row = await WatchProgress.findOneAndUpdate(
-        { user: userId, content: content._id },
+        { user: viewer.profileId, content: content._id },
         {
           $set: {
             episode: episode?._id ?? null,
@@ -89,12 +94,12 @@ export function createLibraryService({ now = () => Date.now() } = {}) {
     },
 
     /** Watch History, newest first (the app groups it into Yesterday, 2 days ago...). */
-    async history(userId, { limit = 50 } = {}) {
-      const rows = await WatchProgress.find({ user: userId })
+    async history(viewer, { limit = 50 } = {}) {
+      const rows = await WatchProgress.find({ user: viewer.profileId })
         .sort({ lastWatchedAt: -1 })
         .limit(Math.min(200, Number(limit) || 50))
         .lean();
-      const joined = await withContent(rows);
+      const joined = await withContent(viewer, rows);
       const episodes = await Episode.find({ _id: { $in: joined.map(([row]) => row.episode).filter(Boolean) } }).lean();
       const episodeById = new Map(episodes.map(item => [String(item._id), item]));
       return joined.map(([row, content]) => ({
@@ -107,23 +112,71 @@ export function createLibraryService({ now = () => Date.now() } = {}) {
       }));
     },
 
-    async removeFromHistory(userId, contentId) {
-      if (isObjectId(contentId)) await WatchProgress.deleteOne({ user: userId, content: contentId });
+    async removeFromHistory(viewer, contentId) {
+      if (isObjectId(contentId)) await WatchProgress.deleteOne({ user: viewer.profileId, content: contentId });
     },
 
     /** Watch History → "Clear History". */
-    async clearHistory(userId) {
-      const { deletedCount } = await WatchProgress.deleteMany({ user: userId });
+    async clearHistory(viewer) {
+      const { deletedCount } = await WatchProgress.deleteMany({ user: viewer.profileId });
       return { removed: deletedCount };
     },
 
-    /** Removes a deleted account's list, history and notification reads. */
-    async deleteUserData(userId) {
-      await Promise.all([
-        Watchlist.deleteMany({ user: userId }),
-        WatchProgress.deleteMany({ user: userId }),
-        NotificationRead.deleteMany({ user: userId }),
+    /**
+     * Studio Panel → Users → View: the list and history of these profiles, newest first. Unlike the
+     * app it includes titles that are unpublished, over the profile's rating or deleted (no title).
+     */
+    async activityOf(profileIds, { limit = 500 } = {}) {
+      const owner = { user: { $in: profileIds } };
+      const [saved, watched] = await Promise.all([
+        Watchlist.find(owner).sort({ createdAt: -1 }).limit(limit).lean(),
+        WatchProgress.find(owner).sort({ lastWatchedAt: -1 }).limit(limit).lean(),
       ]);
+      const [contents, episodes] = await Promise.all([
+        Content.find({ _id: { $in: [...saved, ...watched].map(row => row.content) } }, 'title type ageRating media.poster').lean(),
+        Episode.find({ _id: { $in: watched.map(row => row.episode).filter(Boolean) } }, 'title seasonNumber episodeNumber').lean(),
+      ]);
+      const contentById = new Map(contents.map(item => [String(item._id), item]));
+      const episodeById = new Map(episodes.map(item => [String(item._id), item]));
+      const entry = row => {
+        const content = contentById.get(String(row.content));
+        return {
+          id: String(row._id),
+          profileId: String(row.user),
+          contentId: String(row.content),
+          title: content?.title ?? null,
+          type: content?.type ?? null,
+          ageRating: content?.ageRating || null,
+          posterUrl: content?.media?.poster?.url ?? null,
+        };
+      };
+      return {
+        watchlist: saved.map(row => ({ ...entry(row), addedAt: toIso(row.createdAt) })),
+        watchHistory: watched.map(row => {
+          const episode = episodeById.get(String(row.episode));
+          return {
+            ...entry(row),
+            episode: episode
+              ? { seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, title: episode.title }
+              : null,
+            positionSeconds: row.positionSeconds,
+            durationSeconds: row.durationSeconds,
+            completed: row.completed,
+            lastWatchedAt: toIso(row.lastWatchedAt),
+          };
+        }),
+      };
+    },
+
+    /** Removes the list and history of deleted profiles. */
+    async deleteProfileData(profileIds) {
+      const owner = { user: { $in: profileIds } };
+      await Promise.all([Watchlist.deleteMany(owner), WatchProgress.deleteMany(owner)]);
+    },
+
+    /** Removes a deleted account's lists, history (of every profile) and notification reads. */
+    async deleteUserData(userId, profileIds) {
+      await Promise.all([this.deleteProfileData(profileIds), NotificationRead.deleteMany({ user: userId })]);
     },
   };
 }

@@ -32,6 +32,7 @@
 .button.primary:hover:not(:disabled) {
   background: var(--brand-solid-hover);
   border-color: var(--brand-solid-hover);
+  color: var(--brand-button-text);
 }
 .button.action-danger {
   background: var(--danger-fill);

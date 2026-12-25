@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { PROFILE_TYPES } from './AppUser.js';
 
 /** Only Published banners appear in the app. */
 export const BANNER_STATUSES = ['Draft', 'Published'];
@@ -15,6 +16,9 @@ const bannerSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     headline: { type: String, trim: true, maxlength: 140, default: '' },
     status: { type: String, enum: BANNER_STATUSES, default: 'Published' },
+    // Profile types that see the banner. Unset on banners made before this field: see audienceOf in
+    // services/bannerService.js.
+    audience: { type: [{ type: String, enum: PROFILE_TYPES }], default: undefined },
     // 1 = first in the carousel. Kept as 1, 2, 3 … without gaps.
     priority: { type: Number, default: 0 },
     imageUrl: { type: String, trim: true, default: '' },

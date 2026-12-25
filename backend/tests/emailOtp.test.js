@@ -5,7 +5,6 @@ import { createAuthServices, createDefaultOtpSender } from '../src/auth/index.js
 import { createOtpRouter, createSmtpEmailSender } from '../src/auth/providers.js';
 import { createMemoryAuthStore } from '../src/storage/authStore.js';
 
-const PASSWORD = 'Bhiyu@123';
 const EMAIL = 'anaya@example.com';
 
 /** SMTP sender over a fake transport that keeps the emails it was asked to send. */
@@ -49,7 +48,7 @@ async function setup(t, email) {
 
 const codeFrom = mail => /verification code: (\d{4})/.exec(mail.text)[1];
 
-test('email sign up and login: the OTP arrives by email, then password', async t => {
+test('email sign up and login: the OTP that arrives by email signs in', async t => {
   const { sender, outbox } = fakeSmtp();
   const post = await setup(t, sender);
 
@@ -68,8 +67,6 @@ test('email sign up and login: the OTP arrives by email, then password', async t
   assert.equal(verified.status, 200);
   const registered = await post('/api/app/auth/register', {
     verificationToken: verified.body.data.verificationToken,
-    password: PASSWORD,
-    confirmPassword: PASSWORD,
   });
   assert.equal(registered.status, 201);
   assert.equal(registered.body.data.user.email, EMAIL);
@@ -78,8 +75,9 @@ test('email sign up and login: the OTP arrives by email, then password', async t
   const loginSent = await post('/api/app/auth/send-otp', { purpose: 'login', email: EMAIL });
   assert.equal(loginSent.status, 200);
   assert.match(outbox[1].subject, /login code$/);
+  assert.doesNotMatch(outbox[1].text, /password/i);
   const loginVerified = await post('/api/app/auth/verify-otp', { purpose: 'login', email: EMAIL, otp: codeFrom(outbox[1]) });
-  const login = await post('/api/app/auth/login', { verificationToken: loginVerified.body.data.verificationToken, password: PASSWORD });
+  const login = await post('/api/app/auth/login', { verificationToken: loginVerified.body.data.verificationToken });
   assert.equal(login.status, 200);
   assert.equal(login.body.data.user.id, registered.body.data.user.id);
 });

@@ -1,4 +1,5 @@
 import { ForbiddenError, UnauthorizedError } from '../errors/AppError.js';
+import { profileRatings } from '../services/profileFields.js';
 
 export const ADMIN_SESSION_COOKIE = 'bhiyu_admin_session';
 
@@ -62,6 +63,16 @@ export function readBearerToken(request) {
   return match ? match[1] : null;
 }
 
+/**
+ * Who is watching: the account (plan, payments, parental controls), the profile (My List, history),
+ * its type (Kids, Teen or Adult) and the age ratings it can see (null = all).
+ */
+export function viewerOf(request) {
+  const { user, profile } = request.auth;
+  if (!profile) throw new ForbiddenError('Choose who is watching to continue.', 'PROFILE_REQUIRED');
+  return { userId: user.id, profileId: profile.id, profileType: profile.type, ratings: profileRatings(profile.type) };
+}
+
 export const readAdminToken = request =>
   readBearerToken(request) || readCookie(request.headers.cookie, ADMIN_SESSION_COOKIE);
 
@@ -72,7 +83,7 @@ export const readAdminToken = request =>
  * Bearer token. A user token never authorizes an admin route.
  */
 export function createAuthGuards({ adminAuthService, userAuthService }) {
-  return {
+  const guards = {
     async requireAdmin(request) {
       const token = readAdminToken(request);
       const admin = token ? await adminAuthService.authenticate(token) : null;
@@ -94,7 +105,21 @@ export function createAuthGuards({ adminAuthService, userAuthService }) {
       if (!result) {
         throw new UnauthorizedError('Sign in to continue.', 'USER_AUTH_REQUIRED');
       }
-      request.auth = { token, user: result.user };
+      request.auth = { token, user: result.user, profile: result.profile, profileSelected: result.profileSelected };
+    },
+
+    /**
+     * Public routes that answer for the profile when the app is signed in. No token, or one that is
+     * not a session, is a guest; an expired token still asks for a refresh, so a Kids profile is
+     * never answered as a guest.
+     */
+    async optionalUser(request) {
+      try {
+        await guards.requireUser(request);
+      } catch (error) {
+        if (error.code !== 'USER_AUTH_REQUIRED') throw error;
+      }
     },
   };
+  return guards;
 }

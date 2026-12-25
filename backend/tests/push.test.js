@@ -10,7 +10,6 @@ import { DeviceToken } from '../src/models/DeviceToken.js';
 import { OtpRequest } from '../src/models/OtpRequest.js';
 
 const ADMIN = { email: 'admin@gmail.com', password: '123456' };
-const PASSWORD = 'Bhiyu@123';
 const config = { jwtSecret: 'test-secret-that-is-long-enough-for-hs256-signing', exposeDevOtp: true };
 
 let mongod;
@@ -62,7 +61,7 @@ async function setup(t, { messaging = fakeMessaging() } = {}) {
     const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: name, ...contact } });
     const verified = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: sent.body.data.devOtp } });
     const registered = await call('POST', '/api/app/auth/register', {
-      payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+      payload: { verificationToken: verified.body.data.verificationToken },
     });
     assert.equal(registered.status, 201, JSON.stringify(registered.body));
     return { token: registered.body.data.token, id: registered.body.data.user.id };
@@ -242,7 +241,7 @@ test('sign-in calls save the FCM token and logout with it removes it (reference 
   const verified = await call('POST', '/api/app/auth/verify-otp', { payload: { ...mobile, otp: sent.body.data.devOtp } });
   assert.equal(verified.body.data.isNewUser, false);
   const login = await call('POST', '/api/app/auth/login', {
-    payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, fcmToken: 'tok-login', platform: 'android', deviceId: 'install-9' },
+    payload: { verificationToken: verified.body.data.verificationToken, fcmToken: 'tok-login', platform: 'android', deviceId: 'install-9' },
   });
   assert.equal(login.status, 200, JSON.stringify(login.body));
   const device = await DeviceToken.findOne({ token: 'tok-login' }).lean();

@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { isDemo } from 'shared/api/client';
 import { PlanBadge } from 'shared/ui/Badge';
 import { dateLabel } from 'shared/lib/formatters';
 import Icon from 'shared/ui/Icon';
 import { displayName, Filters, RecordForm, RecordTable, StateBadge } from '../components/AdminUi';
 import ViewerDetailsDrawer from './ViewerDetailsDrawer';
+import ViewerEditor from './ViewerEditor';
 import './UserAccounts.css';
 
 function AccountAction({ label, icon, onClick }) {
@@ -13,7 +13,7 @@ function AccountAction({ label, icon, onClick }) {
   </button>;
 }
 
-export default function UserAccounts({ data, rows, query, onSearch, filter, onFilter, onEdit, commit, titles, live = false }) {
+export default function UserAccounts({ data, rows, query, onSearch, filter, onFilter, commit, onSignIn }) {
   const [action, setAction] = useState(null);
   const panelTitle = useRef(null);
   const plans = new Map(data.plans.map(plan => [plan.id, plan.name]));
@@ -27,15 +27,13 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
   const account = action && data.users.find(user => user.id === action.id);
   const accessVerb = account?.state === 'Suspended' ? 'Unblock' : 'Block';
   const isDelete = action?.kind === 'delete';
-  const isView = action?.kind === 'view';
-  const linkedCount = isDelete ? data.subscriptions.filter(item => item.user === account?.id).length : 0;
   const close = () => setAction(null);
 
   async function confirm() {
     const state = accessVerb === 'Block' ? 'Suspended' : 'Active';
     const changed = isDelete
-      ? await commit('deleteDemoUser', { id: account.id }, 'Viewer account deleted.')
-      : await commit('users', { ...account, state }, accessVerb === 'Block' ? 'Viewer account blocked.' : 'Viewer account unblocked.');
+      ? await commit('delete', { id: account.id }, 'Viewer account deleted.')
+      : await commit('edit', { id: account.id, changes: { state } }, accessVerb === 'Block' ? 'Viewer account blocked.' : 'Viewer account unblocked.');
     if (changed) {
       close();
       requestAnimationFrame(() => {
@@ -56,9 +54,9 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
     const verb = user.state === 'Suspended' ? 'Unblock' : 'Block';
     return <div className="row-actions user-account-actions" role="group" aria-label={'Actions for ' + user.name}>
       <AccountAction label={'View ' + user.name} icon="eye" onClick={() => setAction({ kind: 'view', id: user.id })} />
-      {onEdit && <AccountAction label={'Edit ' + user.name} icon="edit" onClick={() => onEdit(user)} />}
+      <AccountAction label={'Edit ' + user.name} icon="edit" onClick={() => setAction({ kind: 'edit', id: user.id })} />
       <AccountAction label={verb + ' ' + user.name} icon={verb === 'Block' ? 'ban' : 'check'} onClick={() => setAction({ kind: 'access', id: user.id })} />
-      {isDemo && !live && <AccountAction label={'Delete ' + user.name} icon="trash" onClick={() => setAction({ kind: 'delete', id: user.id })} />}
+      <AccountAction label={'Delete ' + user.name} icon="trash" onClick={() => setAction({ kind: 'delete', id: user.id })} />
     </div>;
   }
 
@@ -70,9 +68,11 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
         searchLabel="Search viewer accounts" placeholder="Search users" statusLabel="Filter account status" allLabel="All statuses" />}
       empty={data.users.length ? 'No accounts match your search or status filter.' : 'No viewer accounts yet.'} />
 
-    {account && isView && <ViewerDetailsDrawer key={account.id} account={account} data={data} titles={titles} live={live}
-      commit={commit} onEdit={onEdit ? () => { close(); onEdit(account); } : undefined} onClose={close} />}
-    {account && !isView && <RecordForm key={action.kind + account.id}
+    {account && action.kind === 'view' && <ViewerDetailsDrawer key={account.id} account={account} data={data}
+      onEdit={() => setAction({ kind: 'edit', id: account.id })} onClose={close} onSignIn={onSignIn} />}
+    {account && action.kind === 'edit' && <ViewerEditor key={account.id} account={account} data={data}
+      commit={commit} onClose={close} onSignIn={onSignIn} />}
+    {account && ['access', 'delete'].includes(action.kind) && <RecordForm key={action.kind + account.id}
       title={isDelete ? 'Delete viewer account?' : accessVerb + ' viewer account?'}
       fields={[]} values={{}} onClose={close} onSubmit={confirm}
       submitText={isDelete ? 'Delete account' : accessVerb + ' account'}
@@ -80,8 +80,9 @@ export default function UserAccounts({ data, rows, query, onSearch, filter, onFi
       <div className="op-wide user-account-confirm">
         <strong>{account.name}</strong><span>{account.email || account.mobile}</span>
         <p>{isDelete
-          ? 'This permanently removes the account from the local demo' + (linkedCount ? ' along with ' + linkedCount + ' linked subscription ' + (linkedCount === 1 ? 'record.' : 'records.') : '.') + ' Payment history is kept.'
-          : 'Account status will change to ' + (accessVerb === 'Block' ? 'Suspended' : 'Active') + '. Subscription records will not change.'}</p>
+          ? 'This permanently deletes the account with its profiles, watchlist and watch history, and signs the user out everywhere. An active plan is cancelled without a refund. Payment records and the sign-in history are kept.'
+          : accessVerb === 'Block' ? 'The user is signed out everywhere and cannot sign in until you unblock the account. The plan does not change.'
+          : 'The user can sign in again. The plan does not change.'}</p>
       </div>
     </RecordForm>}
   </>;

@@ -5,7 +5,7 @@ import { JWT_ROLES } from './jwt.js';
  * Issues and resolves bearer sessions.
  *
  * The access token is a JWT `{ id, role }` signed with JWT_SECRET (the reference backend's
- * technique). Its SHA-256 hash is also stored with the session, so logout, password reset and
+ * technique). Its SHA-256 hash is also stored with the session, so logout, an admin password change and
  * refresh rotation end it before it expires.
  *
  * With `refreshTtlMs` a session also gets an opaque refresh token (only its hash is stored). The
@@ -95,6 +95,11 @@ export function createSessionService(store, { jwt, now = () => Date.now() } = {}
       // Atomic: if two requests use the same refresh token, only one gets new tokens.
       const rotated = await store.rotateSession(refreshTokenHash, record);
       return rotated ? { ...tokens, subjectId: session.subjectId } : null;
+    },
+
+    /** Remembers the profile selected on this session; a token refresh keeps it. */
+    async setProfile(token, profileId) {
+      await store.updateSession(sha256(token), { profileId });
     },
 
     async revoke(token) {

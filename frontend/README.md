@@ -23,11 +23,12 @@ Public samples come from [Mux's HLS test streams](https://test-streams.mux.dev/)
 ## Admin sections
 
 - **Categories** controls app browse labels, sort order, and visibility. Visible categories can be assigned in the title editor.
-- **Users**, **Subscribed Users**, and **Subscriptions** manage demo accounts, plan assignments, renewals, and subscription features.
+- **Users** and **Subscribed Users** work on the backend's real accounts (backend sign-in required). **Users** has View (profiles, watchlist, watch history, payments, devices and sign-ins, app settings), Edit (contact details, profile names and types, language, plan, status), Block and Delete. Delete is permanent.
+- **Subscriptions** manages the plans and their features.
 - **Company Info** edits the company profile and keeps About, Terms, Privacy, Refund & Cancellation, and Subscription Policy copy separately editable and previewable.
 - **Notifications**, **Help & Support**, and **Settings** manage demo inbox announcements, support requests, FAQs, and the app's default preferences.
 
-These changes persist in the same browser profile. Live payments, push delivery, support messaging, and viewer app synchronization require backend services.
+Demo changes persist in the same browser profile. Live payments, push delivery, support messaging, and viewer app synchronization require backend services.
 
 ## Frontend architecture
 

@@ -40,7 +40,9 @@ export function useBackendRecords(load, initial) {
     return () => controller.abort();
   }, [reload]);
 
-  return { data, setData, mode, ready: mode === 'ready', loadError, reload, requireSignIn: () => setMode('signin') };
+  const requireSignIn = useCallback(() => setMode('signin'), []);
+
+  return { data, setData, mode, ready: mode === 'ready', loadError, reload, requireSignIn };
 }
 
 /** Loading, "Backend not connected" and "Sign in to the backend" states for useBackendRecords. */

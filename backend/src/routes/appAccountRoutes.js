@@ -1,3 +1,4 @@
+import { viewerOf } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { objectId, ok, okMessage, plan, planOrNull, subscription, subscriptionOrNull } from '../docs/catalogSchemas.js';
 import { AGE_RATINGS } from '../models/Content.js';
@@ -11,17 +12,15 @@ const preferences = ok({ $ref: 'Preferences#' });
 const bool = { type: 'boolean' };
 
 /**
- * My Space: plans and payments, billing history, notifications, preferences and account security.
- * Preferences and password work with either store; plans, billing and notifications need MongoDB.
+ * My Space: plans and payments, billing history, notifications, preferences and account deletion.
+ * Preferences work with either store; plans, billing and notifications need MongoDB.
  * Push device tokens are in routes/pushRoutes.js.
  */
 export function createAppAccountRoutes({
+  accountService,
   subscriptionService,
   notificationService,
   preferencesService,
-  libraryService,
-  pushService,
-  userAuthService,
   guards,
   requireDatabase,
 }) {
@@ -259,7 +258,7 @@ export function createAppAccountRoutes({
           },
         },
       },
-      async request => ({ success: true, data: await notificationService.list(userId(request), request.query) })
+      async request => ({ success: true, data: await notificationService.list(viewerOf(request), request.query) })
     );
 
     fastify.post(
@@ -273,7 +272,7 @@ export function createAppAccountRoutes({
           response: { 200: ok({ type: 'object', properties: { marked: { type: 'integer' } } }), ...errors(401) },
         },
       },
-      async request => ({ success: true, data: await notificationService.markAllRead(userId(request)) })
+      async request => ({ success: true, data: await notificationService.markAllRead(viewerOf(request)) })
     );
 
     fastify.post(
@@ -289,7 +288,7 @@ export function createAppAccountRoutes({
         },
       },
       async request => {
-        await notificationService.markRead(userId(request), request.params.id);
+        await notificationService.markRead(viewerOf(request), request.params.id);
         return { success: true, message: 'Marked as read.' };
       }
     );
@@ -309,7 +308,7 @@ export function createAppAccountRoutes({
         },
       },
       async request => {
-        await notificationService.remove(userId(request), request.params.id);
+        await notificationService.remove(viewerOf(request), request.params.id);
         return { success: true, message: 'Notification deleted.' };
       }
     );
@@ -337,7 +336,7 @@ export function createAppAccountRoutes({
       async request => ({
         success: true,
         message: 'Notifications cleared.',
-        data: await notificationService.removeAll(userId(request), request.query),
+        data: await notificationService.removeAll(viewerOf(request), request.query),
       })
     );
 
@@ -366,7 +365,7 @@ export function createAppAccountRoutes({
             description: `${description} Send only the fields that changed.`,
             security,
             body: { type: 'object', properties },
-            response: { 200: preferences, ...errors(400, 401) },
+            response: { 200: preferences, ...errors(400, 401, 403) },
           },
         },
         async request => ({
@@ -416,13 +415,15 @@ export function createAppAccountRoutes({
     savePreferences(
       '/preferences/parental',
       'Parental Controls',
-      'Parental Controls switches, allowed content rating, and "Save Parental PIN" (`pin`, 4 digits). Titles above the allowed rating then need the PIN to play.',
+      'Parental Controls switch and allowed content rating, for the whole account. With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`). `pinSet`, `requirePinForMature` and `kidsProfileLock` in the response are always false: the parental PIN was removed.',
       {
         enabled: bool,
-        allowedRating: { type: 'string', enum: AGE_RATINGS },
-        requirePinForMature: bool,
-        kidsProfileLock: bool,
-        pin: { type: 'string', pattern: '^\\d{4}$', examples: ['1234'] },
+        allowedRating: {
+          type: 'string',
+          maxLength: 20,
+          description: `${AGE_RATINGS.join(' | ')}. The app's labels also work: "All Ages", "All" and "Kids" are saved as U, "A - Adults" as A. The response has the saved rating.`,
+          examples: ['U/A 13+'],
+        },
       },
       (id, body) => preferencesService.updateParental(id, body)
     );
@@ -436,33 +437,6 @@ export function createAppAccountRoutes({
     );
 
     // Privacy & Security
-    fastify.post(
-      '/auth/change-password',
-      {
-        schema: {
-          tags: SETTINGS,
-          summary: 'Change Password',
-          description:
-            'Privacy & Security → Change Password. Other devices are signed out; this one stays signed in.\n\nErrors: `401 INVALID_CURRENT_PASSWORD`, `400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`.',
-          security,
-          body: {
-            type: 'object',
-            required: ['currentPassword', 'newPassword', 'confirmPassword'],
-            properties: {
-              currentPassword: { type: 'string', maxLength: 128 },
-              newPassword: { type: 'string', maxLength: 128, examples: ['Bhiyu@456'] },
-              confirmPassword: { type: 'string', maxLength: 128, examples: ['Bhiyu@456'] },
-            },
-          },
-          response: { 200: okMessage, ...errors(400, 401) },
-        },
-      },
-      async request => {
-        await userAuthService.changePassword(userId(request), request.auth.token, request.body);
-        return { success: true, message: 'Your password has been updated.' };
-      }
-    );
-
     fastify.delete(
       '/account',
       {
@@ -470,18 +444,14 @@ export function createAppAccountRoutes({
           tags: SETTINGS,
           summary: 'Delete Account',
           description:
-            'Privacy & Security → Delete Account. Signs out everywhere and deletes the account, My List, history, notification reads and push devices. Payment records are kept for accounting.',
+            'Privacy & Security → Delete Account. Signs out everywhere and deletes the account, its profiles with their My List and history, notification reads and push devices. An active plan is cancelled. Payment records are kept for accounting.',
           security,
-          response: { 200: okMessage, ...errors(401) },
+          response: { 200: okMessage, ...errors(401, 403) },
         },
       },
       async request => {
         const id = userId(request);
-        if (requireDatabase.isAvailable()) {
-          await libraryService.deleteUserData(id);
-          await pushService?.removeAllDevices(id);
-        }
-        await userAuthService.deleteAccount(id);
+        await accountService.deleteAccount(id, { database: requireDatabase.isAvailable() });
         return { success: true, message: 'Your account has been deleted.' };
       }
     );

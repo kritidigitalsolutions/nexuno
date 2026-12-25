@@ -9,7 +9,7 @@ const ISSUER = 'bhiyu-backend';
 /**
  * Signs and verifies access tokens as JWTs (HS256) carrying `{ id, role, sid }`.
  *
- * `sid` links the token to its stored session, so logout, password reset and refresh rotation can
+ * `sid` links the token to its stored session, so logout, an admin password change and refresh rotation can
  * end an access token before it expires, which a plain stateless JWT cannot.
  */
 export function createJwtService({ secret }) {

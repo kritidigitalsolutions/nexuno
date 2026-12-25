@@ -1,5 +1,4 @@
-import { hashPassword, verifyPassword } from '../auth/crypto.js';
-import { ForbiddenError, TooManyRequestsError, ValidationError } from '../errors/AppError.js';
+import { ForbiddenError, ValidationError } from '../errors/AppError.js';
 import { AGE_RATINGS } from '../models/Content.js';
 
 export const APP_LANGUAGES = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Kannada'];
@@ -34,19 +33,14 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   parental: {
     enabled: false,
     allowedRating: 'A',
-    requirePinForMature: false,
-    kidsProfileLock: false,
   },
   theme: 'dark',
 });
 
-const MAX_PIN_ATTEMPTS = 5;
-const PIN_LOCK_MS = 15 * 60 * 1000;
-
 const booleanKeys = {
   playback: ['autoplayNextEpisode', 'skipIntro', 'previewAutoplay', 'pictureInPicture', 'alwaysShowSubtitles', 'dataSaver'],
   notifications: ['all', 'newReleases', 'newEpisodes', 'continueWatching', 'billing', 'offers'],
-  parental: ['enabled', 'requirePinForMature', 'kidsProfileLock'],
+  parental: ['enabled'],
 };
 
 function oneOf(value, options, label) {
@@ -54,7 +48,34 @@ function oneOf(value, options, label) {
   return value;
 }
 
-/** Stored preferences merged over the defaults. The parental PIN hash never leaves the server. */
+/**
+ * Labels of the app's "Allowed Content Rating" dropdown, and the age rating each one means. Keys are
+ * lower case without spaces or punctuation. "All Ages" and "Kids" are the strictest choice: only
+ * titles suitable for everyone.
+ */
+const ALLOWED_RATING_ALIASES = new Map([
+  ['all', 'U'],
+  ['allages', 'U'],
+  ['kid', 'U'],
+  ['kids', 'U'],
+  ['adult', 'A'],
+  ['adults', 'A'],
+  ['aadults', 'A'],
+  ...AGE_RATINGS.map(rating => [ratingKey(rating), rating]),
+]);
+
+function ratingKey(value) {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** Age rating from the app's value: a rating ("U/A 13+") or a dropdown label ("All Ages", "A - Adults"). */
+function cleanAllowedRating(value) {
+  const rating = ALLOWED_RATING_ALIASES.get(ratingKey(value));
+  if (!rating) throw new ValidationError(`Allowed content rating must be one of: All Ages, Kids, ${AGE_RATINGS.join(', ')}.`);
+  return rating;
+}
+
+/** Stored preferences merged over the defaults. */
 export function readPreferences(user) {
   const stored = user?.preferences || {};
   const parental = { ...DEFAULT_PREFERENCES.parental, ...stored.parental };
@@ -65,9 +86,10 @@ export function readPreferences(user) {
     parental: {
       enabled: parental.enabled,
       allowedRating: parental.allowedRating,
-      requirePinForMature: parental.requirePinForMature,
-      kidsProfileLock: parental.kidsProfileLock,
-      pinSet: Boolean(parental.pinHash),
+      // The parental PIN was removed. Always false, so app builds that still read these keep working.
+      requirePinForMature: false,
+      kidsProfileLock: false,
+      pinSet: false,
     },
     theme: stored.theme || DEFAULT_PREFERENCES.theme,
   };
@@ -77,12 +99,19 @@ export function readPreferences(user) {
  * My Space settings, stored on the user record (works with MongoDB and the local file store):
  * Playback Preferences, Notification Settings, Language Preferences, Parental Controls and theme.
  */
-export function createPreferencesService({ store, now = () => Date.now() }) {
+export function createPreferencesService({ store }) {
   async function save(userId, section, patch) {
     const user = await store.findUserById(userId);
     const stored = user.preferences || {};
     const preferences = { ...stored, [section]: section === 'theme' ? patch : { ...stored[section], ...patch } };
     return readPreferences(await store.updateUser(userId, { preferences }));
+  }
+
+  async function ratingCheck(userId) {
+    const { parental } = readPreferences(await store.findUserById(userId));
+    if (!parental.enabled) return () => true;
+    const allowed = AGE_RATINGS.indexOf(parental.allowedRating);
+    return ageRating => !ageRating || AGE_RATINGS.indexOf(ageRating) <= allowed;
   }
 
   function pickBooleans(section, body, patch) {
@@ -129,71 +158,21 @@ export function createPreferencesService({ store, now = () => Date.now() }) {
       return save(userId, 'theme', oneOf(theme, ['dark', 'light'], 'Theme'));
     },
 
-    /**
-     * Parental Controls: switches, allowed content rating and (optionally) a new 4-digit PIN.
-     * Turning on "Require PIN for Mature Content" needs a PIN to be set.
-     */
-    async updateParental(userId, body) {
-      const user = await store.findUserById(userId);
-      const current = { ...DEFAULT_PREFERENCES.parental, ...user.preferences?.parental };
+    /** Parental Controls: the switch and the allowed content rating. */
+    updateParental(userId, body) {
       const patch = pickBooleans('parental', body, {});
-      if (body.allowedRating !== undefined) patch.allowedRating = oneOf(body.allowedRating, AGE_RATINGS, 'Allowed content rating');
-      if (body.pin !== undefined) {
-        if (!/^\d{4}$/.test(String(body.pin))) throw new ValidationError('Enter a 4-digit PIN.', 'INVALID_PIN_FORMAT');
-        patch.pinHash = await hashPassword(String(body.pin));
-        patch.pinAttempts = 0;
-        patch.pinLockedUntil = null;
-      }
-      const requiresPin = patch.requirePinForMature ?? current.requirePinForMature;
-      if (requiresPin && !(patch.pinHash || current.pinHash)) {
-        throw new ValidationError('Set a 4-digit parental PIN first.', 'PARENTAL_PIN_NOT_SET');
-      }
+      if (body.allowedRating !== undefined) patch.allowedRating = cleanAllowedRating(body.allowedRating);
       return save(userId, 'parental', patch);
     },
 
-    /**
-     * Returns `ageRating => boolean`: may the user play a title with this rating without entering
-     * the parental PIN? (Titles that need the PIN play only through the Play API with the PIN.)
-     */
-    async ratingCheck(userId) {
-      const user = await store.findUserById(userId);
-      const parental = { ...DEFAULT_PREFERENCES.parental, ...user?.preferences?.parental };
-      if (!parental.enabled) return () => true;
-      const allowed = AGE_RATINGS.indexOf(parental.allowedRating);
-      return ageRating => !ageRating || AGE_RATINGS.indexOf(ageRating) <= allowed;
-    },
+    /** Returns `ageRating => boolean`: do Parental Controls let the user play a title with this rating? */
+    ratingCheck,
 
-    /**
-     * Checks whether the user may play a title with `ageRating`. Titles above the allowed rating
-     * need the parental PIN when "Require PIN for Mature Content" is on, otherwise they are blocked.
-     */
-    async assertCanWatch(userId, ageRating, pin) {
-      const user = await store.findUserById(userId);
-      const parental = { ...DEFAULT_PREFERENCES.parental, ...user.preferences?.parental };
-      if (!parental.enabled || !ageRating) return;
-      if (AGE_RATINGS.indexOf(ageRating) <= AGE_RATINGS.indexOf(parental.allowedRating)) return;
-      if (!parental.requirePinForMature || !parental.pinHash) {
+    /** Refuses a title above the allowed rating. */
+    async assertCanWatch(userId, ageRating) {
+      if (!(await ratingCheck(userId))(ageRating)) {
         throw new ForbiddenError('Parental controls block this title on your account.', 'CONTENT_RESTRICTED');
       }
-      if (pin === undefined || pin === null || pin === '') {
-        throw new ForbiddenError('Enter your parental PIN to watch this title.', 'PARENTAL_PIN_REQUIRED');
-      }
-      const lockedUntil = parental.pinLockedUntil ? new Date(parental.pinLockedUntil).getTime() : 0;
-      if (lockedUntil > now()) {
-        throw new TooManyRequestsError('Too many incorrect PINs. Try again later.', 'PARENTAL_PIN_LOCKED', {
-          retryAfterSeconds: Math.ceil((lockedUntil - now()) / 1000),
-        });
-      }
-      if (!(await verifyPassword(String(pin), parental.pinHash))) {
-        const attempts = (parental.pinAttempts || 0) + 1;
-        await save(
-          userId,
-          'parental',
-          attempts >= MAX_PIN_ATTEMPTS ? { pinAttempts: 0, pinLockedUntil: new Date(now() + PIN_LOCK_MS) } : { pinAttempts: attempts }
-        );
-        throw new ForbiddenError('That parental PIN is incorrect.', 'PARENTAL_PIN_INVALID');
-      }
-      if (parental.pinAttempts) await save(userId, 'parental', { pinAttempts: 0 });
     },
   };
 }

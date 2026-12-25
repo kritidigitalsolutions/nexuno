@@ -8,6 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { buildApp, createContentServices } from '../src/app.js';
 import { createAuthServices } from '../src/auth/index.js';
 import { createMongoAuthStore } from '../src/storage/authStore.js';
+import { Banner } from '../src/models/Banner.js';
 
 const ADMIN = { email: 'admin@gmail.com', password: '123456' };
 const config = { jwtSecret: 'test-secret-that-is-long-enough-for-hs256-signing', exposeDevOtp: true };
@@ -135,6 +136,55 @@ test('Studio Panel uploads banners with a tap action; the app gets them in order
   const after = (await call('GET', '/api/admin/banners', { token: admin })).body.data;
   assert.deepEqual(after.map(b => b.priority), [1, 2, 3, 4]);
   assert.equal(sale.linkType, 'url');
+});
+
+test('each banner goes to the profile types chosen in the Studio Panel', async t => {
+  const { call, admin, title } = await setup(t);
+  const film = await title({ ...publishedFilm, name: 'Cartoon', rating: 'U' });
+  const mature = await title({ ...publishedFilm, name: 'Custody', rating: 'A' });
+  const add = async (name, audience, link = {}) => {
+    const response = await call('POST', '/api/admin/banners', { token: admin, payload: { name, imageUrl: 'https://cdn.example.com/b.webp', audience, ...link } });
+    assert.equal(response.status, 201, JSON.stringify(response.body));
+    return response.body.data;
+  };
+  const opens = content => ({ linkType: 'content', contentId: content.id });
+  const kidsOffer = await add('Kids offer', ['Kids'], { linkType: 'url', linkUrl: 'https://bhiyu.example/kids' });
+  await add('Teen brand', ['Teen']);
+  const both = await add('Kids and Teen', ['Teen', 'Kids', 'Kids'], opens(film));
+  const adult = await add('Adult only', ['Adult'], opens(film));
+  const wrong = await add('Custody for all', ['Kids', 'Teen', 'Adult'], opens(mature));
+
+  // The Studio Panel sees the choice, and who the title's age rating still keeps out.
+  assert.deepEqual([both.audience, both.hiddenFrom, both.contentRating], [['Kids', 'Teen'], [], 'U']);
+  assert.deepEqual([wrong.audience, wrong.hiddenFrom, wrong.contentRating], [['Kids', 'Teen', 'Adult'], ['Kids', 'Teen'], 'A']);
+
+  const contact = { email: 'anaya@example.com' };
+  const otp = (await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Anaya', ...contact } })).body.data.devOtp;
+  const { verificationToken } = (await call('POST', '/api/app/auth/verify-otp', { payload: { ...contact, otp } })).body.data;
+  const { token, user } = (await call('POST', '/api/app/auth/register', { payload: { verificationToken } })).body.data;
+  const seenBy = async type => {
+    const id = type === 'Adult' ? user.id : (await call('POST', '/api/app/profiles', { token, payload: { name: `My ${type}`, type } })).body.data.id;
+    assert.equal((await call('POST', `/api/app/profiles/${id}/select`, { token })).status, 200);
+    const list = await call('GET', '/api/app/banners', { token });
+    assert.equal(list.status, 200);
+    return list.body.data.map(banner => banner.title);
+  };
+  assert.deepEqual(await seenBy('Kids'), ['Kids offer', 'Kids and Teen']);
+  assert.deepEqual(await seenBy('Teen'), ['Teen brand', 'Kids and Teen']);
+  assert.deepEqual(await seenBy('Adult'), ['Adult only', 'Custody for all']);
+  assert.deepEqual((await call('GET', '/api/app/banners')).body.data.map(banner => banner.title), ['Adult only', 'Custody for all'], 'a guest gets the Adult banners');
+
+  const patch = payload => call('PATCH', `/api/admin/banners/${adult.id}`, { token: admin, payload });
+  assert.deepEqual((await patch({ audience: ['Adult', 'Kids'] })).body.data.audience, ['Kids', 'Adult']);
+  assert.deepEqual(await seenBy('Kids'), ['Kids offer', 'Kids and Teen', 'Adult only']);
+  assert.equal((await patch({ audience: [] })).body.code, 'BANNER_AUDIENCE_REQUIRED');
+  assert.equal((await patch({ audience: ['Babies'] })).status, 400);
+
+  // Banners saved before the choice existed: a title's rating decides, other banners stay with Adult.
+  await Banner.updateMany({ _id: { $in: [both.id, kidsOffer.id] } }, { $unset: { audience: 1 } });
+  const old = (await call('GET', '/api/admin/banners', { token: admin })).body.data;
+  assert.deepEqual(['Kids and Teen', 'Kids offer'].map(name => old.find(banner => banner.name === name).audience), [['Kids', 'Teen', 'Adult'], ['Adult']]);
+  assert.deepEqual(await seenBy('Kids'), ['Kids and Teen', 'Adult only']);
 });
 
 test('banner input is checked', async t => {

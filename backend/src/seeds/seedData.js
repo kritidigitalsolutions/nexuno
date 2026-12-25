@@ -87,8 +87,8 @@ export const DEFAULT_FAQS = [
   },
   {
     order: 4,
-    question: 'How do I reset my password?',
-    answer: 'Tap Forgot Password on the login screen, enter your registered email or mobile number, and verify with the OTP or reset link.',
+    question: 'Do I need a password to log in?',
+    answer: 'No. Enter your registered mobile number or email address and the code we send you, or use Continue with Google.',
     category: 'Account & Login',
     state: 'Published',
   },

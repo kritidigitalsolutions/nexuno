@@ -6,11 +6,26 @@ import mongoose from 'mongoose';
  */
 export const PROFILE_AVATARS = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4', 'avatar-5', 'avatar-6'];
 
-/** Profile types on the "Set up your profile" screen. */
-export const PROFILE_TYPES = ['Personal', 'Kids', 'Family'];
+/** Profile types, youngest first. What each one can watch: services/profileFields.js. */
+export const PROFILE_TYPES = ['Kids', 'Teen', 'Adult'];
+
+/** Profiles per account, the main one included. */
+export const MAX_PROFILES = 5;
 
 /** Country / Region options on the account screen. */
 export const COUNTRIES = ['India', 'United States', 'United Kingdom'];
+
+/** A profile added on "Who's watching?". `id` is also the owner of its My List and history rows. */
+const profileSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    type: { type: String, enum: PROFILE_TYPES, required: true },
+    avatar: { type: String, trim: true, maxlength: 40, default: '' },
+    avatarUrl: { type: String, trim: true, default: '' },
+  },
+  { _id: false, id: false }
+);
 
 const appUserSchema = new mongoose.Schema(
   {
@@ -20,23 +35,23 @@ const appUserSchema = new mongoose.Schema(
     countryCode: { type: String, trim: true },
     mobile: { type: String, trim: true },
     country: { type: String, enum: [...COUNTRIES, ''], default: '' },
-    // Empty for accounts created with Continue with Google until they set a password (Forgot Password).
-    passwordHash: { type: String, default: null },
     // Google account id ("sub") once the user has used Continue with Google.
     googleId: { type: String, trim: true },
 
-    // Profile ("Set up your profile" / "Edit Profile")
+    // Main profile ("Set up your profile" / "Edit Profile")
     profileName: { type: String, trim: true, maxlength: 80, default: '' },
     // Built-in id (avatar-1 … avatar-6) or a Studio Panel avatar id; avatarUrl is that avatar's image.
     avatar: { type: String, trim: true, maxlength: 40, default: '' },
     avatarUrl: { type: String, trim: true, default: '' },
-    profileType: { type: String, default: 'Personal' },
+    // Kids | Teen | Adult. Older accounts have Personal or Family, which count as Adult.
+    profileType: { type: String, default: 'Adult' },
     dateOfBirth: { type: String, default: '' },
     profileCompleted: { type: Boolean, default: false },
+    // The other profiles of the account.
+    profiles: { type: [profileSchema], default: undefined },
 
     status: { type: String, enum: ['active', 'blocked'], default: 'active' },
     lastLoginAt: { type: Date, default: null },
-    passwordChangedAt: { type: Date, default: null },
 
     // Activity, as in the reference backend (throttled updates from the auth guard).
     lastActiveAt: { type: Date, default: null },

@@ -1,15 +1,30 @@
 import { Banner, BANNER_LINK_TYPES, BANNER_STATUSES } from '../models/Banner.js';
 import { Content } from '../models/Content.js';
+import { PROFILE_TYPES } from '../models/AppUser.js';
 import { NotFoundError, ServiceUnavailableError, ValidationError } from '../errors/AppError.js';
 import { visibleFilter } from './catalogService.js';
+import { profileRatings, ratingFilter } from './profileFields.js';
 import { decodeImage, EMPTY_IMAGE, httpsUrl, imageKey, isObjectId } from './uploadedImage.js';
 
 export const MAX_BANNER_BYTES = 10 * 1024 * 1024;
 const ORDER = { priority: 1, createdAt: 1, _id: 1 };
-const CONTENT_FIELDS = 'title slug type status publishAt';
+const CONTENT_FIELDS = 'title slug type status publishAt ageRating';
 
 const hasUpload = banner => Boolean(banner.image?.key);
 const imageUrlOf = (banner, baseUrl) => (hasUpload(banner) ? `${baseUrl}/api/media/banners/${banner._id}` : banner.imageUrl);
+
+/**
+ * Profile types that get the banner. Until one is chosen: a banner that opens a title goes to every
+ * profile (the title's age rating still decides), any other banner only to Adult, because nothing
+ * says it suits children.
+ */
+const audienceOf = banner => (banner.audience?.length ? banner.audience : banner.linkType === 'content' ? PROFILE_TYPES : ['Adult']);
+
+/** Chosen profile types that still do not get the banner: they cannot see the title it opens. */
+function hiddenFrom(banner, content) {
+  if (banner.linkType !== 'content' || !content) return [];
+  return audienceOf(banner).filter(type => profileRatings(type)?.includes(content.ageRating) === false);
+}
 
 /** What the app does on tap. `content` → open GET /api/app/contents/:contentId. */
 function appAction(banner, content) {
@@ -25,6 +40,8 @@ const adminBanner = (banner, content, baseUrl) => ({
   name: banner.name,
   headline: banner.headline || '',
   status: banner.status,
+  audience: [...audienceOf(banner)],
+  hiddenFrom: hiddenFrom(banner, content),
   priority: banner.priority,
   imageUrl: imageUrlOf(banner, baseUrl),
   source: hasUpload(banner) ? 'upload' : 'url',
@@ -32,6 +49,7 @@ const adminBanner = (banner, content, baseUrl) => ({
   linkType: banner.linkType || 'none',
   contentId: banner.contentId ? String(banner.contentId) : null,
   contentTitle: content?.title ?? null,
+  contentRating: content?.ageRating || null,
   linkUrl: banner.linkUrl || null,
   createdAt: banner.createdAt?.toISOString() ?? null,
   updatedAt: banner.updatedAt?.toISOString() ?? null,
@@ -67,7 +85,7 @@ async function renumber() {
 }
 
 /**
- * Applies name / headline / status / link from an admin request body (artwork is returned:
+ * Applies name / headline / status / audience / link from an admin request body (artwork is returned:
  * `{ upload }`, `{ url }` or null when unchanged).
  */
 async function applyFields(banner, body) {
@@ -80,6 +98,11 @@ async function applyFields(banner, body) {
   if (body.status !== undefined) {
     if (!BANNER_STATUSES.includes(body.status)) throw new ValidationError(`Status must be ${BANNER_STATUSES.join(' or ')}.`);
     banner.status = body.status;
+  }
+  if (body.audience !== undefined) {
+    const audience = PROFILE_TYPES.filter(type => body.audience.includes(type));
+    if (!audience.length) throw new ValidationError(`Choose who sees this banner: ${PROFILE_TYPES.join(', ')}.`, 'BANNER_AUDIENCE_REQUIRED');
+    banner.audience = audience;
   }
   if (body.linkType !== undefined) {
     if (!BANNER_LINK_TYPES.includes(body.linkType)) throw new ValidationError(`Link must be ${BANNER_LINK_TYPES.join(', ')}.`, 'BANNER_LINK_INVALID');
@@ -157,14 +180,15 @@ export function createBannerService({ storage = null, now = () => Date.now() } =
 
   return {
     /**
-     * App: Published banners in carousel order. A banner that opens a title is left out while that
-     * title is not visible in the app (draft, not yet released or deleted).
+     * App: Published banners for the profile type, in carousel order; a guest gets the ones for
+     * Adult. A banner that opens a title is left out while that title is not visible in the app
+     * (draft, not yet released or deleted) or its age rating (`ratings`) is above the profile's.
      */
-    async listForApp(baseUrl) {
-      const banners = await Banner.find({ status: 'Published' }).sort(ORDER).lean();
+    async listForApp(baseUrl, { profileType = 'Adult', ratings = null } = {}) {
+      const banners = (await Banner.find({ status: 'Published' }).sort(ORDER).lean()).filter(banner => audienceOf(banner).includes(profileType));
       const ids = banners.filter(banner => banner.linkType === 'content' && banner.contentId).map(banner => banner.contentId);
       const visible = ids.length
-        ? new Map((await Content.find({ _id: { $in: ids }, ...visibleFilter(new Date(now())) }, CONTENT_FIELDS).lean()).map(row => [String(row._id), row]))
+        ? new Map((await Content.find({ _id: { $in: ids }, ...visibleFilter(new Date(now())), ...ratingFilter(ratings) }, CONTENT_FIELDS).lean()).map(row => [String(row._id), row]))
         : new Map();
       return banners
         .filter(banner => banner.linkType !== 'content' || visible.has(String(banner.contentId)))

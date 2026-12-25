@@ -11,7 +11,6 @@ import { AppUser } from '../src/models/AppUser.js';
 import { UserLoginLog } from '../src/models/UserLoginLog.js';
 
 const ADMIN = { email: 'admin@gmail.com', password: '123456' };
-const PASSWORD = 'Bhiyu@123';
 const JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing';
 const https = url => ({ kind: 'url', url });
 const video = url => ({ kind: 'url', url, format: 'hls' });
@@ -64,7 +63,7 @@ async function setup(t, { config = {}, fetchImpl } = {}) {
       payload: { purpose: 'signup', ...contact, otp: sent.body.data.devOtp },
     });
     const registered = await call('POST', '/api/app/auth/register', {
-      payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+      payload: { verificationToken: verified.body.data.verificationToken },
     });
     assert.equal(registered.status, 201, JSON.stringify(registered.body));
     // The refresh token is the HttpOnly cookie, not in the body.
@@ -155,7 +154,7 @@ test('JWT access tokens carry { id, role }; roles are separated; logins are logg
   await new Promise(resolve => setTimeout(resolve, 50));
   const stored = await AppUser.findById(user.user.id).lean();
   assert.equal(stored.loginCount, 1);
-  assert.match(stored.passwordHash, /^\$2[aby]\$12\$/);
+  assert.equal(stored.passwordHash, undefined);
   assert.equal(await UserLoginLog.countDocuments({ userId: user.user.id, event: 'signup' }), 1);
 
   await call('POST', '/api/app/auth/logout', { token: user.token });
@@ -347,8 +346,8 @@ test('content and details give the main video URL only when the user may play th
   assert.equal((await videos())['Paid Film'], 'https://cdn.example.com/paid.m3u8');
   assert.equal((await detailVideo(paid)).video.url, 'https://cdn.example.com/paid.m3u8');
 
-  // Parental controls: the A-rated film needs the PIN, so its URL only comes from the Play API.
-  await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, requirePinForMature: true, allowedRating: 'U/A 13+', pin: '4321' } });
+  // Parental controls: no URL for a film above the allowed rating.
+  await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, allowedRating: 'U/A 13+' } });
   assert.equal((await videos()).Custody, null);
   assert.equal((await detailVideo(mature)).video, null);
   assert.equal((await videos()).Tiranga, 'https://cdn.example.com/tiranga.m3u8');
@@ -572,14 +571,14 @@ test('notifications: a user deletes one or clears all, only for themselves', asy
   assert.equal((await call('DELETE', '/api/app/notifications')).status, 401);
 });
 
-test('preferences and parental PIN control playback of mature titles', async t => {
+test('preferences are saved, and parental controls block titles above the allowed rating', async t => {
   const { call, signUp, admin } = await setup(t);
   const { mature, film } = await seedCatalog(call, admin);
   const { token } = await signUp();
 
   const defaults = await call('GET', '/api/app/preferences', { token });
   assert.equal(defaults.body.data.playback.videoQuality, 'Auto');
-  assert.equal(defaults.body.data.parental.pinSet, false);
+  assert.deepEqual([defaults.body.data.parental.enabled, defaults.body.data.parental.allowedRating], [false, 'A']);
 
   const playback = await call('PUT', '/api/app/preferences/playback', { token, payload: { videoQuality: '1080p', skipIntro: false } });
   assert.equal(playback.body.data.playback.videoQuality, '1080p');
@@ -590,49 +589,57 @@ test('preferences and parental PIN control playback of mature titles', async t =
   assert.deepEqual(language.body.data.language.contentLanguages, ['Tamil', 'Hindi']);
   assert.equal((await call('PUT', '/api/app/preferences/language', { token, payload: { appLanguage: 'Klingon' } })).status, 400);
 
-  const noPin = await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, requirePinForMature: true } });
-  assert.equal(noPin.status, 400);
-  assert.equal(noPin.body.code, 'PARENTAL_PIN_NOT_SET');
-
-  const parental = await call('PUT', '/api/app/preferences/parental', {
-    token,
-    payload: { enabled: true, requirePinForMature: true, allowedRating: 'U/A 13+', pin: '4321' },
-  });
+  const parental = await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, allowedRating: 'U/A 13+' } });
   assert.equal(parental.status, 200);
-  assert.equal(parental.body.data.parental.pinSet, true);
-  assert.ok(!JSON.stringify(parental.body).includes('pinHash'));
-
   assert.equal((await call('GET', `/api/app/contents/${film.id}/play`, { token })).status, 200, 'U/A 13+ is allowed');
-  const required = await call('GET', `/api/app/contents/${mature.id}/play`, { token });
-  assert.equal(required.body.code, 'PARENTAL_PIN_REQUIRED');
-  const wrong = await call('GET', `/api/app/contents/${mature.id}/play`, { token, headers: { 'x-parental-pin': '0000' } });
-  assert.equal(wrong.body.code, 'PARENTAL_PIN_INVALID');
-  const right = await call('GET', `/api/app/contents/${mature.id}/play`, { token, headers: { 'x-parental-pin': '4321' } });
-  assert.equal(right.status, 200);
+  assert.equal((await call('GET', `/api/app/contents/${mature.id}/play`, { token })).body.code, 'CONTENT_RESTRICTED');
+  await call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: false } });
+  assert.equal((await call('GET', `/api/app/contents/${mature.id}/play`, { token })).status, 200);
 });
 
-test('change password, suspend from the Studio Panel, delete account', async t => {
+test('parental controls accept the app\'s rating labels', async t => {
+  const { call, signUp, admin } = await setup(t);
+  const { mature, film } = await seedCatalog(call, admin);
+  const { token } = await signUp();
+  const save = allowedRating => call('PUT', '/api/app/preferences/parental', { token, payload: { enabled: true, allowedRating } });
+  const play = title => call('GET', `/api/app/contents/${title.id}/play`, { token });
+
+  const labels = {
+    'All Ages': 'U', All: 'U', Kids: 'U', kid: 'U', U: 'U',
+    'U/A 7+': 'U/A 7+', 'U/A 13+': 'U/A 13+', 'U/A 16+': 'U/A 16+',
+    'A - Adults': 'A', A: 'A',
+  };
+  for (const [label, rating] of Object.entries(labels)) {
+    const saved = await save(label);
+    assert.equal(saved.status, 200, `${label}: ${JSON.stringify(saved.body)}`);
+    assert.equal(saved.body.data.parental.allowedRating, rating, label);
+  }
+  assert.equal((await play(mature)).status, 200, 'A allows everything');
+
+  for (const label of ['All Ages', 'Kids']) {
+    await save(label);
+    assert.equal((await play(film)).body.code, 'CONTENT_RESTRICTED', `${label} blocks U/A 13+`);
+    assert.equal((await play(mature)).body.code, 'CONTENT_RESTRICTED', `${label} blocks A`);
+  }
+
+  for (const unknown of ['', 'U/A', 'Everything', 'constructor']) {
+    const rejected = await save(unknown);
+    assert.equal(rejected.status, 400, unknown);
+    assert.equal(rejected.body.code, 'VALIDATION_ERROR');
+  }
+  assert.equal((await call('GET', '/api/app/preferences', { token })).body.data.parental.allowedRating, 'U', 'a rejected value changes nothing');
+});
+
+test('suspend from the Studio Panel, delete account', async t => {
   const { call, signUp, admin } = await setup(t);
   const user = await signUp();
   const login = async () => {
     const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', ...user.contact } });
     if (sent.status !== 200) return sent;
     const verified = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'login', ...user.contact, otp: sent.body.data.devOtp } });
-    return call('POST', '/api/app/auth/login', { payload: { verificationToken: verified.body.data.verificationToken, password: 'Bhiyu@456' } });
+    return call('POST', '/api/app/auth/login', { payload: { verificationToken: verified.body.data.verificationToken } });
   };
 
-  const other = (await call('POST', '/api/app/auth/refresh-token', { headers: { cookie: user.refreshCookie } })).body.data;
-  const wrong = await call('POST', '/api/app/auth/change-password', {
-    token: other.token,
-    payload: { currentPassword: 'nope', newPassword: 'Bhiyu@456', confirmPassword: 'Bhiyu@456' },
-  });
-  assert.equal(wrong.body.code, 'INVALID_CURRENT_PASSWORD');
-  const changed = await call('POST', '/api/app/auth/change-password', {
-    token: other.token,
-    payload: { currentPassword: PASSWORD, newPassword: 'Bhiyu@456', confirmPassword: 'Bhiyu@456' },
-  });
-  assert.equal(changed.status, 200);
-  assert.equal((await call('GET', '/api/app/profile', { token: other.token })).status, 200, 'this device stays signed in');
   const second = await login();
   assert.equal(second.status, 200, JSON.stringify(second.body));
 

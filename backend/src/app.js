@@ -16,10 +16,13 @@ import { createAppAccountRoutes } from './routes/appAccountRoutes.js';
 import { createAdminCatalogRoutes } from './routes/adminCatalogRoutes.js';
 import { createSubscriptionService } from './services/subscriptionService.js';
 import { createPreferencesService } from './services/preferencesService.js';
+import { createProfileService } from './services/profileService.js';
+import { createProfileRoutes } from './routes/profileRoutes.js';
 import { createCatalogService } from './services/catalogService.js';
 import { createLibraryService } from './services/libraryService.js';
 import { createNotificationService } from './services/notificationService.js';
 import { createAdminCatalogService } from './services/adminCatalogService.js';
+import { createAccountService } from './services/accountService.js';
 import { createAdminManagementService } from './services/adminManagementService.js';
 import { createAvatarService } from './services/avatarService.js';
 import { createAvatarRoutes } from './routes/avatarRoutes.js';
@@ -44,7 +47,7 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
     fetchImpl,
     now,
   });
-  const preferencesService = createPreferencesService({ store: authServices.store, now });
+  const preferencesService = createPreferencesService({ store: authServices.store });
   // Uploaded files (avatars, banners): this server's disk for now (UPLOADS_DIR); swap in third-party storage later.
   const uploads = config.uploadsDir ? createLocalFileStorage({ rootDir: config.uploadsDir }) : null;
   // Push notifications through Firebase Cloud Messaging, with the Firebase service account.
@@ -54,20 +57,33 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
     logger,
     now,
   });
+  const avatarService = createAvatarService({ storage: uploads });
+  const libraryService = createLibraryService({ now });
+  const profileService = createProfileService({
+    store: authServices.store,
+    sessions: authServices.sessions,
+    avatars: avatarService,
+  });
+  const accountService = createAccountService({ users: authServices.user, profileService, libraryService, pushService, now });
   return {
+    accountService,
     pushService,
     subscriptionService,
     preferencesService,
+    profileService,
     catalogService: createCatalogService({ subscriptions: subscriptionService, preferences: preferencesService, now }),
-    libraryService: createLibraryService({ now }),
+    libraryService,
     notificationService: createNotificationService({ subscriptions: subscriptionService, push: pushService, now }),
     adminCatalogService: createAdminCatalogService({ now }),
-    avatarService: createAvatarService({ storage: uploads }),
+    avatarService,
     bannerService: createBannerService({ storage: uploads, now }),
     contentUploadService: createContentUploadService({ storage: uploads }),
     adminManagementService: createAdminManagementService({
       subscriptions: subscriptionService,
       sessions: authServices.sessions,
+      users: authServices.user,
+      accounts: accountService,
+      library: libraryService,
       now,
     }),
   };
@@ -103,7 +119,7 @@ export async function buildApp({
     origin: config.corsOrigin ?? true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-Match', 'X-Parental-Pin'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-Match'],
     exposedHeaders: ['ETag', 'Retry-After'],
   });
 
@@ -198,6 +214,7 @@ export async function buildApp({
   requireDatabase.isAvailable = isDatabaseAvailable;
 
   const routeDeps = { ...contentServices, guards, requireDatabase, userAuthService: authServices.user, publicBaseUrl: config.publicBaseUrl };
+  await fastify.register(createProfileRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAppCatalogRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAppAccountRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAdminCatalogRoutes(routeDeps), { prefix: '/api/admin' });

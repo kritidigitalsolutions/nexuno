@@ -125,8 +125,6 @@ test('doc/bhiyu-app-api.postman.json runs top to bottom against the app (local u
     const dir = path.join(uploadsDir, 'content', folder);
     assert.deepEqual(existsSync(dir) ? readdirSync(dir) : [], [], `${folder} left behind`);
   }
-  // The Change Password script moved {{password}} to {{newPassword}}.
-  assert.equal(values.password, values.newPassword);
   // Send Test Push reached FCM with the registered token, and the token was removed before logout.
   assert.ok(pushes.some(message => message.tokens.includes(values.fcmToken) && message.data.type === 'test'));
   assert.equal(await DeviceToken.countDocuments({}), 0);

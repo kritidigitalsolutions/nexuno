@@ -1,3 +1,4 @@
+import { viewerOf } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import {
   card,
@@ -38,13 +39,13 @@ const playbackQuery = {
 
 /**
  * App catalog (Home, browse, details, search, playback) and the user's library (My List,
- * Continue Watching, Watch History). Every route needs the user's access token.
+ * Continue Watching, Watch History). Every route needs the user's access token and answers for the
+ * profile selected on it (`403 PROFILE_REQUIRED` when that profile was deleted).
  */
 export function createAppCatalogRoutes({ catalogService, libraryService, guards, requireDatabase }) {
   return async function appCatalogRoutes(fastify) {
     fastify.addHook('preHandler', guards.requireUser);
     fastify.addHook('preHandler', requireDatabase);
-    const userId = request => request.auth.user.id;
 
     fastify.get(
       '/content',
@@ -54,6 +55,7 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Content (home screen)',
           description:
             'Home screen content. Without `category` it is the **For You** tab: Continue Watching, Trending Now (top 10) and one row per category. ' +
+            '**Profiles:** like every catalog API it only returns titles for the selected profile: Kids up to U/A 7+, Teen up to U/A 16+, Adult everything. ' +
             'Pass a category slug (e.g. `movies`, `web-series`, `originals`) for that tab. The banner carousel is `GET /api/app/banners`.\n\n' +
             '**Pagination:** `sections` (the category rows) are paged with `page` and `limit` (rows per page, default 10, max 50); load the next page while `pagination.hasMore` is true. ' +
             '`categories`, `continueWatching` and `trending` are the same on every page (use them from page 1).\n\n' +
@@ -87,11 +89,11 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
                 },
               },
             }),
-            ...errors(400, 401, 404),
+            ...errors(400, 401, 403, 404),
           },
         },
       },
-      async request => ({ success: true, data: await catalogService.home(userId(request), request.query) })
+      async request => ({ success: true, data: await catalogService.home(viewerOf(request), request.query) })
     );
 
     fastify.get(
@@ -102,10 +104,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Categories',
           description: 'Home tabs (Movies, Web Series, Originals...), in Studio Panel order.',
           security,
-          response: { 200: ok({ type: 'array', items: category }), ...errors(401) },
+          response: { 200: ok({ type: 'array', items: category }), ...errors(401, 403) },
         },
       },
-      async () => ({ success: true, data: await catalogService.listCategories() })
+      async request => ({ success: true, data: await catalogService.listCategories(viewerOf(request)) })
     );
 
     fastify.get(
@@ -127,10 +129,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
               ...pagingQuery,
             },
           },
-          response: { 200: ok(page(card)), ...errors(400, 401, 404) },
+          response: { 200: ok(page(card)), ...errors(400, 401, 403, 404) },
         },
       },
-      async request => ({ success: true, data: await catalogService.list(request.query) })
+      async request => ({ success: true, data: await catalogService.list(viewerOf(request), request.query) })
     );
 
     fastify.get(
@@ -141,7 +143,7 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Title details',
           description:
             'Details screen: info, cast, trailer, main `video`, seasons, subtitle languages, whether it is in My List, where the user stopped (`progress`) and `locked` (needs a plan). ' +
-            '`video` is `{ url, format }` when the user may play the film now (free, or an active plan, and allowed by parental controls); `null` when `locked`, when a parental PIN is needed (use the Play API with the PIN) and for series (use the Play API per episode).',
+            '`video` is `{ url, format }` when the user may play the film now (free, or an active plan, and allowed by parental controls); `null` when `locked`, when parental controls block it and for series (use the Play API per episode).',
           security,
           params: idParam,
           response: {
@@ -169,11 +171,11 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
                 locked: { type: 'boolean' },
               })
             ),
-            ...errors(401, 404),
+            ...errors(401, 403, 404),
           },
         },
       },
-      async request => ({ success: true, data: await catalogService.detail(userId(request), request.params.id) })
+      async request => ({ success: true, data: await catalogService.detail(viewerOf(request), request.params.id) })
     );
 
     fastify.get(
@@ -186,10 +188,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           security,
           params: idParam,
           querystring: { type: 'object', properties: { season: { type: 'integer', minimum: 1 } } },
-          response: { 200: ok({ type: 'array', items: episode }), ...errors(401, 404) },
+          response: { 200: ok({ type: 'array', items: episode }), ...errors(401, 403, 404) },
         },
       },
-      async request => ({ success: true, data: await catalogService.episodes(request.params.id, request.query) })
+      async request => ({ success: true, data: await catalogService.episodes(viewerOf(request), request.params.id, request.query) })
     );
 
     fastify.get(
@@ -201,10 +203,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           security,
           params: idParam,
           querystring: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 30, default: 12 } } },
-          response: { 200: ok({ type: 'array', items: card }), ...errors(401, 404) },
+          response: { 200: ok({ type: 'array', items: card }), ...errors(401, 403, 404) },
         },
       },
-      async request => ({ success: true, data: await catalogService.similar(request.params.id, request.query) })
+      async request => ({ success: true, data: await catalogService.similar(viewerOf(request), request.params.id, request.query) })
     );
 
     fastify.get(
@@ -218,11 +220,11 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 80 }, ...pagingQuery } },
           response: {
             200: ok({ ...page(card), properties: { ...page(card).properties, query: { type: 'string' } } }),
-            ...errors(401),
+            ...errors(401, 403),
           },
         },
       },
-      async request => ({ success: true, data: await catalogService.search(request.query) })
+      async request => ({ success: true, data: await catalogService.search(viewerOf(request), request.query) })
     );
 
     const playbackResponse = {
@@ -249,18 +251,17 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Play Now',
           description:
             'Returns the stream URL, subtitles, resume position and next episode, and counts a view.\n\n' +
-            'Errors: `403 SUBSCRIPTION_REQUIRED` (needs a plan), `403 PARENTAL_PIN_REQUIRED` / `PARENTAL_PIN_INVALID` (send the 4-digit PIN in the `X-Parental-Pin` header), `403 CONTENT_RESTRICTED`.',
+            'Errors: `403 SUBSCRIPTION_REQUIRED` (needs a plan), `403 CONTENT_RESTRICTED` (above the rating allowed in Parental Controls).',
           security,
           params: idParam,
           querystring: playbackQuery,
-          response: { 200: ok(playbackResponse), ...errors(401, 403, 404, 429) },
+          response: { 200: ok(playbackResponse), ...errors(401, 403, 404) },
         },
       },
       async request => ({
         success: true,
-        data: await catalogService.play(userId(request), request.params.id, {
+        data: await catalogService.play(viewerOf(request), request.params.id, {
           episodeId: request.query.episodeId,
-          pin: request.headers['x-parental-pin'],
         }),
       })
     );
@@ -287,15 +288,14 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
                 poster: mediaRef,
               },
             }),
-            ...errors(401, 403, 404, 429),
+            ...errors(401, 403, 404),
           },
         },
       },
       async request => ({
         success: true,
-        data: await catalogService.download(userId(request), request.params.id, {
+        data: await catalogService.download(viewerOf(request), request.params.id, {
           episodeId: request.query.episodeId,
-          pin: request.headers['x-parental-pin'],
         }),
       })
     );
@@ -308,10 +308,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           tags: LIBRARY,
           summary: 'My Watchlist',
           security,
-          response: { 200: ok({ type: 'array', items: cardWith({ addedAt: { type: ['string', 'null'] } }) }), ...errors(401) },
+          response: { 200: ok({ type: 'array', items: cardWith({ addedAt: { type: ['string', 'null'] } }) }), ...errors(401, 403) },
         },
       },
-      async request => ({ success: true, data: await libraryService.watchlist(userId(request)) })
+      async request => ({ success: true, data: await libraryService.watchlist(viewerOf(request)) })
     );
 
     const watchlistState = ok({ type: 'object', properties: { contentId: { type: 'string' }, inWatchlist: { type: 'boolean' } } });
@@ -323,10 +323,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Add to My List',
           security,
           params: contentIdParam,
-          response: { 200: watchlistState, ...errors(401, 404) },
+          response: { 200: watchlistState, ...errors(401, 403, 404) },
         },
       },
-      async request => ({ success: true, data: await libraryService.addToWatchlist(userId(request), request.params.contentId) })
+      async request => ({ success: true, data: await libraryService.addToWatchlist(viewerOf(request), request.params.contentId) })
     );
 
     fastify.delete(
@@ -337,12 +337,12 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Remove from My List',
           security,
           params: contentIdParam,
-          response: { 200: watchlistState, ...errors(401) },
+          response: { 200: watchlistState, ...errors(401, 403) },
         },
       },
       async request => ({
         success: true,
-        data: await libraryService.removeFromWatchlist(userId(request), request.params.contentId),
+        data: await libraryService.removeFromWatchlist(viewerOf(request), request.params.contentId),
       })
     );
 
@@ -364,10 +364,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           description: 'Newest first. The app groups it by day (Yesterday, 2 days ago...).',
           security,
           querystring: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 } } },
-          response: { 200: ok({ type: 'array', items: historyItem }), ...errors(401) },
+          response: { 200: ok({ type: 'array', items: historyItem }), ...errors(401, 403) },
         },
       },
-      async request => ({ success: true, data: await libraryService.history(userId(request), request.query) })
+      async request => ({ success: true, data: await libraryService.history(viewerOf(request), request.query) })
     );
 
     fastify.put(
@@ -401,13 +401,13 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
                 lastWatchedAt: { type: ['string', 'null'] },
               },
             }),
-            ...errors(400, 401, 404),
+            ...errors(400, 401, 403, 404),
           },
         },
       },
       async request => ({
         success: true,
-        data: await libraryService.saveProgress(userId(request), request.params.contentId, request.body),
+        data: await libraryService.saveProgress(viewerOf(request), request.params.contentId, request.body),
       })
     );
 
@@ -419,11 +419,11 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           summary: 'Remove from Watch History',
           security,
           params: contentIdParam,
-          response: { 200: okMessage, ...errors(401) },
+          response: { 200: okMessage, ...errors(401, 403) },
         },
       },
       async request => {
-        await libraryService.removeFromHistory(userId(request), request.params.contentId);
+        await libraryService.removeFromHistory(viewerOf(request), request.params.contentId);
         return { success: true, message: 'Removed from your watch history.' };
       }
     );
@@ -435,10 +435,10 @@ export function createAppCatalogRoutes({ catalogService, libraryService, guards,
           tags: LIBRARY,
           summary: 'Clear History',
           security,
-          response: { 200: ok({ type: 'object', properties: { removed: { type: 'integer' } } }), ...errors(401) },
+          response: { 200: ok({ type: 'object', properties: { removed: { type: 'integer' } } }), ...errors(401, 403) },
         },
       },
-      async request => ({ success: true, data: await libraryService.clearHistory(userId(request)) })
+      async request => ({ success: true, data: await libraryService.clearHistory(viewerOf(request)) })
     );
   };
 }

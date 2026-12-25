@@ -15,6 +15,8 @@ const authSessionSchema = new mongoose.Schema(
     // MongoDB removes the session once neither token can be used any more.
     purgeAt: { type: Date, required: true, expires: 0 },
     userAgent: { type: String, default: '' },
+    // App users: the profile selected on this device ("Who's watching?"); null = not chosen yet.
+    profileId: { type: String, default: null },
   },
   {
     collection: 'auth_sessions',

@@ -1,5 +1,7 @@
+import { viewerOf } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { objectId, ok } from '../docs/catalogSchemas.js';
+import { PROFILE_TYPES } from '../models/AppUser.js';
 import { BANNER_LINK_TYPES, BANNER_STATUSES } from '../models/Banner.js';
 import { requestBaseUrl } from '../services/uploadedImage.js';
 
@@ -33,6 +35,7 @@ const appBanner = {
     action,
   },
 };
+const profileTypes = { type: 'array', items: { type: 'string', enum: PROFILE_TYPES }, examples: [['Kids', 'Teen']] };
 const adminBanner = {
   type: 'object',
   properties: {
@@ -40,6 +43,8 @@ const adminBanner = {
     name: str,
     headline: str,
     status: { type: 'string', enum: BANNER_STATUSES },
+    audience: { ...profileTypes, description: 'Profile types that get the banner' },
+    hiddenFrom: { ...profileTypes, description: 'Chosen types that still do not get it: the title it opens is rated above what they can see' },
     priority: { type: 'integer', description: '1 = first' },
     imageUrl: str,
     source: { type: 'string', enum: ['upload', 'url'] },
@@ -47,6 +52,7 @@ const adminBanner = {
     linkType: { type: 'string', enum: BANNER_LINK_TYPES },
     contentId: nullableStr,
     contentTitle: nullableStr,
+    contentRating: nullableStr,
     linkUrl: nullableStr,
     createdAt: nullableStr,
     updatedAt: nullableStr,
@@ -58,6 +64,12 @@ const bannerBody = {
     name: { type: 'string', maxLength: 80, examples: ['Weekend premiere'] },
     headline: { type: 'string', maxLength: 140, description: 'Optional text shown on the banner' },
     status: { type: 'string', enum: BANNER_STATUSES, description: 'Only Published banners appear in the app (default Published)' },
+    audience: {
+      ...profileTypes,
+      maxItems: 10,
+      description:
+        'Who sees it: any of Kids, Teen, Adult. A banner that opens a title is still hidden from profiles that cannot see that title. Default: every type for a banner that opens a title, otherwise Adult only',
+    },
     priority: { type: 'integer', minimum: 1, description: '1 = first. The others move down. Default: last' },
     image: {
       type: 'string',
@@ -84,17 +96,21 @@ export function createBannerRoutes({ bannerService, guards, requireDatabase, pub
     fastify.get(
       '/app/banners',
       {
-        preHandler: requireDatabase,
+        preHandler: [guards.optionalUser, requireDatabase],
         schema: {
           tags: APP,
           summary: 'Banners',
           description:
-            'Home carousel: the banners Published in the Studio Panel, in order. No sign-in needed. ' +
+            'Home carousel: the banners Published in the Studio Panel, in order, for the profile type the device is watching with (Kids, Teen or Adult). Send the token when signed in, and load the list again after a profile is selected. Without a token the Adult banners are listed. An empty list means there is nothing for this profile: hide the carousel. ' +
             'On tap use `action`: `content` → open the title (GET /api/app/contents/{contentId}), `url` → open the link, `none` → nothing.',
-          response: { 200: ok({ type: 'array', items: appBanner }), ...errors(503) },
+          security: [{ userToken: [] }, {}],
+          response: { 200: ok({ type: 'array', items: appBanner }), ...errors(401, 403, 503) },
         },
       },
-      async request => ({ success: true, data: await bannerService.listForApp(baseUrl(request)) })
+      async request => ({
+        success: true,
+        data: await bannerService.listForApp(baseUrl(request), request.auth ? viewerOf(request) : {}),
+      })
     );
 
     fastify.get(
@@ -153,7 +169,7 @@ export function createBannerRoutes({ bannerService, guards, requireDatabase, pub
           description:
             '"Add banner". Needs `name` and the artwork: `image` (upload, base64) or `imageUrl` (HTTPS link). ' +
             'Tap action: `linkType` `content` + `contentId`, or `url` + `linkUrl`.\n\n' +
-            'Errors: `400 BANNER_IMAGE_REQUIRED`, `400 BANNER_IMAGE_INVALID`, `400 BANNER_IMAGE_TOO_LARGE`, `400 BANNER_CONTENT_NOT_FOUND`, `400 BANNER_LINK_INVALID`.',
+            'Errors: `400 BANNER_IMAGE_REQUIRED`, `400 BANNER_IMAGE_INVALID`, `400 BANNER_IMAGE_TOO_LARGE`, `400 BANNER_CONTENT_NOT_FOUND`, `400 BANNER_LINK_INVALID`, `400 BANNER_AUDIENCE_REQUIRED`.',
           security: adminSecurity,
           body: { ...bannerBody, required: ['name'] },
           response: { 201: ok(adminBanner), ...errors(400, 401) },

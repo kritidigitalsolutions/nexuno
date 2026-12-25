@@ -4,6 +4,7 @@ import { Content, CONTENT_TYPES } from '../models/Content.js';
 import { Episode } from '../models/Episode.js';
 import { Watchlist } from '../models/Watchlist.js';
 import { WatchProgress } from '../models/WatchProgress.js';
+import { ratingFilter } from './profileFields.js';
 import { isObjectId } from './subscriptionService.js';
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
@@ -78,9 +79,12 @@ function readPaging({ page = 1, limit = 20 } = {}) {
  * The app's catalog: home screen, browse ("See All"), title details, episodes, More Like This,
  * search and playback. Playback runs the reference backend's protectSubscription check: titles
  * with `access: subscription` need an active plan.
+ *
+ * Every call takes the `viewer` (auth/httpAuth.js viewerOf): Kids and Teen profiles only ever get
+ * titles with an age rating they can see; anything else does not exist for them (404).
  */
 export function createCatalogService({ subscriptions, preferences, now = () => Date.now() }) {
-  const visible = () => visibleFilter(new Date(now()));
+  const visible = viewer => ({ ...visibleFilter(new Date(now())), ...ratingFilter(viewer.ratings) });
 
   async function findCategoryBySlug(slug) {
     const category = await Category.findOne({ slug, isActive: true }).lean();
@@ -88,7 +92,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     return category;
   }
 
-  /** What the user may play right now: active plan, and the ratings allowed without a parental PIN. */
+  /** What the user may play right now: active plan, and the ratings Parental Controls allow. */
   async function viewerAccess(userId) {
     const [active, allows] = await Promise.all([subscriptions.getActive(userId), preferences.ratingCheck(userId)]);
     return { active: Boolean(active), allows };
@@ -96,7 +100,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
 
   /**
    * The main video URL for a film / documentary / short the user may play now; otherwise null
-   * (needs a plan, needs the parental PIN, or a series — episodes play through the Play API).
+   * (needs a plan, blocked by Parental Controls, or a series — episodes play through the Play API).
    */
   function directVideo(content, access) {
     if (content.type === 'series') return null;
@@ -106,53 +110,53 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
   }
 
   /** Adds `video` to the cards of the Content (home) screen. */
-  async function attachVideos(userId, lists) {
+  async function attachVideos(viewer, lists) {
     const all = lists.flat();
     if (!all.length) return;
     const [access, rows] = await Promise.all([
-      viewerAccess(userId),
+      viewerAccess(viewer.userId),
       Content.find({ _id: { $in: [...new Set(all.map(item => item.id))] } }, 'type access ageRating media.video').lean(),
     ]);
     const videos = new Map(rows.map(row => [String(row._id), directVideo(row, access)]));
     for (const item of all) item.video = videos.get(item.id) ?? null;
   }
 
-  async function findVisible(idOrSlug) {
+  async function findVisible(viewer, idOrSlug) {
     const key = String(idOrSlug || '');
     const match = isObjectId(key) ? { _id: key } : { slug: key };
-    const content = await Content.findOne({ ...match, ...visible() }).lean();
+    const content = await Content.findOne({ ...match, ...visible(viewer) }).lean();
     if (!content) throw new NotFoundError('This title is not available.', 'CONTENT_NOT_FOUND');
     return content;
   }
 
-  async function cards(filter, sort, limit, skip = 0) {
-    const rows = await Content.find({ ...filter, ...visible() }, CARD_FIELDS).sort(sort).skip(skip).limit(limit).lean();
+  async function cards(viewer, filter, sort, limit, skip = 0) {
+    const rows = await Content.find({ ...filter, ...visible(viewer) }, CARD_FIELDS).sort(sort).skip(skip).limit(limit).lean();
     return rows.map(formatCard);
   }
 
   /** A category row: curated titles first, in their set order, then the newest of the rest. */
-  async function categoryRow(category, limit) {
+  async function categoryRow(viewer, category, limit) {
     const curated = [...(category.curatedItems || [])].sort((a, b) => a.position - b.position).map(item => item.contentId);
     const pinned = curated.length
-      ? await Content.find({ _id: { $in: curated }, ...visible() }, CARD_FIELDS).lean()
+      ? await Content.find({ _id: { $in: curated }, ...visible(viewer) }, CARD_FIELDS).lean()
       : [];
     const byId = new Map(pinned.map(item => [String(item._id), item]));
     const items = curated.map(id => byId.get(String(id))).filter(Boolean).map(formatCard);
     if (items.length < limit) {
       items.push(
-        ...(await cards({ categories: category._id, _id: { $nin: curated } }, SORTS.featured, limit - items.length))
+        ...(await cards(viewer, { categories: category._id, _id: { $nin: curated } }, SORTS.featured, limit - items.length))
       );
     }
     return { id: String(category._id), name: category.name, slug: category.slug, items: items.slice(0, limit) };
   }
 
-  async function continueWatching(userId, filter = {}, limit = 10) {
-    const rows = await WatchProgress.find({ user: userId, completed: false, positionSeconds: { $gt: 0 } })
+  async function continueWatching(viewer, filter = {}, limit = 10) {
+    const rows = await WatchProgress.find({ user: viewer.profileId, completed: false, positionSeconds: { $gt: 0 } })
       .sort({ lastWatchedAt: -1 })
       .limit(50)
       .lean();
     if (!rows.length) return [];
-    const contents = await Content.find({ _id: { $in: rows.map(row => row.content) }, ...filter, ...visible() }, CARD_FIELDS).lean();
+    const contents = await Content.find({ _id: { $in: rows.map(row => row.content) }, ...filter, ...visible(viewer) }, CARD_FIELDS).lean();
     const byId = new Map(contents.map(item => [String(item._id), item]));
     return rows
       .filter(row => byId.has(String(row.content)))
@@ -160,8 +164,8 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
       .map(row => ({ ...formatCard(byId.get(String(row.content))), progress: formatProgress(row) }));
   }
 
-  async function playable(userId, idOrSlug, episodeId, { pin, purpose }) {
-    const content = await findVisible(idOrSlug);
+  async function playable(viewer, idOrSlug, episodeId, { purpose }) {
+    const content = await findVisible(viewer, idOrSlug);
     let episode = null;
     if (content.type === 'series') {
       episode = isObjectId(episodeId)
@@ -172,22 +176,25 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     const video = media(episode ? episode.video : content.media?.video);
     if (!video) throw new NotFoundError('This title has no video yet.', 'VIDEO_NOT_AVAILABLE');
 
-    const active = await subscriptions.getActive(userId);
+    const active = await subscriptions.getActive(viewer.userId);
     if (content.access !== 'free' && !active) {
       throw new ForbiddenError('Subscribe to a plan to watch this title.', 'SUBSCRIPTION_REQUIRED');
     }
     if (purpose === 'download' && !active?.plan?.downloads) {
       throw new ForbiddenError('Your plan does not include downloads.', 'DOWNLOADS_NOT_INCLUDED');
     }
-    await preferences.assertCanWatch(userId, content.ageRating, pin);
+    await preferences.assertCanWatch(viewer.userId, content.ageRating);
     return { content, episode, video };
   }
 
   return {
     formatCard,
 
-    async listCategories() {
-      const rows = await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean();
+    /** Home tabs. Kids and Teen profiles only get the ones that have something for them. */
+    async listCategories(viewer) {
+      const filter = { isActive: true };
+      if (viewer.ratings) filter._id = { $in: await Content.distinct('categories', visible(viewer)) };
+      const rows = await Category.find(filter).sort({ priority: 1, name: 1 }).lean();
       return rows.map(row => ({ id: String(row._id), name: row.name, slug: row.slug, description: row.description || '' }));
     },
 
@@ -197,26 +204,26 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
      * are paged with `page` / `limit` (rows per page, default 10); the other lists come on every page. With a category slug (Movies, Web Series,
      * Originals...) every list is limited to that category.
      */
-    async home(userId, { category, page, limit = 10 } = {}) {
+    async home(viewer, { category, page, limit = 10 } = {}) {
       const selected = category ? await findCategoryBySlug(category) : null;
       const filter = selected ? { categories: selected._id } : {};
       const [categories, watching, trending] = await Promise.all([
-        this.listCategories(),
-        continueWatching(userId, filter),
-        cards(filter, SORTS.popular, 10),
+        this.listCategories(viewer),
+        continueWatching(viewer, filter),
+        cards(viewer, filter, SORTS.popular, 10),
       ]);
       const rows = selected
         ? [
-            { id: `${selected.slug}-popular`, name: `Popular ${selected.name}`, slug: selected.slug, items: await cards(filter, SORTS.popular, 20) },
-            { id: `${selected.slug}-latest`, name: `New in ${selected.name}`, slug: selected.slug, items: await cards(filter, SORTS.latest, 20) },
+            { id: `${selected.slug}-popular`, name: `Popular ${selected.name}`, slug: selected.slug, items: await cards(viewer, filter, SORTS.popular, 20) },
+            { id: `${selected.slug}-latest`, name: `New in ${selected.name}`, slug: selected.slug, items: await cards(viewer, filter, SORTS.latest, 20) },
           ]
         : await Promise.all(
-            (await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean()).map(row => categoryRow(row, 12))
+            (await Category.find({ isActive: true }).sort({ priority: 1, name: 1 }).lean()).map(row => categoryRow(viewer, row, 12))
           );
       const sections = rows.filter(row => row.items.length);
       const paging = readPaging({ page, limit });
       const pageSections = sections.slice(paging.skip, paging.skip + paging.limit);
-      await attachVideos(userId, [watching, trending, ...pageSections.map(row => row.items)]);
+      await attachVideos(viewer, [watching, trending, ...pageSections.map(row => row.items)]);
       return {
         categories,
         continueWatching: watching,
@@ -233,7 +240,7 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     },
 
     /** Browse / "See All": filter by type, category, genre or language; sort by popular, latest or title. */
-    async list(query = {}) {
+    async list(viewer, query = {}) {
       const { page, limit, skip } = readPaging(query);
       const filter = {};
       if (query.type) {
@@ -245,15 +252,15 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
       if (query.language) filter.language = new RegExp(`^${escapeRegex(query.language)}$`, 'i');
       const sort = SORTS[query.sort || 'popular'] || SORTS.popular;
       const [items, total] = await Promise.all([
-        cards(filter, sort, limit, skip),
-        Content.countDocuments({ ...filter, ...visible() }),
+        cards(viewer, filter, sort, limit, skip),
+        Content.countDocuments({ ...filter, ...visible(viewer) }),
       ]);
       return { items, page, limit, total, hasMore: skip + items.length < total };
     },
 
     /** Title details: info, seasons, trailer, subtitles, My List state and where the user stopped. */
-    async detail(userId, idOrSlug) {
-      const content = await findVisible(idOrSlug);
+    async detail(viewer, idOrSlug) {
+      const content = await findVisible(viewer, idOrSlug);
       const [seasons, categories, inWatchlist, progress, active, allows] = await Promise.all([
         content.type === 'series'
           ? Episode.aggregate([
@@ -263,10 +270,10 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
             ])
           : [],
         Category.find({ _id: { $in: content.categories || [] }, isActive: true }, 'name slug').lean(),
-        Watchlist.exists({ user: userId, content: content._id }),
-        WatchProgress.findOne({ user: userId, content: content._id }).lean(),
-        content.access === 'free' ? null : subscriptions.getActive(userId),
-        preferences.ratingCheck(userId),
+        Watchlist.exists({ user: viewer.profileId, content: content._id }),
+        WatchProgress.findOne({ user: viewer.profileId, content: content._id }).lean(),
+        content.access === 'free' ? null : subscriptions.getActive(viewer.userId),
+        preferences.ratingCheck(viewer.userId),
       ]);
       return {
         ...formatCard(content),
@@ -288,8 +295,8 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
       };
     },
 
-    async episodes(idOrSlug, { season } = {}) {
-      const content = await findVisible(idOrSlug);
+    async episodes(viewer, idOrSlug, { season } = {}) {
+      const content = await findVisible(viewer, idOrSlug);
       if (content.type !== 'series') return [];
       const filter = { contentId: content._id };
       if (season !== undefined) filter.seasonNumber = Number(season);
@@ -298,27 +305,27 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     },
 
     /** "More Like This": titles that share a category or genre, most watched first. */
-    async similar(idOrSlug, { limit = 12 } = {}) {
-      const content = await findVisible(idOrSlug);
+    async similar(viewer, idOrSlug, { limit = 12 } = {}) {
+      const content = await findVisible(viewer, idOrSlug);
       const or = [];
       if (content.categories?.length) or.push({ categories: { $in: content.categories } });
       if (content.genres?.length) or.push({ genres: { $in: content.genres } });
       const filter = { _id: { $ne: content._id }, ...(or.length ? { $and: [{ $or: or }] } : {}) };
-      return cards(filter, SORTS.popular, Math.min(30, Number(limit) || 12));
+      return cards(viewer, filter, SORTS.popular, Math.min(30, Number(limit) || 12));
     },
 
     /** Search by title, cast, genre or tag. An empty query returns "Suggested for you". */
-    async search(query = {}) {
+    async search(viewer, query = {}) {
       const q = String(query.q || '').trim().slice(0, 80);
       const { page, limit, skip } = readPaging(query);
       if (!q) {
-        return { query: '', items: await cards({}, SORTS.popular, limit), page: 1, limit, total: null, hasMore: false };
+        return { query: '', items: await cards(viewer, {}, SORTS.popular, limit), page: 1, limit, total: null, hasMore: false };
       }
       const pattern = new RegExp(escapeRegex(q), 'i');
       const filter = { $and: [{ $or: [{ title: pattern }, { 'cast.name': pattern }, { genres: pattern }, { tags: pattern }] }] };
       const [items, total] = await Promise.all([
-        cards(filter, SORTS.popular, limit, skip),
-        Content.countDocuments({ ...filter, ...visible() }),
+        cards(viewer, filter, SORTS.popular, limit, skip),
+        Content.countDocuments({ ...filter, ...visible(viewer) }),
       ]);
       return { query: q, items, page, limit, total, hasMore: skip + items.length < total };
     },
@@ -327,10 +334,10 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
      * "Play Now": returns the stream URL after the subscription and parental-control checks, and
      * counts a view. For a series without `episodeId` it starts at the first episode.
      */
-    async play(userId, idOrSlug, { episodeId, pin } = {}) {
-      const { content, episode, video } = await playable(userId, idOrSlug, episodeId, { pin, purpose: 'play' });
+    async play(viewer, idOrSlug, { episodeId } = {}) {
+      const { content, episode, video } = await playable(viewer, idOrSlug, episodeId, { purpose: 'play' });
       const [progress, nextEpisode] = await Promise.all([
-        WatchProgress.findOne({ user: userId, content: content._id }).lean(),
+        WatchProgress.findOne({ user: viewer.profileId, content: content._id }).lean(),
         episode
           ? Episode.findOne({
               contentId: content._id,
@@ -361,8 +368,8 @@ export function createCatalogService({ subscriptions, preferences, now = () => D
     },
 
     /** "Download": the file URL for offline viewing, when the user's plan includes downloads. */
-    async download(userId, idOrSlug, { episodeId, pin } = {}) {
-      const { content, episode, video } = await playable(userId, idOrSlug, episodeId, { pin, purpose: 'download' });
+    async download(viewer, idOrSlug, { episodeId } = {}) {
+      const { content, episode, video } = await playable(viewer, idOrSlug, episodeId, { purpose: 'download' });
       return {
         contentId: String(content._id),
         title: content.title,

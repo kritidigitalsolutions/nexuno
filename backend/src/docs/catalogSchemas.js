@@ -301,6 +301,51 @@ export const adminUserProperties = {
   fcmTokenUpdatedAt: nstr,
 };
 
+const adminActivityProperties = {
+  id: str,
+  profileId: str,
+  contentId: str,
+  title: { ...nstr, description: 'null when the title was deleted' },
+  type: nstr,
+  ageRating: nstr,
+  posterUrl: nstr,
+};
+const listOfObjects = properties => ({ type: 'array', items: { type: 'object', properties } });
+
+/** Users → View: the list fields plus everything stored about the viewer. */
+export const adminUserDetailProperties = {
+  ...adminUserProperties,
+  countryCode: str,
+  mobileNumber: str,
+  dateOfBirth: str,
+  googleLinked: bool,
+  profileCompleted: bool,
+  createdAt: nstr,
+  signedInDevices: int,
+  profiles: listOfObjects({ id: str, name: str, type: str, avatar: nstr, avatarUrl: nstr, isMain: bool, maxRating: str }),
+  watchlist: listOfObjects({ ...adminActivityProperties, addedAt: nstr }),
+  watchHistory: listOfObjects({
+    ...adminActivityProperties,
+    episode: { type: ['object', 'null'], properties: { seasonNumber: int, episodeNumber: int, title: str } },
+    positionSeconds: num,
+    durationSeconds: num,
+    completed: bool,
+    lastWatchedAt: nstr,
+  }),
+  payments: { type: 'array', items: { $ref: 'AdminSubscription#' } },
+  devices: listOfObjects({ id: str, platform: str, appVersion: str, lastSeenAt: nstr }),
+  logins: listOfObjects({
+    id: str,
+    event: str,
+    provider: str,
+    ipAddress: str,
+    userAgent: str,
+    loginAt: nstr,
+    lastActiveAt: nstr,
+  }),
+  preferences: { $ref: 'Preferences#' },
+};
+
 export const adminSubscriptionProperties = {
   id: str,
   user: str,
@@ -332,4 +377,5 @@ export function addCatalogSchemas(fastify) {
   fastify.addSchema({ $id: 'AdminNotification', type: 'object', properties: adminNotificationProperties });
   fastify.addSchema({ $id: 'AdminViewer', type: 'object', properties: adminUserProperties });
   fastify.addSchema({ $id: 'AdminSubscription', type: 'object', properties: adminSubscriptionProperties });
+  fastify.addSchema({ $id: 'AdminViewerDetail', type: 'object', properties: adminUserDetailProperties });
 }

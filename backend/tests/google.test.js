@@ -10,7 +10,6 @@ import { createFirebaseGoogleVerifier, loadFirebaseServiceAccount } from '../src
 import { createMemoryAuthStore } from '../src/storage/authStore.js';
 import { UnauthorizedError } from '../src/errors/AppError.js';
 
-const PASSWORD = 'Bhiyu@123';
 
 /** Stands in for Firebase: each "ID token" names a Google profile. */
 function fakeGoogle(profiles) {
@@ -53,7 +52,6 @@ test('Continue with Google signs up a new user, then signs the same user in', as
   assert.equal(data.profileSetupRequired, true);
   assert.equal(data.user.email, 'anaya@gmail.com');
   assert.equal(data.user.fullName, 'Anaya Sharma');
-  assert.equal(data.user.hasPassword, false);
   assert.equal(data.user.googleLinked, true);
   // Access token in the body; the refresh token is the HttpOnly cookie only.
   assert.ok(data.token && !data.refreshToken);
@@ -64,24 +62,17 @@ test('Continue with Google signs up a new user, then signs the same user in', as
   assert.equal(again.body.data.user.id, data.user.id);
   assert.equal((await store.findUserByGoogleId('google-sub-1')).id, data.user.id);
 
-  // A Google-only account has no password: password login explains what to do.
+  // The same account can also sign in with an email OTP.
   const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'login', email: 'anaya@gmail.com' } });
   const verified = await call('POST', '/api/app/auth/verify-otp', {
     payload: { purpose: 'login', email: 'anaya@gmail.com', otp: sent.body.data.devOtp },
   });
   const login = await call('POST', '/api/app/auth/login', {
-    payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD },
+    payload: { verificationToken: verified.body.data.verificationToken },
   });
-  assert.equal(login.status, 401);
-  assert.equal(login.body.code, 'PASSWORD_NOT_SET');
-
-  // Forgot Password then sets one, and both ways work.
-  const reset = await call('POST', '/api/app/auth/reset-password', {
-    payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
-  });
-  assert.equal(reset.status, 200);
-  assert.equal(reset.body.data.user.hasPassword, true);
-  assert.equal(reset.body.data.user.googleLinked, true);
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  assert.equal(login.body.data.user.id, data.user.id);
+  assert.equal(login.body.data.user.googleLinked, true);
 });
 
 test('Continue with Google links an existing email account', async t => {
@@ -91,7 +82,7 @@ test('Continue with Google links an existing email account', async t => {
     payload: { purpose: 'signup', email: 'anaya@gmail.com', otp: sent.body.data.devOtp },
   });
   const registered = await call('POST', '/api/app/auth/register', {
-    payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+    payload: { verificationToken: verified.body.data.verificationToken },
   });
   assert.equal(registered.body.data.user.googleLinked, false);
 
@@ -100,7 +91,6 @@ test('Continue with Google links an existing email account', async t => {
   assert.equal(google.body.data.isNewUser, false);
   assert.equal(google.body.data.user.id, registered.body.data.user.id);
   assert.equal(google.body.data.user.googleLinked, true);
-  assert.equal(google.body.data.user.hasPassword, true);
 });
 
 test('Continue with Google refuses unverified emails, bad tokens, suspended accounts and a missing setup', async t => {

@@ -15,6 +15,7 @@ export async function saveBanner(values, previous) {
     name: values.name.trim(),
     headline: (values.headline || '').trim(),
     status: values.status,
+    audience: values.audience,
     priority: Number(values.priority) || undefined,
     linkType,
     contentId: linkType === 'content' ? values.contentId || null : null,

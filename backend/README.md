@@ -53,42 +53,56 @@ The first admin is created on start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` when n
 
 ### App user auth
 
-Sign Up: `send-otp` → `verify-otp` → `register` (Create Password) → `profile-setup`
-Login: `send-otp` → `verify-otp` → `login` (Enter Password), or `reset-password` (Forgot Password)
+Sign Up: `send-otp` → `verify-otp` → `register` → `profile-setup`
+Login: `send-otp` → `verify-otp` → `login`
 
-- `POST /api/app/auth/send-otp` — `purpose` (`signup` | `login`), `countryCode` + `mobile` or `email`, `fullName` for signup. Call again to resend (after 30 s)
+App users have no passwords. What this changes in the app: [`../doc/APP_LOGIN_AND_PROFILES.md`](../doc/APP_LOGIN_AND_PROFILES.md).
+
+- `POST /api/app/auth/send-otp` — `purpose` (`signup` | `login`), `countryCode` + `mobile` or `email`, `fullName` for signup. Call again to resend (after 30 s). A code takes 5 tries; 10 wrong tries in an hour stop new codes (`429 OTP_TOO_MANY_ATTEMPTS`)
 - `POST /api/app/auth/verify-otp` — same mobile/email, `otp` (`purpose` optional: the newest code sent to that mobile/email is checked, as in the reference backend) → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → register, `false` → login). Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all mean `9876543210`
-- `POST /api/app/auth/register` — `verificationToken`, `password`, `confirmPassword` → account + `token`. Register, login, reset-password and google also take optional `fcmToken`, `platform`, `deviceId` to save the device for push (as the reference backend's verify-otp / google-login)
-- `POST /api/app/auth/login` — `verificationToken`, `password` → `token`
-- `POST /api/app/auth/reset-password` — login `verificationToken`, `password`, `confirmPassword` → `token`
-- `GET /api/app/banners` — home carousel: Published banners `{ id, title, headline, imageUrl, action }`; `action.type` `content` → open GET /api/app/contents/{contentId}, `url` → open the link (no token)
+- `POST /api/app/auth/register` — `verificationToken` → account + `token`. Register, login and google also take optional `fcmToken`, `platform`, `deviceId` to save the device for push (as the reference backend's verify-otp / google-login)
+- `POST /api/app/auth/login` — `verificationToken` → `token`
+- `GET /api/app/banners` — home carousel: Published banners `{ id, title, headline, imageUrl, action }`; `action.type` `content` → open GET /api/app/contents/{contentId}, `url` → open the link (token optional: with it the list is for the active profile, without it for Adult)
 - `GET /api/app/avatars` — avatar picker: Published avatars from the Studio Panel `{ id, name, category, imageUrl }` (no token)
-- `POST /api/app/auth/profile-setup` — `avatar` (an avatar `id`), `fullName`, `profileType` (Bearer)
+- `POST /api/app/auth/profile-setup` — `avatar` (an avatar `id`), `fullName`, `profileType` (`Kids` | `Teen` | `Adult`) for the main profile (Bearer)
+- `GET|POST /api/app/profiles`, `PUT|DELETE /api/app/profiles/:id`, `POST /api/app/profiles/:id/select` — see Profiles below (Bearer)
 - `GET /api/app/profile` — Account ID, account details and profile (Bearer)
 - `PUT /api/app/profile` — Edit Profile, also used for Update Information: `fullName`, `profileName`, `avatar`, `email`, `countryCode`, `mobile`, `country`, `dateOfBirth`; send only what changed (Bearer)
 - `POST /api/app/auth/google` — Continue with Google (sign in and sign up): `idToken` = Firebase ID token after Google sign-in → `token` (refresh token in the cookie), `isNewUser`. Needs the Firebase service account (see `.env.example`); otherwise `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`
 - `POST /api/app/auth/refresh-token` — no body, no Authorization header: the HttpOnly `bhiyu_refresh_token` cookie is sent → new access token in `token` (7 days) and a new refresh cookie (30 days); the old refresh token stops working. (`Authorization: Bearer <refresh token>` still works for clients without a cookie store.)
 - `POST /api/app/auth/logout` — `Authorization: Bearer <token>` (or just the refresh cookie); clears the refresh cookie; optional body `{ fcmToken }` stops pushes to this device
 
-Register, login, reset-password and google return the access token in `token` only. The refresh token is never in a response body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days, `Path=/api/app/auth`, `Secure` in production). When a signed-in call returns `401 TOKEN_EXPIRED`, call `refresh-token` (the cookie goes with it) and retry with the new `token`. Flutter: use `dio_cookie_manager` with a `PersistCookieJar` so the cookie survives app restarts.
+Register, login and google return the access token in `token` only. The refresh token is never in a response body: it is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days, `Path=/api/app/auth`, `Secure` in production). When a signed-in call returns `401 TOKEN_EXPIRED`, call `refresh-token` (the cookie goes with it) and retry with the new `token`. Flutter: use `dio_cookie_manager` with a `PersistCookieJar` so the cookie survives app restarts.
 
-Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with an App Password by default; the server logs "Email OTP: SMTP ready" on start). Mobile OTPs need an SMS provider; until then they are only printed in the server log outside production. Outside production, OTPs are printed in the server log and returned as `devOtp`. In production no OTP is exposed, and `send-otp` returns `503 OTP_DELIVERY_NOT_CONFIGURED` until an SMS/email sender is passed to `createAuthServices({ otpSender })`.
+Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with an App Password by default; the server logs "Email OTP: SMTP ready" on start). Mobile OTPs are sent by SMSGatewayHub when the `SMS_GH_*` settings are complete (see `.env.example`; the server logs "Mobile OTP: SMSGatewayHub ready" with the SMS balance on start, or what is missing). They go to Indian (+91) numbers only, because the DLT template and route are Indian; other numbers answer `503 OTP_DELIVERY_NOT_CONFIGURED`. The log line of each SMS has the JobId to find its delivery report in the gateway's panel: "accepted" does not mean delivered, a text that differs from the DLT template is blocked later. Outside production, OTPs are printed in the server log and returned as `devOtp`. In production no OTP is exposed, and `send-otp` returns `503 OTP_DELIVERY_NOT_CONFIGURED` for a channel (mobile or email) without its settings.
 
 ### How auth works
 
-- Access tokens are **JWTs** (HS256, `{ id, role }` with `role` `USER` or `ADMIN`) signed with `JWT_SECRET`, as in the reference backend. Their hash is also stored with the session, so logout, password change, password reset and suspending a user end them before they expire.
+- Access tokens are **JWTs** (HS256, `{ id, role }` with `role` `USER` or `ADMIN`) signed with `JWT_SECRET`, as in the reference backend. Their hash is also stored with the session, so logout and suspending a user end them before they expire.
 - Refresh tokens stay opaque and rotate on every use (only their hash is stored).
-- Passwords and the parental PIN are hashed with **bcrypt** (12 rounds). Accounts created with the older scrypt hashes still sign in and move to bcrypt on their next login.
+- Admin passwords are hashed with **bcrypt** (12 rounds). Admins with the older scrypt hashes still sign in and move to bcrypt on their next login.
 - Every sign-in writes a `user_login_logs` row and bumps `loginCount`; signed-in calls update `lastActiveAt` at most every 2 minutes.
 - Set `JWT_SECRET` (32+ characters), also in development: without it a random secret is used on every start. An access token signed with an earlier secret answers `401 TOKEN_EXPIRED` (not a sign-out), so the app refreshes it with the refresh token.
 - Access tokens last 7 days (`USER_ACCESS_TOKEN_HOURS`, as the reference backend's `JWT_EXPIRE=7d`), refresh tokens 30 days.
+
+### Profiles
+
+Up to 5 profiles per account (`MAX_PROFILES`), each `Kids`, `Teen` or `Adult`. The highest age rating of each type is `PROFILE_MAX_RATING` in `src/services/profileFields.js`, the one place to change it.
+
+- The main profile is the account itself (`profileName`, `avatar`, `profileType`) and has the account's id. The others are in `app_users.profiles`. `watchlists.user` and `watch_progress.user` hold the profile id, so rows from before profiles existed belong to the main profile and no migration is needed.
+- The selected profile is on the session (`auth_sessions.profileId`). `viewerOf(request)` gives routes the account, the profile and its ratings; the catalog, library, banner and notification services filter by it. A new API that returns titles must do the same.
+- Titles without an age rating are never shown to Kids and Teen.
+- If the selected profile was deleted, the catalog answers `403 PROFILE_REQUIRED`; it never falls back to an adult profile.
+- There is no parental PIN: any profile can be selected at any time. `pinRequired` (profiles) and `requirePinForMature`, `kidsProfileLock`, `pinSet` (preferences) are always `false`, for app builds that still read them.
+- Banners have an `audience` of profile types. One made before that field goes to every type when it opens a title, otherwise only to Adult (`audienceOf` in `src/services/bannerService.js`). The age rating of the linked title always applies as well.
+- Pushes go to every device of the account, whichever profile is selected.
 
 ### App catalog & My Space (Bearer user token, MongoDB required)
 
 - Cards in `GET /api/app/content` and `GET /api/app/contents/:id` carry `video` `{ url, format }` for films the user may play now (free, or an active plan, and allowed by parental controls); `null` otherwise and for series (use `/play`)
 - `GET /api/app/content` (home screen; `?category=<slug>` for a tab; `?page=&limit=` pages the `sections` rows, default 10), `GET /api/app/categories`
 - `GET /api/app/contents` (See All: `type`, `category`, `genre`, `language`, `sort`, `page`, `limit`), `GET /api/app/contents/:id` (id or slug), `GET /api/app/contents/:id/episodes?season=`, `GET /api/app/contents/:id/similar`, `GET /api/app/search?q=`
-- `GET /api/app/contents/:id/play?episodeId=` — stream URL; `403 SUBSCRIPTION_REQUIRED` without a plan, parental PIN in the `X-Parental-Pin` header when asked
+- `GET /api/app/contents/:id/play?episodeId=` — stream URL; `403 SUBSCRIPTION_REQUIRED` without a plan, `403 CONTENT_RESTRICTED` above the rating allowed in Parental Controls
 - `GET /api/app/contents/:id/download` — needs a plan with downloads
 - `GET|POST|DELETE /api/app/watchlist[/:contentId]` — My List
 - `GET /api/app/watch-history`, `PUT /api/app/watch-history/:contentId` (player position), `DELETE /api/app/watch-history[/:contentId]`
@@ -96,7 +110,7 @@ Email OTPs are sent by SMTP when `EMAIL_USER` / `EMAIL_PASS` are set (Gmail with
 - `GET /api/app/notifications?type=`, `POST /api/app/notifications/:id/read`, `POST /api/app/notifications/read-all`
 - `DELETE /api/app/notifications/:id` (delete one), `DELETE /api/app/notifications?type=` (clear all, or one chip) — hidden for this user only; other users and later notifications are not affected
 - `GET /api/app/preferences`, `PUT /api/app/preferences/{playback|notifications|language|parental|theme}`
-- `POST /api/app/auth/change-password`, `DELETE /api/app/account`
+- `DELETE /api/app/account` — removes the account, its profiles, My List, watch history, sessions and push devices, and cancels an active plan (no refund). Payment records and the sign-in log stay
 
 ### Push notifications (Firebase Cloud Messaging, MongoDB required)
 
@@ -119,10 +133,12 @@ Bodies use the Studio Panel's field names (`frontend/src/features/catalog/catalo
 - `GET|POST /api/admin/categories`, `PATCH|DELETE /api/admin/categories/:id`, `PUT /api/admin/categories/order`
 - `GET|POST /api/admin/plans`, `PATCH /api/admin/plans/:id`
 - `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id` — publishing sends a push (see Push notifications)
-- `GET /api/admin/users`, `PATCH /api/admin/users/:id` (`state: Suspended` blocks and signs out)
+- `GET /api/admin/users`, `GET /api/admin/users/:id` — the second one returns everything stored about the viewer: profiles, My List and watch history of every profile, plans and payments, sessions, push devices, sign-in log and app settings
+- `PATCH /api/admin/users/:id` — any of `name`, `email`, `countryCode`, `mobile`, `country`, `dateOfBirth`, `language`, `profiles` (`[{ id, name?, type? }]`), `state` (`Suspended` blocks and signs out). Contact details follow the same rules as Edit Profile in the app; a new mobile or email is what the user signs in with from then on
+- `DELETE /api/admin/users/:id` — permanent, same as Delete Account in the app
 - `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment)
 - `POST /api/admin/uploads?type=image|video|subtitle&name=<file>` — local upload for title media: raw file body (Postman Body → binary) with its Content-Type; image 20 MB, video 2 GB (MP4/WebM), subtitle 2 MB (WebVTT). Returns `{ kind: 'url', url, format, … }` for the title's assets. Files in `backend/uploads/content`, served with Range support at `/api/media/uploads/<folder>/<file>`; `DELETE /api/admin/uploads/<folder>/<file>`
-- `GET|POST /api/admin/banners`, `GET|PATCH|DELETE /api/admin/banners/:id` — Banners page: `name`, `headline`, `status` (Draft | Published), `priority` (1 = first), artwork as `image` (base64, up to 10 MB) or `imageUrl`, tap action `linkType` (`none` | `content` + `contentId` | `url` + `linkUrl`). Files in `backend/uploads/banners`, served at `/api/media/banners/:id`
+- `GET|POST /api/admin/banners`, `GET|PATCH|DELETE /api/admin/banners/:id` — Banners page: `name`, `headline`, `status` (Draft | Published), `audience` (any of Kids, Teen, Adult), `priority` (1 = first), artwork as `image` (base64, up to 10 MB) or `imageUrl`, tap action `linkType` (`none` | `content` + `contentId` | `url` + `linkUrl`). Files in `backend/uploads/banners`, served at `/api/media/banners/:id`
 - `GET|POST /api/admin/avatars`, `GET|PATCH|DELETE /api/admin/avatars/:id` — Avatars page: `name`, `category`, `status` (Draft | Published), `sortOrder`, artwork as `image` (base64, PNG/JPG/WebP/AVIF up to 5 MB) or `imageUrl` (HTTPS). Uploaded files are saved on this server in `backend/uploads/avatars` (`UPLOADS_DIR`) and served at `/api/media/avatars/:id`
 
 With the local file store (no MongoDB) these answer `503 DATABASE_REQUIRED`. On a new database the server adds the default categories (Movies, Web Series, Originals, Comedy) and plans (Basic, Premium, Family) when those collections are empty.

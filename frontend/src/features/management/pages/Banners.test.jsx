@@ -24,7 +24,7 @@ describe('Banners page', () => {
     global.Headers ??= Map;
     requests = [];
     stored = [{ id: 'b1', name: 'Festive offer', headline: '', status: 'Published', priority: 1, imageUrl: 'https://cdn.example.com/offer.webp',
-      linkType: 'url', linkUrl: 'https://bhiyu.example/offer', contentId: null, contentTitle: null }];
+      linkType: 'url', linkUrl: 'https://bhiyu.example/offer', contentId: null, contentTitle: null, contentRating: null, audience: ['Adult'], hiddenFrom: [] }];
     global.fetch = jest.fn((url, options = {}) => {
       const method = options.method || 'GET';
       const body = options.body ? JSON.parse(options.body) : undefined;
@@ -32,7 +32,8 @@ describe('Banners page', () => {
       if (url.endsWith('/admin/titles')) return json({ success: true, data: [{ id: 't1', name: 'Tiranga', type: 'Film', status: 'Published' }] });
       if (url.endsWith('/admin/banners') && method === 'GET') return json({ success: true, data: stored });
       if (url.endsWith('/admin/banners') && method === 'POST') {
-        const created = { id: 'b2', ...body, imageUrl: 'http://localhost:8080/api/media/banners/b2', contentTitle: body.contentId === 't1' ? 'Tiranga' : null };
+        const created = { id: 'b2', ...body, imageUrl: 'http://localhost:8080/api/media/banners/b2', contentTitle: body.contentId === 't1' ? 'Tiranga' : null,
+          contentRating: 'U/A 13+', hiddenFrom: body.audience.filter(type => type === 'Kids') };
         const next = [...stored];
         next.splice((body.priority || next.length + 1) - 1, 0, created);
         stored = renumber(next);
@@ -55,6 +56,7 @@ describe('Banners page', () => {
     const table = within(await screen.findByRole('table', { name: 'Banners' }));
     expect(table.getByText('Festive offer')).toBeInTheDocument();
     expect(table.getByText('Link: bhiyu.example')).toBeInTheDocument();
+    expect(table.getByRole('cell', { name: 'Adult' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add banner' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Add banner' }));
@@ -68,14 +70,22 @@ describe('Banners page', () => {
     const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'premiere.png', { type: 'image/png' });
     fireEvent.change(dialog.getByLabelText('Artwork file'), { target: { files: [file] } });
     fireEvent.click(dialog.getByRole('button', { name: 'Add banner' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Choose who sees this banner: Kids, Teen or Adult.');
+    expect(requests.some(request => request.method === 'POST')).toBe(false);
 
-    expect(await screen.findByText('Banner added.')).toHaveAttribute('role', 'status');
+    const showTo = within(dialog.getByRole('group', { name: 'Show to' }));
+    for (const type of ['Teen', 'Adult', 'Kids', 'Adult']) fireEvent.click(showTo.getByRole('button', { name: type }));
+    expect(['Kids', 'Teen', 'Adult'].map(name => showTo.getByRole('button', { name }).getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false']);
+    fireEvent.click(dialog.getByRole('button', { name: 'Add banner' }));
+
+    expect(await screen.findByText('Banner added. Not shown to Kids: the title is rated U/A 13+.')).toHaveAttribute('role', 'status');
     const sent = requests.find(request => request.method === 'POST').body;
-    expect(sent).toMatchObject({ name: 'Weekend premiere', headline: 'Watch Tiranga now', priority: 1, linkType: 'content', contentId: 't1', linkUrl: null });
+    expect(sent).toMatchObject({ name: 'Weekend premiere', headline: 'Watch Tiranga now', priority: 1, linkType: 'content', contentId: 't1', linkUrl: null, audience: ['Kids', 'Teen'] });
     expect(sent.image).toMatch(/^data:image\/png;base64,/);
     const rows = within(screen.getByRole('table', { name: 'Banners' })).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent('Weekend premiere');
     expect(rows[0]).toHaveTextContent('Title: Tiranga');
+    expect(rows[0]).toHaveTextContent('TeenNot shown to Kids: the title is rated U/A 13+');
     expect(rows[1]).toHaveTextContent('Festive offer');
     expect(within(rows[1]).getByRole('cell', { name: '2', exact: true })).toBeInTheDocument();
 

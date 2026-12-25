@@ -4,7 +4,13 @@ import { createAvatarService } from '../services/avatarService.js';
 import { createMemoryAuthStore } from '../storage/authStore.js';
 import { createDevJwtSecret, createJwtService } from './jwt.js';
 import { createFirebaseGoogleVerifier } from './google.js';
-import { createConsoleOtpSender, createOtpRouter, createSmtpEmailSender } from './providers.js';
+import {
+  createConsoleOtpSender,
+  createOtpRouter,
+  createSmsGatewayHubSender,
+  createSmtpEmailSender,
+  missingSmsSettings,
+} from './providers.js';
 import { createSessionService } from './sessions.js';
 
 export const DEFAULT_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -13,15 +19,16 @@ export const DEFAULT_USER_ACCESS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_USER_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Default OTP delivery: email OTPs go over SMTP when EMAIL_USER / EMAIL_PASS are set. Outside
- * production, codes for channels without a real sender (mobile until an SMS provider is added, and
- * email without SMTP) are written to the server log. In production such channels answer 503.
+ * Default OTP delivery: email OTPs go over SMTP when EMAIL_USER / EMAIL_PASS are set, mobile OTPs
+ * through SMSGatewayHub when the SMS_GH_* settings are. Outside production, codes for a channel
+ * without a real sender are written to the server log. In production such a channel answers 503.
  */
 export function createDefaultOtpSender(config = {}, logger = console) {
   const isProduction = config.nodeEnv === 'production';
   const consoleSender = isProduction ? null : createConsoleOtpSender(logger);
   const smtp = config.email?.user && config.email?.pass ? createSmtpEmailSender(config.email) : null;
-  return createOtpRouter({ email: smtp ?? consoleSender, mobile: consoleSender });
+  const sms = missingSmsSettings(config.sms).length === 0 ? createSmsGatewayHubSender({ ...config.sms, logger }) : null;
+  return createOtpRouter({ email: smtp ?? consoleSender, mobile: sms ?? consoleSender });
 }
 
 /**

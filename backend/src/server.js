@@ -8,7 +8,7 @@ import { buildApp } from './app.js';
 import { createAuthServices } from './auth/index.js';
 import { createMemoryAuthStore, createMongoAuthStore } from './storage/authStore.js';
 import { createMongoActivityTracker } from './services/activityService.js';
-import { createSmtpEmailSender } from './auth/providers.js';
+import { createSmsGatewayHubSender, createSmtpEmailSender, missingSmsSettings } from './auth/providers.js';
 
 function maskMongoUri(uri) {
   return String(uri).replace(/\/\/([^:@]+):([^@]+)@/, '//$1:***@');
@@ -81,6 +81,16 @@ async function startServer() {
       .catch(error => console.warn(`Email OTP: SMTP login failed (${error.code || error.message}). Check EMAIL_USER / EMAIL_PASS.`));
   } else {
     console.warn('Email OTP: EMAIL_USER / EMAIL_PASS not set; email codes are only printed in the server log.');
+  }
+
+  const missingSms = missingSmsSettings(config.sms);
+  if (missingSms.length === 0) {
+    createSmsGatewayHubSender(config.sms)
+      .verify()
+      .then(balance => console.log(`Mobile OTP: SMSGatewayHub ready (sender ${config.sms.senderId}, balance ${balance}).`))
+      .catch(error => console.warn(`Mobile OTP: SMSGatewayHub check failed (${error.message}). Check the SMS_GH_* settings.`));
+  } else {
+    console.warn(`Mobile OTP: no SMS is sent; missing ${missingSms.join(', ')}.`);
   }
 
   const app = await buildApp({

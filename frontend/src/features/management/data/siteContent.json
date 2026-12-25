@@ -14,7 +14,7 @@
       "name": "About Nexuno",
       "state": "Draft",
       "updated": "",
-      "body": "Nexuno is a streaming app for movies, web series and originals. You sign up once, choose a plan and watch on your own devices.\n\nWho runs Nexuno\n\nNexuno is run by Bhiyu Universum LLP, a limited liability partnership in India. You will see the company name on your bills and in our policies.\n\nWhat we care about\n\n- A price you can see. Every plan is shown per month, and the full amount with GST appears before you pay.\n- No surprise renewals. A payment covers 30 days. We do not charge you again on our own.\n- Safe viewing at home. Titles carry an age rating, and parents can set a limit and a PIN.\n- Your language. You can choose your app, audio and subtitle language. The choices for each title depend on that title.\n\nTalk to us\n\nQuestions, feedback or a problem with the app: write to support@bhiyuuniversum.com."
+      "body": "Nexuno is a streaming app for movies, web series and originals. You sign up once, choose a plan and watch on your own devices.\n\nWho runs Nexuno\n\nNexuno is run by Bhiyu Universum LLP, a limited liability partnership in India. You will see the company name on your bills and in our policies.\n\nWhat we care about\n\n- A price you can see. Every plan is shown per month, and the full amount with GST appears before you pay.\n- No surprise renewals. A payment covers 30 days. We do not charge you again on our own.\n- Safe viewing at home. Titles carry an age rating. Parents can set a limit and add Kids and Teen profiles.\n- Your language. You can choose your app, audio and subtitle language. The choices for each title depend on that title.\n\nTalk to us\n\nQuestions, feedback or a problem with the app: write to support@bhiyuuniversum.com."
     },
     {
       "id": "legal",
@@ -105,14 +105,14 @@
     {
       "id": "w9",
       "name": "How do I control what my children watch?",
-      "answer": "Go to My Space > Parental Controls. You can set the highest age rating allowed, ask for a 4-digit PIN before mature titles and lock the kids profile.",
+      "answer": "Go to My Space > Parental Controls. You can set the highest age rating allowed. You can also add a Kids or Teen profile, which only shows titles for that age.",
       "type": "Account & Login",
       "state": "Published"
     },
     {
       "id": "w10",
-      "name": "I forgot my password. How do I reset it?",
-      "answer": "On the login screen, enter your mobile number or email address and confirm the code we send you. Then choose Forgot Password and set a new one. Your other devices are signed out.",
+      "name": "Do I need a password to log in?",
+      "answer": "No. On the login screen, enter your mobile number or email address and the code we send you. You can also use Continue with Google.",
       "type": "Account & Login",
       "state": "Published"
     },

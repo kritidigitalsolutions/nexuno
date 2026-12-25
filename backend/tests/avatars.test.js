@@ -10,7 +10,6 @@ import { createAuthServices } from '../src/auth/index.js';
 import { createMongoAuthStore } from '../src/storage/authStore.js';
 
 const ADMIN = { email: 'admin@gmail.com', password: '123456' };
-const PASSWORD = 'Bhiyu@123';
 const config = { jwtSecret: 'test-secret-that-is-long-enough-for-hs256-signing', exposeDevOtp: true };
 // Smallest valid PNG signature + IHDR start; the API checks the file signature, not the pixels.
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 1)]);
@@ -55,7 +54,7 @@ async function setup(t, extraConfig = {}) {
     const sent = await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Anaya', ...contact } });
     const verified = await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: sent.body.data.devOtp } });
     const registered = await call('POST', '/api/app/auth/register', {
-      payload: { verificationToken: verified.body.data.verificationToken, password: PASSWORD, confirmPassword: PASSWORD },
+      payload: { verificationToken: verified.body.data.verificationToken },
     });
     assert.equal(registered.status, 201, JSON.stringify(registered.body));
     return registered.body.data.token;

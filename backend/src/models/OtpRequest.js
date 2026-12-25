@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 /**
  * One OTP for signup or login. After the code is verified it holds a short-lived
- * verification token (hashed) that the Create Password / Enter Password step uses.
+ * verification token (hashed) that the register / login call uses.
  */
 const otpRequestSchema = new mongoose.Schema(
   {
@@ -14,15 +14,17 @@ const otpRequestSchema = new mongoose.Schema(
     email: { type: String },
     fullName: { type: String, default: '' },
     otpHash: { type: String, required: true },
-    // Deleted as soon as it is used (sign up, login, password reset or a resend); an unused code
+    // Deleted as soon as it is used (sign up, login or a resend); an unused code
     // is removed by MongoDB one hour after it expires.
     expiresAt: { type: Date, required: true, expires: 3600 },
     attempts: { type: Number, default: 0 },
+    // Wrong tries on the codes sent before this one, and when the first of them was.
+    earlierAttempts: { type: Number, default: 0 },
+    failingSince: { type: Date, default: null },
     lastSentAt: { type: Date, required: true },
     verifiedAt: { type: Date, default: null },
     verificationTokenHash: { type: String, default: null, index: true },
     verificationExpiresAt: { type: Date, default: null },
-    passwordAttempts: { type: Number, default: 0 },
     consumedAt: { type: Date, default: null },
   },
   {

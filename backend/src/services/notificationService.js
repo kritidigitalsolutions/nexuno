@@ -1,6 +1,7 @@
 import { NotFoundError, ServiceUnavailableError, ValidationError } from '../errors/AppError.js';
 import { Content } from '../models/Content.js';
 import { Notification, NOTIFICATION_TYPES, NotificationRead } from '../models/Notification.js';
+import { ratingFilter } from './profileFields.js';
 import { isObjectId } from './subscriptionService.js';
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
@@ -34,7 +35,8 @@ export function formatAdminNotification(row) {
 
 /**
  * In-app notifications: written and published in the Studio Panel, listed in the app with read
- * state. "subscribers" notifications are only shown to users with an active plan.
+ * state. "subscribers" notifications are only shown to users with an active plan. Kids and Teen
+ * profiles do not get notifications about titles they cannot see. Read and deleted state is per account.
  */
 export function createNotificationService({ subscriptions, push = null, now = () => Date.now() }) {
   /** Sends the push when a notification is first published, and saves the outcome on it. */
@@ -48,12 +50,16 @@ export function createNotificationService({ subscriptions, push = null, now = ()
     return Notification.findByIdAndUpdate(row._id, { $set: { lastPush } }, { new: true }).lean();
   }
 
-  async function visibleFilter(userId, type) {
+  async function visibleFilter({ userId, ratings }, type) {
     const active = await subscriptions.getActive(userId);
     const deleted = await NotificationRead.find({ user: userId, deletedAt: { $ne: null } }).distinct('notification');
     const filter = { status: 'published', publishedAt: { $lte: new Date(now()) } };
     if (deleted.length) filter._id = { $nin: deleted };
     if (!active) filter.audience = 'all';
+    if (ratings) {
+      const linked = await Notification.distinct('content', { status: 'published', content: { $ne: null } });
+      filter.content = { $in: [null, ...(await Content.find({ _id: { $in: linked }, ...ratingFilter(ratings) }).distinct('_id'))] };
+    }
     if (type) {
       if (!NOTIFICATION_TYPES.includes(type)) throw new ValidationError(`type must be one of: ${NOTIFICATION_TYPES.join(', ')}.`);
       filter.type = type;
@@ -95,16 +101,16 @@ export function createNotificationService({ subscriptions, push = null, now = ()
 
   return {
     /** Notifications screen. `type` filters by chip: new_releases, episodes, subscriptions, offers. */
-    async list(userId, { type, page = 1, limit = 20 } = {}) {
-      const filter = await visibleFilter(userId, type);
+    async list(viewer, { type, page = 1, limit = 20 } = {}) {
+      const filter = await visibleFilter(viewer, type);
       const size = Math.min(50, Math.max(1, Number(limit) || 20));
       const skip = (Math.max(1, Number(page) || 1) - 1) * size;
       const [rows, total, allIds] = await Promise.all([
         Notification.find(filter).sort({ publishedAt: -1 }).skip(skip).limit(size).lean(),
         Notification.countDocuments(filter),
-        Notification.find(await visibleFilter(userId)).distinct('_id'),
+        Notification.find(await visibleFilter(viewer)).distinct('_id'),
       ]);
-      const reads = await NotificationRead.find({ user: userId, notification: { $in: allIds } }, 'notification').lean();
+      const reads = await NotificationRead.find({ user: viewer.userId, notification: { $in: allIds } }, 'notification').lean();
       const readIds = new Set(reads.map(row => String(row.notification)));
       return {
         items: rows.map(row => ({
@@ -121,8 +127,9 @@ export function createNotificationService({ subscriptions, push = null, now = ()
       };
     },
 
-    async markRead(userId, notificationId) {
-      const filter = await visibleFilter(userId);
+    async markRead(viewer, notificationId) {
+      const { userId } = viewer;
+      const filter = await visibleFilter(viewer);
       const found = isObjectId(notificationId) && (await Notification.exists({ $and: [filter, { _id: notificationId }] }));
       if (!found) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
       await NotificationRead.updateOne(
@@ -133,8 +140,9 @@ export function createNotificationService({ subscriptions, push = null, now = ()
     },
 
     /** "Mark all Read". */
-    async markAllRead(userId) {
-      const ids = await Notification.find(await visibleFilter(userId)).distinct('_id');
+    async markAllRead(viewer) {
+      const { userId } = viewer;
+      const ids = await Notification.find(await visibleFilter(viewer)).distinct('_id');
       if (ids.length) {
         await NotificationRead.bulkWrite(
           ids.map(id => ({
@@ -151,8 +159,9 @@ export function createNotificationService({ subscriptions, push = null, now = ()
     },
 
     /** Deletes one notification from this user's Notifications screen (others still see it). */
-    async remove(userId, notificationId) {
-      const filter = await visibleFilter(userId);
+    async remove(viewer, notificationId) {
+      const { userId } = viewer;
+      const filter = await visibleFilter(viewer);
       const found = isObjectId(notificationId) && (await Notification.exists({ $and: [filter, { _id: notificationId }] }));
       if (!found) throw new NotFoundError('This notification was not found.', 'NOTIFICATION_NOT_FOUND');
       await NotificationRead.updateOne(
@@ -163,8 +172,9 @@ export function createNotificationService({ subscriptions, push = null, now = ()
     },
 
     /** "Clear all": deletes every notification on this user's screen, or only one `type` (chip). */
-    async removeAll(userId, { type } = {}) {
-      const ids = await Notification.find(await visibleFilter(userId, type)).distinct('_id');
+    async removeAll(viewer, { type } = {}) {
+      const { userId } = viewer;
+      const ids = await Notification.find(await visibleFilter(viewer, type)).distinct('_id');
       if (ids.length) {
         const deletedAt = new Date(now());
         await NotificationRead.bulkWrite(

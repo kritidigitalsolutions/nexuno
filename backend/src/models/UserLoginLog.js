@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 /**
- * One row per sign-in (sign up, login, password reset), with the last activity seen on it, as in
+ * One row per sign-in (sign up or login), with the last activity seen on it, as in
  * the reference backend's UserLoginLog.
  */
 const userLoginLogSchema = new mongoose.Schema(
@@ -10,6 +10,7 @@ const userLoginLogSchema = new mongoose.Schema(
     name: { type: String, trim: true, default: '' },
     mobile: { type: String, trim: true, default: '' },
     email: { type: String, trim: true, lowercase: true, default: '' },
+    // password_reset: only on rows from before passwords were removed.
     event: { type: String, enum: ['signup', 'login', 'password_reset'], default: 'login' },
     authProvider: { type: String, enum: ['otp', 'google'], default: 'otp' },
     ipAddress: { type: String, default: '' },

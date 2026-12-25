@@ -18,7 +18,7 @@ const kinds = [
   ['Comedy', 'Films and series to laugh with'],
 ];
 const screens = [
-  { image: parentalScreen, alt: 'Parental Controls screen with an age rating limit and a 4-digit PIN', title: 'Set limits for children', text: 'Choose the highest age rating allowed, and ask for a PIN before mature titles.' },
+  { image: parentalScreen, alt: 'Parental Controls screen with an age rating limit', title: 'Set limits for children', text: 'Choose the highest age rating allowed, and add Kids and Teen profiles.' },
   { image: languageScreen, alt: 'Language Preferences screen with Hindi, English, Tamil, Telugu, Bengali, Marathi and Kannada', title: 'Pick your language', text: 'Choose the app language and the languages you like to watch in.' },
   { image: playbackScreen, alt: 'Playback Preferences screen with video quality, autoplay and Data Saver', title: 'Save mobile data', text: 'Set the video quality, or turn on Data Saver when you are away from Wi-Fi.' },
 ];

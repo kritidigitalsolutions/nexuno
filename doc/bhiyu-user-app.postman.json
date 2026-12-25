@@ -27,14 +27,6 @@
       "value": "anaya@example.com"
     },
     {
-      "key": "password",
-      "value": "Bhiyu@123"
-    },
-    {
-      "key": "newPassword",
-      "value": "Bhiyu@456"
-    },
-    {
       "key": "otp",
       "value": ""
     },
@@ -44,6 +36,14 @@
     },
     {
       "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "mainProfileId",
+      "value": ""
+    },
+    {
+      "key": "profileId",
       "value": ""
     },
     {
@@ -145,7 +145,7 @@
     },
     {
       "name": "01. Sign Up",
-      "description": "Welcome → Sign Up → Verify → Create Password → Set up your profile. Uses mobile (countryCode + mobile); for email send `\"email\": \"{{email}}\"` instead of countryCode + mobile in Send OTP and Verify OTP. Change `mobile` / `email` if the account already exists.",
+      "description": "Welcome → Sign Up → Verify → Set up your profile. Uses mobile (countryCode + mobile); for email send `\"email\": \"{{email}}\"` instead of countryCode + mobile in Send OTP and Verify OTP. Change `mobile` / `email` if the account already exists.",
       "item": [
         {
           "name": "Send OTP",
@@ -297,11 +297,11 @@
                 "verify-otp"
               ]
             },
-            "description": "Verify & Continue → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → Create Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all work as the mobile."
+            "description": "Verify & Continue → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → Register). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all work as the mobile."
           }
         },
         {
-          "name": "Create Password",
+          "name": "Register",
           "event": [
             {
               "listen": "test",
@@ -330,7 +330,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -348,7 +348,7 @@
                 "register"
               ]
             },
-            "description": "Creates the account → `token` (send as `Authorization: Bearer`, 7 days). The refresh token is not in the body: it is the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps. `profileSetupRequired: true` → show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+            "description": "Call it straight after Verify OTP when `isNewUser` is `true`. No password. Creates the account → `token` (send as `Authorization: Bearer`, 7 days). The refresh token is not in the body: it is the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps. `profileSetupRequired: true` → show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         },
         {
@@ -444,7 +444,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"avatar\": \"{{avatarId}}\",\n  \"fullName\": \"{{fullName}}\",\n  \"profileType\": \"Personal\"\n}",
+              "raw": "{\n  \"avatar\": \"{{avatarId}}\",\n  \"fullName\": \"{{fullName}}\",\n  \"profileType\": \"Adult\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -462,14 +462,14 @@
                 "profile-setup"
               ]
             },
-            "description": "`avatar` = id from Avatars; `profileType`: Personal | Kids | Family."
+            "description": "`avatar` = id from Avatars; `profileType`: Kids | Teen | Adult."
           }
         }
       ]
     },
     {
       "name": "02. Login",
-      "description": "Login → OTP → Enter Password. Continue with Google signs in or signs up in one call.",
+      "description": "Login → OTP → signed in. Continue with Google signs in or signs up in one call.",
       "item": [
         {
           "name": "Send OTP",
@@ -570,11 +570,11 @@
                 "verify-otp"
               ]
             },
-            "description": "No `purpose` needed: the newest code sent to this mobile/email is checked. `isNewUser: false` → Enter Password. The OTP record is deleted once it is used to sign in."
+            "description": "No `purpose` needed: the newest code sent to this mobile/email is checked. `isNewUser: false` → Login. The OTP record is deleted once it is used to sign in."
           }
         },
         {
-          "name": "Enter Password",
+          "name": "Login",
           "event": [
             {
               "listen": "test",
@@ -603,7 +603,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -621,7 +621,7 @@
                 "login"
               ]
             },
-            "description": "Signs in → `token` (7 days); the refresh token is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days). Errors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `401 PASSWORD_NOT_SET` (Google account: use Forgot Password). Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+            "description": "Call it straight after Verify OTP when `isNewUser` is `false`. No password. Signs in → `token` (7 days); the refresh token is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days). Then show Who's Watching. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
           }
         },
         {
@@ -709,17 +709,17 @@
                 "refresh-token"
               ]
             },
-            "description": "When a call returns `401 TOKEN_EXPIRED`. No body, No Auth: the HttpOnly `bhiyu_refresh_token` cookie set by login / sign up is sent by Postman automatically (see Cookies under Send). Returns the new access token in `token` (saved as {{userToken}}) and sets a new refresh cookie; the old one stops working. `401 REFRESH_TOKEN_REQUIRED` → no cookie: run Enter Password first."
+            "description": "When a call returns `401 TOKEN_EXPIRED`. No body, No Auth: the HttpOnly `bhiyu_refresh_token` cookie set by login / sign up is sent by Postman automatically (see Cookies under Send). Returns the new access token in `token` (saved as {{userToken}}) and sets a new refresh cookie; the old one stops working. `401 REFRESH_TOKEN_REQUIRED` → no cookie: run Login first."
           }
         }
       ]
     },
     {
-      "name": "03. Forgot Password",
-      "description": "Login → Forgot Password: the login OTP, then a new password (signs out other devices).",
+      "name": "03. Profiles (Who's Watching)",
+      "description": "\"Who's watching?\": up to 5 profiles per account. Kids gets titles up to U/A 7+, Teen up to U/A 16+, Adult everything. The selected profile is kept on the session, so no other request changes.",
       "item": [
         {
-          "name": "Send OTP",
+          "name": "Who's Watching (profiles)",
           "event": [
             {
               "listen": "test",
@@ -730,57 +730,50 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
+                  "if (data && data.items && data.items[0].id) { pm.collectionVariables.set('mainProfileId', data && data.items && data.items[0].id); if (pm.environment.has('mainProfileId')) pm.environment.set('mainProfileId', data && data.items && data.items[0].id); }"
                 ]
               }
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "method": "GET",
+            "header": [],
             "auth": {
-              "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
                 }
-              }
+              ]
             },
             "url": {
-              "raw": "{{baseUrl}}/app/auth/send-otp",
+              "raw": "{{baseUrl}}/app/profiles",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "app",
-                "auth",
-                "send-otp"
+                "profiles"
               ]
-            }
+            },
+            "description": "Show it after every sign-in. The first item is the main profile (its id is the account id)."
           }
         },
         {
-          "name": "Verify OTP",
+          "name": "Add Kids Profile",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status code is 200', function () {",
-                  "  pm.response.to.have.status(200);",
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
                   "});",
                   "const data = pm.response.json().data;",
-                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
+                  "if (data && data.id) { pm.collectionVariables.set('profileId', data && data.id); if (pm.environment.has('profileId')) pm.environment.set('profileId', data && data.id); }"
                 ]
               }
             }
@@ -794,11 +787,18 @@
               }
             ],
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "raw": "{\n  \"name\": \"Aarav\",\n  \"type\": \"Kids\",\n  \"avatar\": \"avatar-3\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -806,20 +806,20 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/app/auth/verify-otp",
+              "raw": "{{baseUrl}}/app/profiles",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "app",
-                "auth",
-                "verify-otp"
+                "profiles"
               ]
-            }
+            },
+            "description": "`type`: Kids | Teen | Adult. `avatar` is optional (id from Avatars, or avatar-1 … avatar-6). `400 PROFILE_LIMIT_REACHED` after 5 profiles."
           }
         },
         {
-          "name": "Reset Password",
+          "name": "Edit Profile",
           "event": [
             {
               "listen": "test",
@@ -828,15 +828,13 @@
                 "exec": [
                   "pm.test('Status code is 200', function () {",
                   "  pm.response.to.have.status(200);",
-                  "});",
-                  "const data = pm.response.json().data;",
-                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                  "});"
                 ]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
@@ -844,11 +842,18 @@
               }
             ],
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "raw": "{\n  \"name\": \"Aarav S\",\n  \"type\": \"Teen\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -856,17 +861,186 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/app/auth/reset-password",
+              "raw": "{{baseUrl}}/app/profiles/{{profileId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "app",
-                "auth",
-                "reset-password"
+                "profiles",
+                "{{profileId}}"
               ]
             },
-            "description": "New password (8+ characters with letters, numbers and a symbol) → new tokens. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+            "description": "Send only what changed: `name`, `type`, `avatar`. Works for the main profile too."
+          }
+        },
+        {
+          "name": "Select Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profiles/{{profileId}}/select",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profiles",
+                "{{profileId}}",
+                "select"
+              ]
+            },
+            "description": "Tap on a profile. From now on this token gets the content, My List and history of that profile. Reload every screen after it."
+          }
+        },
+        {
+          "name": "Categories for this Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "categories"
+              ]
+            },
+            "description": "Any catalog request now answers for the selected profile."
+          }
+        },
+        {
+          "name": "Select Main Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profiles/{{mainProfileId}}/select",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profiles",
+                "{{mainProfileId}}",
+                "select"
+              ]
+            },
+            "description": "Back to the main profile. Any profile can be selected at any time."
+          }
+        },
+        {
+          "name": "Delete Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profiles/{{profileId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profiles",
+                "{{profileId}}"
+              ]
+            },
+            "description": "Deletes the profile with its My List and history. The main profile cannot be deleted."
           }
         }
       ]
@@ -904,7 +1078,14 @@
             "method": "GET",
             "header": [],
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "url": {
               "raw": "{{baseUrl}}/app/banners",
@@ -916,7 +1097,7 @@
                 "banners"
               ]
             },
-            "description": "Published banners in order: `{ id, title, headline, imageUrl, action }`. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing. No token."
+            "description": "Published banners in order: `{ id, title, headline, imageUrl, action }`. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing. Send the token: the list is for the active profile (Kids, Teen or Adult). Load it again after Select profile."
           }
         },
         {
@@ -3130,7 +3311,7 @@
     },
     {
       "name": "13. Settings",
-      "description": "Playback, notification, language, parental and theme settings; Change Password.",
+      "description": "Playback, notification, language, parental and theme settings.",
       "item": [
         {
           "name": "Get Preferences",
@@ -3372,7 +3553,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": true,\n  \"allowedRating\": \"U/A 16+\",\n  \"requirePinForMature\": true,\n  \"kidsProfileLock\": false,\n  \"pin\": \"1234\"\n}",
+              "raw": "{\n  \"enabled\": true,\n  \"allowedRating\": \"U/A 16+\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3390,7 +3571,7 @@
                 "parental"
               ]
             },
-            "description": "`pin` sets the 4-digit parental PIN (send it as `X-Parental-Pin` when Play asks for it)."
+            "description": "With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`)."
           }
         },
         {
@@ -3446,63 +3627,6 @@
                 "theme"
               ]
             }
-          }
-        },
-        {
-          "name": "Change Password",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200', function () {",
-                  "  pm.response.to.have.status(200);",
-                  "});",
-                  "pm.collectionVariables.set('password', pm.collectionVariables.get('newPassword'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{userToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\",\n  \"confirmPassword\": \"{{newPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/app/auth/change-password",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "app",
-                "auth",
-                "change-password"
-              ]
-            },
-            "description": "Signs out other devices. On success the collection's {{password}} becomes {{newPassword}}."
           }
         }
       ]

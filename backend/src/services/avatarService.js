@@ -138,7 +138,10 @@ export function createAvatarService({ storage = null } = {}) {
       await removeFile(files.previousKey);
       // Profiles keep a copy of the image link; refresh it when the artwork moves.
       if (artwork) {
-        await AppUser.updateMany({ avatar: String(avatar._id) }, { $set: { avatarUrl: imageUrlOf(avatar, baseUrl) } });
+        const used = String(avatar._id);
+        const avatarUrl = imageUrlOf(avatar, baseUrl);
+        await AppUser.updateMany({ avatar: used }, { $set: { avatarUrl } });
+        await AppUser.updateMany({ 'profiles.avatar': used }, { $set: { 'profiles.$[item].avatarUrl': avatarUrl } }, { arrayFilters: [{ 'item.avatar': used }] });
       }
       return adminAvatar(avatar, baseUrl);
     },
@@ -148,7 +151,13 @@ export function createAvatarService({ storage = null } = {}) {
       const avatar = await findAvatar(id);
       await Avatar.deleteOne({ _id: avatar._id });
       await removeFile(avatar.image?.key);
-      const { modifiedCount } = await AppUser.updateMany({ avatar: String(avatar._id) }, { $set: { avatar: '', avatarUrl: '' } });
+      const used = String(avatar._id);
+      const { modifiedCount } = await AppUser.updateMany({ avatar: used }, { $set: { avatar: '', avatarUrl: '' } });
+      await AppUser.updateMany(
+        { 'profiles.avatar': used },
+        { $set: { 'profiles.$[item].avatar': '', 'profiles.$[item].avatarUrl': '' } },
+        { arrayFilters: [{ 'item.avatar': used }] }
+      );
       return { id: String(avatar._id), profilesCleared: modifiedCount };
     },
 

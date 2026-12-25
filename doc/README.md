@@ -8,6 +8,11 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 - **App Postman Collection:** [`bhiyu-app-api.postman.json`](./bhiyu-app-api.postman.json): every app API in screen order (Sign Up → Home → Player → Settings …), with a setup folder that uploads test content to this server. Run it top to bottom.
 - **Postman Collection (auth, support, avatars, banners):** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
 
+## App changes
+
+- [Login without a password, and profiles](./APP_LOGIN_AND_PROFILES.md): what to change in the mobile app, with every request, response and error.
+- [No parental PIN, and banners per profile](./APP_UPDATE_BANNERS_AND_PIN.md): what to remove and change in an app that already has profiles.
+
 ## Deployment
 
 - [Deployment guide](./DEPLOYMENT.md): the server, the first deployment, updates and backups for nexuno.io.
@@ -35,9 +40,9 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Profile → Admin sign-in | `PUT /api/admin/auth/credentials` | Change admin email/password |
 | Login / Sign Up → Send OTP | `POST /api/app/auth/send-otp` | 4-digit code by mobile or email (call again to resend) |
 | Verify & Continue | `POST /api/app/auth/verify-otp` | Check the code → `verificationToken` |
-| Create Password (Sign Up) | `POST /api/app/auth/register` | Create the account → Bearer token |
-| Enter Password (Login) | `POST /api/app/auth/login` | Sign in → Bearer token |
-| Forgot Password | `POST /api/app/auth/reset-password` | New password after the login OTP → Bearer token |
+| Sign Up, after Verify OTP | `POST /api/app/auth/register` | `verificationToken` → creates the account → Bearer token (no password) |
+| Login, after Verify OTP | `POST /api/app/auth/login` | `verificationToken` → Bearer token (no password) |
+| Who's watching? | `GET` / `POST /api/app/profiles`, `PUT` / `DELETE /api/app/profiles/:id`, `POST /api/app/profiles/:id/select` | Up to 5 profiles: `Kids` (up to U/A 7+), `Teen` (up to U/A 16+), `Adult` (everything). The selected one decides what every catalog API returns |
 | Avatar picker | `GET /api/app/avatars` | Avatars uploaded in the Studio Panel (Published), `?category=` optional; no token |
 | Set up your profile | `POST /api/app/auth/profile-setup` | Avatar, name, profile type |
 | Account details / Profile | `GET /api/app/profile` | Account ID, details and profile |
@@ -61,13 +66,12 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Continue to Payment | `POST /api/app/subscription/checkout` → `POST /api/app/subscription/verify` | Razorpay order, then signature check activates the plan |
 | Billing & Transactions | `GET /api/app/billing` | Total paid and history |
 | Notifications / Mark all Read | `GET /api/app/notifications`, `POST /api/app/notifications/read-all` | `?type=` chips; one: `POST /api/app/notifications/:id/read`. Delete (only for this user): `DELETE /api/app/notifications/:id`; clear all: `DELETE /api/app/notifications` (optional `?type=`) |
-| Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental PIN is set with `pin` |
-| Change Password | `POST /api/app/auth/change-password` | Signs out other devices |
-| Delete Account | `DELETE /api/app/account` | |
+| Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental Controls saves `enabled` and `allowedRating`; there is no PIN. `allowedRating`: `U`, `U/A 7+`, `U/A 13+`, `U/A 16+`, `A`; the labels `All Ages` / `All` / `Kids` are saved as `U` and `A - Adults` as `A` (the response has the saved rating) |
+| Delete Account | `DELETE /api/app/account` | Permanent. Removes the profiles, My List and watch history, signs out every device and cancels an active plan (no refund); say so in the confirmation |
 | Push notifications (FCM token) | `POST /api/app/device-token`, `DELETE /api/app/device-token` | The app gets the token from `FirebaseMessaging.instance.getToken()` and registers it after login and on every refresh; remove it before logout |
 | Studio push | `GET /api/admin/push/status`, `POST /api/admin/push/test`, `POST /api/admin/notifications/:id/push` | Publishing a notification also sends it as a push |
-| Home carousel banners | `GET /api/app/banners` | Banners from the Studio Panel (Published, in order) with a tap `action`; no token |
-| Studio Banners page | `GET` / `POST /api/admin/banners`, `PATCH` / `DELETE /api/admin/banners/:id` | Upload (base64) or link artwork; priority; tap opens a title or a web link |
+| Home carousel banners | `GET /api/app/banners` | Banners from the Studio Panel (Published, in order) for the active profile (Kids, Teen or Adult), with a tap `action`; send the token |
+| Studio Banners page | `GET` / `POST /api/admin/banners`, `PATCH` / `DELETE /api/admin/banners/:id` | Upload (base64) or link artwork; who sees it (`audience`); priority; tap opens a title or a web link |
 | Content upload (local) | `POST /api/admin/uploads?type=image\|video\|subtitle` | Raw file body → stored in `backend/uploads/content` → asset URL for titles |
 | Studio Avatars page | `GET` / `POST /api/admin/avatars`, `PATCH` / `DELETE /api/admin/avatars/:id` | Upload (base64) or link avatar artwork; Draft / Published |
 | Studio titles / categories / plans / notifications / viewers / subscriptions | `/api/admin/...` | See Swagger tags Admin Catalog and Admin Membership |
@@ -209,9 +213,8 @@ Leave `newPassword` empty to change only the email. A password change signs out 
 ### App user
 
 ```
-Sign Up: send-otp → verify-otp → register (Create Password) → profile-setup
-Login:   send-otp → verify-otp → login (Enter Password)
-Forgot:  send-otp (purpose login) → verify-otp → reset-password
+Sign Up: send-otp → verify-otp → register → profile-setup
+Login:   send-otp → verify-otp → login → profiles (Who's watching?)
 ```
 
 **1. Send OTP** — `POST /api/app/auth/send-otp`
@@ -223,32 +226,25 @@ Use `"email": "anaya@gmail.com"` instead of `countryCode` + `mobile` for email. 
 { "success": true, "message": "We've sent a 4-digit verification code to +91 9876543210.",
   "data": { "destination": "+91 9876543210", "otpLength": 4, "expiresInSeconds": 300, "resendAfterSeconds": 30, "devOtp": "4821" } }
 ```
-`devOtp` only outside production. Login with an unknown number/email → `404 ACCOUNT_NOT_FOUND`; signup with a registered one → `409 ACCOUNT_EXISTS`.
+`devOtp` only outside production. Mobile codes arrive by SMS on Indian (+91) numbers; other countries answer `503 OTP_DELIVERY_NOT_CONFIGURED`: offer email instead. Login with an unknown number/email → `404 ACCOUNT_NOT_FOUND`; signup with a registered one → `409 ACCOUNT_EXISTS`.
 
 **2. Verify OTP** — `POST /api/app/auth/verify-otp`
 ```json
 { "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "otp": "4821" }
 ```
 ```json
-{ "success": true, "message": "Code verified.", "data": { "verificationToken": "…", "expiresInSeconds": 600 } }
+{ "success": true, "message": "Code verified.", "data": { "verificationToken": "…", "expiresInSeconds": 600, "purpose": "signup", "isNewUser": true } }
 ```
-Wrong code → `400 OTP_INVALID` (`details.attemptsRemaining`), expired → `400 OTP_EXPIRED`, 5 wrong tries → `429 OTP_TOO_MANY_ATTEMPTS`.
+Wrong code → `400 OTP_INVALID` (`details.attemptsRemaining`), expired → `400 OTP_EXPIRED`, 5 wrong tries → `429 OTP_TOO_MANY_ATTEMPTS`. After 10 wrong tries in an hour Send OTP answers the same.
 
-**3a. Create Password (Sign Up)** — `POST /api/app/auth/register` → `201`
+**3a. Register (Sign Up)** — `POST /api/app/auth/register` → `201`, when `isNewUser` is `true`
+**3b. Login** — `POST /api/app/auth/login`, when `isNewUser` is `false`
 ```json
-{ "verificationToken": "…", "password": "Bhiyu@123", "confirmPassword": "Bhiyu@123" }
+{ "verificationToken": "…" }
 ```
-**3b. Enter Password (Login)** — `POST /api/app/auth/login`
-```json
-{ "verificationToken": "…", "password": "Bhiyu@123" }
-```
-Wrong password → `401 INVALID_PASSWORD` (`details.attemptsRemaining`); after 5 → `429 TOO_MANY_PASSWORD_ATTEMPTS` (request a new OTP).
+Call it straight after Verify OTP. There are no passwords. The `verificationToken` works once (`401 VERIFICATION_EXPIRED`).
 
-**3c. Forgot Password** — `POST /api/app/auth/reset-password` with the **login** `verificationToken`, `password`, `confirmPassword`. Signs out other devices.
-
-Password: at least 8 characters with letters, numbers and symbols (`400 WEAK_PASSWORD`, `400 PASSWORD_MISMATCH`).
-
-Response of 3a / 3b / 3c:
+Response of 3a / 3b:
 ```json
 {
   "success": true,
@@ -268,7 +264,7 @@ Response of 3a / 3b / 3c:
       "countryCode": "+91",
       "mobile": "9876543210",
       "country": "India",
-      "profile": { "name": "Anaya Sharma", "avatar": null, "type": "Personal", "dateOfBirth": null },
+      "profile": { "name": "Anaya Sharma", "avatar": null, "avatarUrl": null, "type": "Adult", "dateOfBirth": null },
       "profileSetupRequired": true,
       "createdAt": "…",
       "lastLoginAt": "…"
@@ -293,9 +289,9 @@ Logout: `POST /api/app/auth/logout` with `Authorization: Bearer <token>` (the ac
 
 **4. Set up your profile** — `POST /api/app/auth/profile-setup` (Bearer)
 ```json
-{ "avatar": "675a1c2e9f1b2c3d4e5f6a7b", "fullName": "Anaya", "profileType": "Personal" }
+{ "avatar": "675a1c2e9f1b2c3d4e5f6a7b", "fullName": "Anaya", "profileType": "Adult" }
 ```
-`avatar`: the `id` the user picked from [Avatars](#avatars-profile-picture) (built-in `avatar-1` … `avatar-6` also work); `profileType`: `Personal` | `Kids` | `Family` (any letter case). Returns the user, with `profile.avatar` (id) and `profile.avatarUrl` (image).
+`avatar`: the `id` the user picked from [Avatars](#avatars-profile-picture) (built-in `avatar-1` … `avatar-6` also work); `profileType`: `Kids` | `Teen` | `Adult` (any letter case; `Personal` and `Family` from older app versions are saved as `Adult`). Returns the user, with `profile.avatar` (id) and `profile.avatarUrl` (image).
 
 ### Avatars (profile picture)
 
@@ -314,7 +310,7 @@ Avatars are uploaded on the Studio Panel **Avatars** page. The app shows the Pub
 Show `imageUrl`; the list is already in display order.
 
 **2. Save the chosen avatar** — send its `id` as `avatar`:
-- New account: `POST /api/app/auth/profile-setup` → `{ "avatar": "<id>", "fullName": "Anaya", "profileType": "Personal" }`
+- New account: `POST /api/app/auth/profile-setup` → `{ "avatar": "<id>", "fullName": "Anaya", "profileType": "Adult" }`
 - Later: `PUT /api/app/profile` (Bearer) → `{ "avatar": "<id>" }`
 
 ```json
@@ -327,7 +323,7 @@ Show `imageUrl`; the list is already in display order.
       "name": "Anaya",
       "avatar": "675a1c2e9f1b2c3d4e5f6a7b",
       "avatarUrl": "http://localhost:8080/api/media/avatars/675a1c2e9f1b2c3d4e5f6a7b",
-      "type": "Personal",
+      "type": "Adult",
       "dateOfBirth": null
     }
   }
@@ -379,9 +375,9 @@ The file type is checked from its content. Errors: `400 UPLOAD_INVALID_TYPE`, `4
 
 ### Banners (home carousel)
 
-Banners are uploaded on the Studio Panel **Banners** page (stored like avatars, in `backend/uploads/banners`). Each has a priority and a tap action.
+Banners are uploaded on the Studio Panel **Banners** page (stored like avatars, in `backend/uploads/banners`). Each has an audience (Kids, Teen, Adult), a priority and a tap action.
 
-**Get banners** — `GET /api/app/banners` (no token needed)
+**Get banners** — `GET /api/app/banners` (send the token when signed in: the list is for the active profile. Without a token it has the Adult banners)
 ```json
 {
   "success": true,
@@ -408,15 +404,15 @@ On tap:
 - `action.type: "url"` → open `action.url` in the browser
 - `action.type: "none"` → do nothing
 
-The list is already in carousel order. A banner that opens a title is left out until that title is published.
+The list is already in carousel order. A banner that opens a title is left out until that title is published, and for profiles that cannot see its age rating. An empty list means there is nothing for this profile: hide the carousel.
 
 **Studio Panel (admin token)**
-- `POST /api/admin/banners`: `{ "name": "Weekend premiere", "headline": "Watch Tiranga now", "status": "Published", "priority": 1, "image": "data:image/webp;base64,...", "linkType": "content", "contentId": "<title id>" }`. Use `imageUrl` (HTTPS) instead of `image` for a link; `linkType: "url"` + `linkUrl` for a web page; `linkType: "none"` for no action. PNG, JPG, WebP or AVIF, up to 10 MB. `priority` 1 = first; the others move down.
-- `GET /api/admin/banners`: every banner, drafts included, with `contentTitle`.
+- `POST /api/admin/banners`: `{ "name": "Weekend premiere", "headline": "Watch Tiranga now", "status": "Published", "audience": ["Kids", "Teen"], "priority": 1, "image": "data:image/webp;base64,...", "linkType": "content", "contentId": "<title id>" }`. Use `imageUrl` (HTTPS) instead of `image` for a link; `linkType: "url"` + `linkUrl` for a web page; `linkType: "none"` for no action. PNG, JPG, WebP or AVIF, up to 10 MB. `priority` 1 = first; the others move down. `audience`: any of `Kids`, `Teen`, `Adult`; without it a banner that opens a title goes to every type and any other banner only to Adult.
+- `GET /api/admin/banners`: every banner, drafts included, with `contentTitle`, `contentRating` and `hiddenFrom` (chosen types that do not get the banner because of the title's age rating).
 - `PATCH /api/admin/banners/:id`: send only what changed.
 - `DELETE /api/admin/banners/:id`: the others close the gap.
 
-Errors: `400 BANNER_IMAGE_REQUIRED`, `BANNER_IMAGE_INVALID`, `BANNER_IMAGE_TOO_LARGE`, `BANNER_CONTENT_NOT_FOUND`, `BANNER_LINK_INVALID`.
+Errors: `400 BANNER_IMAGE_REQUIRED`, `BANNER_IMAGE_INVALID`, `BANNER_IMAGE_TOO_LARGE`, `BANNER_CONTENT_NOT_FOUND`, `BANNER_LINK_INVALID`, `BANNER_AUDIENCE_REQUIRED`.
 
 The app's banner carousel comes only from `GET /api/app/banners`; the home content (`GET /api/app/content`) has no banners.
 
@@ -475,7 +471,7 @@ Response `200`:
     "refreshExpiresAt": "2027-01-10T06:00:00.000Z",
     "isNewUser": true,
     "profileSetupRequired": true,
-    "user": { "id": "…", "accountId": "BHY-102486", "fullName": "Anaya Sharma", "email": "anaya@gmail.com", "hasPassword": false, "googleLinked": true, "…": "…" }
+    "user": { "id": "…", "accountId": "BHY-102486", "fullName": "Anaya Sharma", "email": "anaya@gmail.com", "googleLinked": true, "…": "…" }
   }
 }
 ```
@@ -483,7 +479,7 @@ Response `200`:
 - `profileSetupRequired: true` → open "Set up your profile" (`POST /api/app/auth/profile-setup`).
 - Use `token` and `refreshToken` exactly like after OTP login (refresh with `POST /api/app/auth/refresh-token`).
 - An account that signed up with the same email by OTP is linked to Google and signed in (`isNewUser: false`).
-- A Google-only account has no password (`hasPassword: false`). OTP + password login answers `401 PASSWORD_NOT_SET`; Forgot Password sets one.
+- A Google account can also sign in with an OTP sent to its email.
 - Send the Firebase ID token, not the Google access token. It is valid 1 hour; on `401 GOOGLE_TOKEN_EXPIRED` get a fresh one (`getIdToken(true)`) and retry.
 
 Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED`, `400 GOOGLE_EMAIL_REQUIRED`, `403 ACCOUNT_SUSPENDED`, `409 GOOGLE_ACCOUNT_MISMATCH`, `503 GOOGLE_SIGN_IN_NOT_CONFIGURED`.
@@ -494,7 +490,7 @@ Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED`, `400 GOOGLE_EMAI
 
 Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 4-digit code is emailed from the Nexuno Gmail account and is valid 5 minutes (resend after 30 seconds).
 
-**Sign Up:** Send OTP → Verify OTP → Create Password → Set up your profile
+**Sign Up:** Send OTP → Verify OTP → Register → Set up your profile
 
 ```http
 POST /api/app/auth/send-otp
@@ -505,14 +501,14 @@ POST /api/app/auth/verify-otp
 → data.verificationToken
 
 POST /api/app/auth/register
-{ "verificationToken": "<from verify-otp>", "password": "Bhiyu@123", "confirmPassword": "Bhiyu@123" }
+{ "verificationToken": "<from verify-otp>" }
 → data.token, data.refreshToken, data.profileSetupRequired
 
 POST /api/app/auth/profile-setup        (Authorization: Bearer <token>)
-{ "avatar": "avatar-1", "fullName": "Anaya", "profileType": "Personal" }
+{ "avatar": "avatar-1", "fullName": "Anaya", "profileType": "Adult" }
 ```
 
-**Login:** Send OTP → Verify OTP → Enter Password
+**Login:** Send OTP → Verify OTP → Login
 
 ```http
 POST /api/app/auth/send-otp
@@ -523,11 +519,9 @@ POST /api/app/auth/verify-otp
 → data.verificationToken
 
 POST /api/app/auth/login
-{ "verificationToken": "<from verify-otp>", "password": "Bhiyu@123" }
+{ "verificationToken": "<from verify-otp>" }
 → data.token, data.refreshToken
 ```
-
-**Forgot Password:** Login Send OTP → Verify OTP → `POST /api/app/auth/reset-password` `{ "verificationToken": "…", "password": "New@1234", "confirmPassword": "New@1234" }`
 
 Email errors: `409 ACCOUNT_EXISTS` (sign up with a registered email), `404 ACCOUNT_NOT_FOUND` (login with an unknown email), `429 OTP_RESEND_TOO_SOON`, `400 OTP_INVALID`, `503 OTP_DELIVERY_FAILED` (the email could not be sent; resend right away).
 

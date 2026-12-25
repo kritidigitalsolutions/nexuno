@@ -1,8 +1,12 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js';
 import { AppUser } from '../models/AppUser.js';
+import { AuthSession } from '../models/AuthSession.js';
 import { DeviceToken } from '../models/DeviceToken.js';
 import { CYCLE_DAYS, Plan, VIDEO_QUALITIES } from '../models/Plan.js';
 import { Subscription } from '../models/Subscription.js';
+import { UserLoginLog } from '../models/UserLoginLog.js';
+import { APP_LANGUAGES, readPreferences } from './preferencesService.js';
+import { accountProfiles, cleanName, cleanProfileType, PROFILE_MAX_RATING } from './profileFields.js';
 import { isObjectId } from './subscriptionService.js';
 
 const toIso = value => (value ? new Date(value).toISOString() : null);
@@ -77,10 +81,13 @@ function formatAdminSubscription(row) {
   };
 }
 
+/** Profiles of an account from MongoDB; the main one has the account's id. */
+const profilesOf = user => accountProfiles({ ...user, id: String(user._id) });
+
 /**
- * Studio Panel membership pages: plans, users (block / unblock) and subscriptions (list, grant).
+ * Studio Panel membership pages: plans, users (view, edit, block, delete) and subscriptions (list, grant).
  */
-export function createAdminManagementService({ subscriptions, sessions, now = () => Date.now() }) {
+export function createAdminManagementService({ subscriptions, sessions, users, accounts, library, now = () => Date.now() }) {
   /** Push devices per user id. */
   async function countDevices(userIds) {
     const rows = await DeviceToken.aggregate([{ $match: { user: { $in: userIds } } }, { $group: { _id: '$user', count: { $sum: 1 } } }]);
@@ -144,6 +151,25 @@ export function createAdminManagementService({ subscriptions, sessions, now = ()
     return user;
   }
 
+  /** Name and type changes of existing profiles, as a patch for the account. */
+  function profilePatch(user, changes) {
+    const patch = {};
+    const others = (user.profiles || []).map(profile => ({ ...profile }));
+    const mainId = String(user._id);
+    for (const { id, name, type } of changes) {
+      const main = id === mainId;
+      const profile = main ? patch : others.find(item => item.id === id);
+      if (!profile) throw new NotFoundError('This profile was not found.', 'PROFILE_NOT_FOUND');
+      if (name !== undefined) profile[main ? 'profileName' : 'name'] = cleanName(name, 'profile name');
+      if (type !== undefined) profile[main ? 'profileType' : 'type'] = cleanProfileType(type);
+    }
+    if (changes.some(change => change.id !== mainId)) patch.profiles = others;
+    return patch;
+  }
+
+  const presentUser = async user =>
+    formatAdminUser(user, await subscriptions.getActive(user._id), (await countDevices([user._id])).get(String(user._id)));
+
   return {
     async listPlans() {
       return (await Plan.find().sort({ sortOrder: 1, price: 1 }).lean()).map(formatAdminPlan);
@@ -188,17 +214,75 @@ export function createAdminManagementService({ subscriptions, sessions, now = ()
       };
     },
 
-    /** Block / Unblock. Suspending ends every session of the user. */
-    async updateUser(id, { state }) {
+    /** Users → View: everything stored about one viewer. Tokens are never included. */
+    async getUser(id) {
       const user = await loadUser(id);
-      if (!['Active', 'Suspended'].includes(state)) throw new ValidationError('state must be Active or Suspended.');
-      const updated = await AppUser.findByIdAndUpdate(
-        user._id,
-        { $set: { status: state === 'Suspended' ? 'blocked' : 'active' } },
-        { new: true }
-      ).lean();
+      const userId = String(user._id);
+      const profiles = profilesOf(user);
+      const [summary, activity, payments, devices, logins, signedInDevices] = await Promise.all([
+        presentUser(user),
+        library.activityOf(profiles.map(profile => profile.id)),
+        Subscription.find({ user: user._id }).sort({ createdAt: -1 }).limit(100).lean(),
+        DeviceToken.find({ user: user._id }, 'platform appVersion lastSeenAt').sort({ lastSeenAt: -1 }).limit(50).lean(),
+        UserLoginLog.find({ userId: user._id }).sort({ loginAt: -1 }).limit(50).lean(),
+        AuthSession.countDocuments({ subjectType: 'user', subjectId: userId, purgeAt: { $gt: new Date(now()) } }),
+      ]);
+      return {
+        ...summary,
+        countryCode: user.countryCode || '',
+        mobileNumber: user.mobile || '',
+        dateOfBirth: user.dateOfBirth || '',
+        googleLinked: Boolean(user.googleId),
+        profileCompleted: Boolean(user.profileCompleted),
+        createdAt: toIso(user.createdAt),
+        signedInDevices,
+        profiles: profiles.map(profile => ({ ...profile, maxRating: PROFILE_MAX_RATING[profile.type] })),
+        ...activity,
+        payments: payments.map(formatAdminSubscription),
+        devices: devices.map(row => ({
+          id: String(row._id),
+          platform: row.platform || '',
+          appVersion: row.appVersion || '',
+          lastSeenAt: toIso(row.lastSeenAt),
+        })),
+        logins: logins.map(row => ({
+          id: String(row._id),
+          event: row.event,
+          provider: row.authProvider,
+          ipAddress: row.ipAddress || '',
+          userAgent: row.userAgent || '',
+          loginAt: toIso(row.loginAt),
+          lastActiveAt: toIso(row.lastActiveAt),
+        })),
+        preferences: readPreferences(user),
+      };
+    },
+
+    /**
+     * Users → Edit and Block / Unblock. Send only what changed. Suspending ends every session of the
+     * user. Email and mobile are what the user signs in with: they stay unique and one must remain.
+     */
+    async updateUser(id, { state, name, language, profiles, ...details }) {
+      const user = await loadUser(id);
+      const patch = profiles ? profilePatch(user, profiles) : {};
+      if (state !== undefined) {
+        if (!['Active', 'Suspended'].includes(state)) throw new ValidationError('state must be Active or Suspended.');
+        patch.status = state === 'Suspended' ? 'blocked' : 'active';
+      }
+      if (language !== undefined) {
+        if (!APP_LANGUAGES.includes(language)) throw new ValidationError(`Language must be one of: ${APP_LANGUAGES.join(', ')}.`);
+        patch['preferences.language.appLanguage'] = language;
+      }
+      // Checked and saved by the same code as Edit Profile in the app; nothing is saved when it fails.
+      if (name !== undefined) details.fullName = name;
+      if (Object.keys(details).length) await users.editProfile(String(user._id), details);
+      const updated = await AppUser.findByIdAndUpdate(user._id, { $set: patch }, { new: true, runValidators: true }).lean();
       if (state === 'Suspended') await sessions.revokeAll('user', String(user._id));
-      return formatAdminUser(updated, await subscriptions.getActive(user._id), (await countDevices([user._id])).get(String(user._id)));
+      return presentUser(updated);
+    },
+
+    async deleteUser(id) {
+      await accounts.deleteAccount(String((await loadUser(id))._id));
     },
 
     async listSubscriptions({ state, userId } = {}) {

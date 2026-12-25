@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 
-/** "My List" / My Watchlist. One entry per user and title. */
+/**
+ * "My List" / My Watchlist. One entry per profile and title. `user` is the profile id; the main
+ * profile has the account's id.
+ */
 const watchlistSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'AppUser', required: true },

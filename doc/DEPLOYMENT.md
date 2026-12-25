@@ -118,6 +118,7 @@ Copy the archive to another machine. For the database, turn on Atlas backups (th
 | 502 on `api.nexuno.io` | `docker compose logs backend`. Usually Atlas does not allow the server's IP, or a required value is missing |
 | `env file … not found` | `backend/.env.production` does not exist yet |
 | Admin sign-in is refused | `ADMIN_EMAIL` and `ADMIN_PASSWORD` create the first admin only in a database without one. Later, change it under Profile |
+| Mobile codes do not arrive | `docker compose logs backend \| grep "Mobile OTP"`. `11`: allow the server's IP in the SMSGatewayHub panel. `21`: no credits. Accepted with a JobId but no SMS: look up the JobId in the panel; usually the text differs from the DLT template |
 | Build ends with `Killed` or code 137 | Too little memory: add swap |
 
 ## Testing without the server
