@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --ssr src/entry-server.jsx --outDir .ssr && node scripts/prerender.mjs && npm run sync:admin",
+    "build": "npm run build:site && npm run sync:admin",
+    "build:site": "vite build && vite build --ssr src/entry-server.jsx --outDir .ssr && node scripts/prerender.mjs",
     "preview": "vite preview",
     "sync:admin": "node scripts/sync-admin.mjs",
     "check:content": "node scripts/sync-admin.mjs --check"

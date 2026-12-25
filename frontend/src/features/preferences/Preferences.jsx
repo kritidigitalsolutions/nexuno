@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { serverLoginEnabled, updateAdminCredentials } from 'features/auth/adminSession';
 import { demoLoginEnabled, readDemoAdminEmail, updateDemoCredentials } from 'features/auth/demoSession';
 import './Preferences.css';
 
@@ -49,8 +50,13 @@ export function ThemeSwitch({ light, onChange }) {
   </button>;
 }
 
-export function ProfilePage({ onAdminEmailChange } = {}) {
-  const [savedEmail, setSavedEmail] = useState(readDemoAdminEmail);
+const canChangeSignIn = demoLoginEnabled || serverLoginEnabled;
+const saveSignIn = serverLoginEnabled ? updateAdminCredentials : updateDemoCredentials;
+const signInScope = serverLoginEnabled ? 'A new password signs out your other sessions.'
+  : demoLoginEnabled ? 'Changes apply only to the local demo in this browser.' : 'Admin sign-in is not connected in this environment.';
+
+export function ProfilePage({ adminEmail, onAdminEmailChange } = {}) {
+  const [savedEmail, setSavedEmail] = useState(() => adminEmail || readDemoAdminEmail());
   const [email, setEmail] = useState(savedEmail);
   const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
@@ -77,7 +83,7 @@ export function ProfilePage({ onAdminEmailChange } = {}) {
     setSaving(true);
     setStatus(null);
     try {
-      const updatedEmail = await updateDemoCredentials({ email, currentPassword, password });
+      const updatedEmail = await saveSignIn({ email, currentPassword, password });
       setSavedEmail(updatedEmail);
       onAdminEmailChange?.(updatedEmail);
       reset(updatedEmail);
@@ -92,8 +98,8 @@ export function ProfilePage({ onAdminEmailChange } = {}) {
   return <>
     <div className="page-heading"><div><h1>Profile</h1></div></div>
     <section className="panel preferences-panel profile-access" aria-labelledby="profile-access">
-      <div className="section-header"><div><h2 id="profile-access">Admin sign-in</h2><p>{demoLoginEnabled ? 'Changes apply only to the local demo in this browser.' : 'Admin sign-in is not connected in this environment.'}</p></div></div>
-      {demoLoginEnabled && <form className="profile-form" onSubmit={save} onChange={() => { if (status) setStatus(null); }}>
+      <div className="section-header"><div><h2 id="profile-access">Admin sign-in</h2><p>{signInScope}</p></div></div>
+      {canChangeSignIn && <form className="profile-form" onSubmit={save} onChange={() => { if (status) setStatus(null); }}>
         <fieldset className="profile-access-fields" disabled={saving}>
           <label className="upload-control"><span>Admin email</span>
             <input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required maxLength={254} />

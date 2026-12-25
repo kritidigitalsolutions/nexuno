@@ -3,9 +3,14 @@
 Simple, focused REST APIs for the Studio Panel and the mobile/web app covering **admin and user authentication**, **Terms & Conditions**, **FAQs**, and **Help & Support**.
 
 - **Base URL (Local):** `http://localhost:8080/api`
+- **Base URL (Production):** `https://api.nexuno.io/api`
 - **Swagger (live docs):** `http://localhost:8080/api/docs` — always matches the running server. OpenAPI JSON: `/api/docs/json` (Postman → Import → Link)
 - **App Postman Collection:** [`bhiyu-app-api.postman.json`](./bhiyu-app-api.postman.json): every app API in screen order (Sign Up → Home → Player → Settings …), with a setup folder that uploads test content to this server. Run it top to bottom.
 - **Postman Collection (auth, support, avatars, banners):** [`postman.json`](./postman.json) (Import into Postman — `baseUrl` is preconfigured)
+
+## Deployment
+
+- [Deployment guide](./DEPLOYMENT.md): the server, the first deployment, updates and backups for nexuno.io.
 
 ## Admin UI design
 

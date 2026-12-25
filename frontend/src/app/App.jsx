@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from 'shared/ui/Icon';
 import LoginPage from 'features/auth/LoginPage';
 import { demoLoginEnabled, demoSessionExpiry, demoSessionKey, endDemoSession, matchesDemoCredentials, readDemoAdminEmail, startDemoSession } from 'features/auth/demoSession';
+import { readAdmin, serverLoginEnabled, signInAdmin, signOutAdmin } from 'features/auth/adminSession';
 import CatalogList from 'features/catalog/CatalogList';
 import { BackendAccess } from 'features/management/components/BackendAccess';
 import ContentEditor from 'features/catalog/ContentEditor';
@@ -29,7 +30,89 @@ function returnToWorkspace(value) {
   }
 }
 
+/** Keeps the address in step with the session: /login while signed out, the page asked for once signed in. */
+function alignAddress(signedIn) {
+  if (!signedIn && !onLoginPath()) {
+    const returnTo = returnToWorkspace(window.location.pathname + window.location.search);
+    window.history.replaceState({ returnTo }, '', '/login');
+  } else if (signedIn && onLoginPath()) {
+    window.history.replaceState(null, '', returnToWorkspace(window.history.state?.returnTo));
+  }
+}
+
 export default function App() {
+  return serverLoginEnabled ? <ServerApp /> : <DemoApp />;
+}
+
+const RECHECK_AFTER = 5 * 60 * 1000;
+
+/** Production: the backend decides who is signed in. */
+function ServerApp() {
+  const [admin, setAdmin] = useState(undefined); // undefined until the backend has answered
+  const [notice, setNotice] = useState('');
+
+  useLayoutEffect(() => {
+    if (admin === undefined) return undefined;
+    const align = () => alignAddress(Boolean(admin));
+    window.addEventListener('popstate', align);
+    return () => window.removeEventListener('popstate', align);
+  }, [admin]);
+
+  useEffect(() => {
+    let active = true;
+    let checked = 0;
+    async function check() {
+      if (Date.now() - checked < RECHECK_AFTER) return;
+      checked = Date.now();
+      try {
+        const current = await readAdmin();
+        if (!active) return;
+        alignAddress(Boolean(current));
+        setAdmin(current);
+      } catch (issue) {
+        if (!active) return;
+        checked = 0;
+        // Keep an open workspace open through a short outage; without one, show the sign-in page.
+        setAdmin(known => {
+          if (known) return known;
+          alignAddress(false);
+          return null;
+        });
+        setNotice(issue.message);
+      }
+    }
+    check();
+    window.addEventListener('focus', check);
+    return () => { active = false; window.removeEventListener('focus', check); };
+  }, []);
+
+  async function signIn(email, password) {
+    const current = await signInAdmin(email, password);
+    if (!current) return false;
+    alignAddress(true);
+    setNotice('');
+    setAdmin(current);
+    return true;
+  }
+
+  async function logOut() {
+    let message = '';
+    try {
+      await signOutAdmin();
+    } catch {
+      message = 'The server did not confirm the sign-out. This browser may still be signed in.';
+    }
+    window.history.replaceState(null, '', '/login');
+    setNotice(message);
+    setAdmin(null);
+  }
+
+  if (admin === undefined) return <p className="sr-only" role="status">Checking your sign-in…</p>;
+  return admin ? <Workspace logOut={logOut} signInEmail={admin.email} /> : <LoginPage onSignIn={signIn} notice={notice} />;
+}
+
+/** Localhost development: the browser-only demo sign-in. */
+function DemoApp() {
   const [signedIn, setSignedIn] = useState(() => Boolean(demoSessionExpiry()));
 
   useLayoutEffect(() => {
@@ -37,12 +120,7 @@ export default function App() {
     function syncSession() {
       window.clearTimeout(timer);
       const expiry = demoSessionExpiry();
-      if (!expiry && !onLoginPath()) {
-        const returnTo = returnToWorkspace(window.location.pathname + window.location.search);
-        window.history.replaceState({ returnTo }, '', '/login');
-      } else if (expiry && onLoginPath()) {
-        window.history.replaceState(null, '', returnToWorkspace(window.history.state?.returnTo));
-      }
+      alignAddress(Boolean(expiry));
       setSignedIn(Boolean(expiry));
       if (expiry) timer = window.setTimeout(syncSession, Math.max(0, expiry - Date.now()));
     }
@@ -77,13 +155,14 @@ export default function App() {
   }
 
   return signedIn ? <Workspace logOut={logOut} />
-    : <LoginPage onSignIn={demoLoginEnabled ? signIn : undefined} />;
+    : <LoginPage onSignIn={demoLoginEnabled ? signIn : undefined}
+      notice={demoLoginEnabled ? 'Local demo sign-in' : 'Admin sign-in is not connected in this environment.'} />;
 }
 
 
-export function Workspace({ logOut }) {
+export function Workspace({ logOut, signInEmail }) {
   const workspace = useWorkspaceData();
-  const [adminEmail, setAdminEmail] = useState(readDemoAdminEmail);
+  const [adminEmail, setAdminEmail] = useState(() => signInEmail || readDemoAdminEmail());
   const [theme, setTheme] = useState(readTheme);
   const [period, setPeriod] = useState('Month');
   const [overviewFilters, setOverviewFilters] = useState(catalogDefaults);
@@ -201,7 +280,7 @@ export function Workspace({ logOut }) {
       <button className="button secondary" onClick={closeEditor}>Back to Content Library</button></div>;
     if (editor) return <ContentEditor key={editor.id || 'new'} title={editedTitle || undefined} initialSection={editor.section}
       onClose={closeEditor} onSave={saveTitle} editorState={editorState} categories={workspace.categories} />;
-    if (page === 'Profile') return <ProfilePage onAdminEmailChange={setAdminEmail} />;
+    if (page === 'Profile') return <ProfilePage adminEmail={adminEmail} onAdminEmailChange={setAdminEmail} />;
     if (page === 'Page not found') return <div className="page-heading"><div><h1>Page not found</h1><p>Choose a page from the sidebar or workspace search.</p></div>
       <button className="button secondary" onClick={() => navigate('Overview')}>Back to Overview</button></div>;
     if (adminPageNames.includes(page)) return <Management key={page} page={page} data={workspace.management} onSave={saveAdmin} titles={workspace.titles} notificationPath={route.path} onNotificationRoute={openNotificationPath} />;

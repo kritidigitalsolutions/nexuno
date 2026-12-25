@@ -127,12 +127,12 @@ test('requires the backend to acknowledge deletion and sends the title version',
 });
 
 
-test('keeps the admin workspace closed when no sign-in provider is configured', () => {
+test('keeps the admin workspace closed until the backend confirms a session', async () => {
   window.history.replaceState(null, '', '/categories');
   render(<App />);
-  expect(window.location.pathname).toBe('/login');
-  expect(screen.getByRole('heading', { name: 'Sign in to Studio' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).not.toBeInTheDocument();
-  expect(request).not.toHaveBeenCalled();
+  expect(await screen.findByRole('heading', { name: 'Sign in to Studio' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+  expect(screen.queryByRole('navigation', { name: 'Workspace' })).not.toBeInTheDocument();
+  expect(request.mock.calls.map(([path]) => path)).toEqual(['/admin/auth/me']);
 });

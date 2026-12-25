@@ -15,6 +15,10 @@ npm run dev
 
 Default base URL: `http://localhost:8080/api`
 
+## Production
+
+api.nexuno.io runs in Docker with the settings in `.env.production`, a copy of [`.env.production.example`](.env.production.example) that exists only on the server. See the [deployment guide](../doc/DEPLOYMENT.md).
+
 ## API docs (Swagger)
 
 Live API docs are served by the backend itself, generated from the route schemas, so they always match the running code:

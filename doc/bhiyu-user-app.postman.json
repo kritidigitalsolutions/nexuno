@@ -1,0 +1,3822 @@
+{
+  "info": {
+    "_postman_id": "bhiyu-user-app-only-collection",
+    "name": "Bhiyu OTT - User App APIs Only",
+    "description": "Complete Postman collection for the **Bhiyu OTT User App** (mobile/app APIs only — no Admin / Studio Panel APIs).\n\n**Setup:** Set `baseUrl` (default `http://localhost:8080/api`).\n**Auth:** Signed-in endpoints use `Authorization: Bearer {{userToken}}`. Sign Up / Login / Reset Password also set the HttpOnly `bhiyu_refresh_token` cookie automatically in Postman for `Refresh Token`.\n**Errors:** Every error follows `{ \"success\": false, \"message\": \"...\", \"code\": \"...\", \"details\": {} }`.\n\nLive Swagger docs: `{{baseUrl}}/docs`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api"
+    },
+    {
+      "key": "fullName",
+      "value": "Anaya Sharma"
+    },
+    {
+      "key": "countryCode",
+      "value": "+91"
+    },
+    {
+      "key": "mobile",
+      "value": "9876543210"
+    },
+    {
+      "key": "email",
+      "value": "anaya@example.com"
+    },
+    {
+      "key": "password",
+      "value": "Bhiyu@123"
+    },
+    {
+      "key": "newPassword",
+      "value": "Bhiyu@456"
+    },
+    {
+      "key": "otp",
+      "value": ""
+    },
+    {
+      "key": "verificationToken",
+      "value": ""
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "firebaseIdToken",
+      "value": ""
+    },
+    {
+      "key": "categorySlug",
+      "value": ""
+    },
+    {
+      "key": "contentId",
+      "value": ""
+    },
+    {
+      "key": "seriesId",
+      "value": ""
+    },
+    {
+      "key": "episodeId",
+      "value": ""
+    },
+    {
+      "key": "avatarId",
+      "value": ""
+    },
+    {
+      "key": "bannerId",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    },
+    {
+      "key": "planId",
+      "value": ""
+    },
+    {
+      "key": "subscriptionId",
+      "value": ""
+    },
+    {
+      "key": "fcmToken",
+      "value": "fcm-token-from-FirebaseMessaging.getToken"
+    },
+    {
+      "key": "deviceId",
+      "value": "postman-device-1"
+    },
+    {
+      "key": "mediaFolder",
+      "value": "images"
+    },
+    {
+      "key": "mediaFile",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00. Health",
+      "description": "Service and database health check.",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Checks whether the backend API and MongoDB database are connected (`database: \"connected\"`)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01. Sign Up",
+      "description": "Welcome → Sign Up → Verify → Create Password → Set up your profile. Uses mobile (countryCode + mobile); for email send `\"email\": \"{{email}}\"` instead of countryCode + mobile in Send OTP and Verify OTP. Change `mobile` / `email` if the account already exists.",
+      "item": [
+        {
+          "name": "Send OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"signup\",\n  \"fullName\": \"{{fullName}}\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "send-otp"
+              ]
+            },
+            "description": "4-digit code by SMS/email. Outside production the response has `devOtp` (saved as {{otp}}). Call again to resend (after 30 s)."
+          }
+        },
+        {
+          "name": "Send OTP (Email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data.devOtp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"signup\",\n  \"fullName\": \"{{fullName}}\",\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "send-otp"
+              ]
+            },
+            "description": "Alternative to mobile Send OTP: sends a 4-digit OTP to `email`. Outside production the response returns `devOtp` (saved as `{{otp}}`)."
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"signup\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Verify & Continue → `verificationToken` (valid 10 minutes), `purpose` and `isNewUser` (`true` → Create Password). `purpose` is optional: the newest code sent to this mobile/email is checked. Verifying the same code again gives a new token. `+91 98765-43210`, `919876543210` and `09876543210` all work as the mobile."
+          }
+        },
+        {
+          "name": "Create Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Creates the account → `token` (send as `Authorization: Bearer`, 7 days). The refresh token is not in the body: it is the HttpOnly cookie `bhiyu_refresh_token` (30 days), which Postman keeps. `profileSetupRequired: true` → show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+          }
+        },
+        {
+          "name": "Avatars (picker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data[0] && data[0].id) { pm.collectionVariables.set('avatarId', data && data[0] && data[0].id); if (pm.environment.has('avatarId')) pm.environment.set('avatarId', data && data[0] && data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/avatars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "avatars"
+              ]
+            },
+            "description": "Avatar picker: Published avatars `{ id, name, category, imageUrl }`. No token. Optional `?category=Kids`."
+          }
+        },
+        {
+          "name": "Avatar Image",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/avatars/{{avatarId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "avatars",
+                "{{avatarId}}"
+              ]
+            },
+            "description": "Fetches an uploaded avatar image binary (or 302 redirects if external URL). Requires a valid MongoDB avatar `id` from `GET /app/avatars`."
+          }
+        },
+        {
+          "name": "Set Up Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"avatar\": \"{{avatarId}}\",\n  \"fullName\": \"{{fullName}}\",\n  \"profileType\": \"Personal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/profile-setup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "profile-setup"
+              ]
+            },
+            "description": "`avatar` = id from Avatars; `profileType`: Personal | Kids | Family."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Login",
+      "description": "Login → OTP → Enter Password. Continue with Google signs in or signs up in one call.",
+      "item": [
+        {
+          "name": "Send OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "send-otp"
+              ]
+            },
+            "description": "For email: `{ \"purpose\": \"login\", \"email\": \"{{email}}\" }`. `404 ACCOUNT_NOT_FOUND` → sign up first."
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "No `purpose` needed: the newest code sent to this mobile/email is checked. `isNewUser: false` → Enter Password. The OTP record is deleted once it is used to sign in."
+          }
+        },
+        {
+          "name": "Enter Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Signs in → `token` (7 days); the refresh token is set as the HttpOnly cookie `bhiyu_refresh_token` (30 days). Errors: `401 INVALID_PASSWORD` (`details.attemptsRemaining`), `401 PASSWORD_NOT_SET` (Google account: use Forgot Password). Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+          }
+        },
+        {
+          "name": "Continue with Google",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idToken\": \"{{firebaseIdToken}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/google",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "google"
+              ]
+            },
+            "description": "Sign in / sign up with Google through Firebase Auth: `idToken` = `await FirebaseAuth.instance.currentUser.getIdToken()` after Google sign-in on the device. `isNewUser` / `profileSetupRequired` say whether to show Set up your profile. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "refresh-token"
+              ]
+            },
+            "description": "When a call returns `401 TOKEN_EXPIRED`. No body, No Auth: the HttpOnly `bhiyu_refresh_token` cookie set by login / sign up is sent by Postman automatically (see Cookies under Send). Returns the new access token in `token` (saved as {{userToken}}) and sets a new refresh cookie; the old one stops working. `401 REFRESH_TOKEN_REQUIRED` → no cookie: run Enter Password first."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Forgot Password",
+      "description": "Login → Forgot Password: the login OTP, then a new password (signs out other devices).",
+      "item": [
+        {
+          "name": "Send OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.devOtp) { pm.collectionVariables.set('otp', data && data.devOtp); if (pm.environment.has('otp')) pm.environment.set('otp', data && data.devOtp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "send-otp"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.verificationToken) { pm.collectionVariables.set('verificationToken', data && data.verificationToken); if (pm.environment.has('verificationToken')) pm.environment.set('verificationToken', data && data.verificationToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"login\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "verify-otp"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.token) { pm.collectionVariables.set('userToken', data && data.token); if (pm.environment.has('userToken')) pm.environment.set('userToken', data && data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "New password (8+ characters with letters, numbers and a symbol) → new tokens. Optional `fcmToken` (from `FirebaseMessaging.instance.getToken()`), `platform`, `deviceId`: saves this phone for push notifications, as the reference backend's verify-otp / google-login."
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Home",
+      "description": "Home screen: banner carousel, category tabs, Continue Watching, Trending and category rows.",
+      "item": [
+        {
+          "name": "Banners (carousel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const items = pm.response.json().data || [];",
+                  "if (items[0] && items[0].id) {",
+                  "  pm.collectionVariables.set('bannerId', items[0].id);",
+                  "  if (pm.environment.has('bannerId')) pm.environment.set('bannerId', items[0].id);",
+                  "}",
+                  "const linked = items.find(b => b.action && b.action.type === 'content' && b.action.contentId);",
+                  "if (linked) {",
+                  "  pm.collectionVariables.set('contentId', linked.action.contentId);",
+                  "  if (pm.environment.has('contentId')) pm.environment.set('contentId', linked.action.contentId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "banners"
+              ]
+            },
+            "description": "Published banners in order: `{ id, title, headline, imageUrl, action }`. On tap: `action.type` `content` → open GET /app/contents/{action.contentId}; `url` → open `action.url`; `none` → nothing. No token."
+          }
+        },
+        {
+          "name": "Banner Image",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/banners/{{bannerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "banners",
+                "{{bannerId}}"
+              ]
+            },
+            "description": "Fetches a banner image binary (or 302 redirects if external URL) using `{{bannerId}}` from `GET /app/banners`."
+          }
+        },
+        {
+          "name": "Content (For You)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/content?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "content"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Sections (rows) per page, max 50"
+                }
+              ]
+            },
+            "description": "Home screen content: categories (tabs), Continue Watching, Trending Now (top 10) and one row per category. `sections` are paged with `page` / `limit` (default 10 rows); load the next page while `pagination.hasMore` is true. The banner carousel is GET /app/banners."
+          }
+        },
+        {
+          "name": "Categories (tabs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data[0] && data[0].slug) { pm.collectionVariables.set('categorySlug', data && data[0] && data[0].slug); if (pm.environment.has('categorySlug')) pm.environment.set('categorySlug', data && data[0] && data[0].slug); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Content (category tab)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/content?category={{categorySlug}}&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "content"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "{{categorySlug}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Sections (rows) per page, max 50"
+                }
+              ]
+            },
+            "description": "Movies / Web Series / Originals … tab: every list limited to that category."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Browse & Search",
+      "description": "See All lists and Search.",
+      "item": [
+        {
+          "name": "See All (popular)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const items = pm.response.json().data?.items || [];",
+                  "const film = items.find(i => i.type !== 'series') || items[0];",
+                  "if (film && film.id) {",
+                  "  pm.collectionVariables.set('contentId', film.id);",
+                  "  if (pm.environment.has('contentId')) pm.environment.set('contentId', film.id);",
+                  "}",
+                  "const series = items.find(i => i.type === 'series');",
+                  "if (series && series.id) {",
+                  "  pm.collectionVariables.set('seriesId', series.id);",
+                  "  if (pm.environment.has('seriesId')) pm.environment.set('seriesId', series.id);",
+                  "}",
+                  "const url = film?.video?.url || film?.poster?.url || '';",
+                  "const m = /\\/api\\/media\\/uploads\\/([^/]+)\\/([^/?#]+)/.exec(url);",
+                  "if (m) {",
+                  "  pm.collectionVariables.set('mediaFolder', m[1]);",
+                  "  pm.collectionVariables.set('mediaFile', m[2]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents?sort=popular&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "popular"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Filters: `type` (film | series | documentary | short), `category` (slug), `genre`, `language`; `sort` popular | latest | title; `page`, `limit`."
+          }
+        },
+        {
+          "name": "Movies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents?type=film&sort=latest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "film"
+                },
+                {
+                  "key": "sort",
+                  "value": "latest"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Series",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const items = pm.response.json().data?.items || [];",
+                  "if (items[0] && items[0].id) {",
+                  "  pm.collectionVariables.set('seriesId', items[0].id);",
+                  "  if (pm.environment.has('seriesId')) pm.environment.set('seriesId', items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents?type=series&sort=latest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "series"
+                },
+                {
+                  "key": "sort",
+                  "value": "latest"
+                }
+              ]
+            },
+            "description": "Lists published Web Series (`type=series`), sorted by latest."
+          }
+        },
+        {
+          "name": "Search",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/search?q=Postman",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Postman"
+                }
+              ]
+            },
+            "description": "Search titles, cast and genres."
+          }
+        },
+        {
+          "name": "Search (Suggested for you)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "search"
+              ]
+            },
+            "description": "Empty `q` → Suggested for you."
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Title Details",
+      "description": "Title details screen: info, Episodes tab and More Like This.",
+      "item": [
+        {
+          "name": "Title Details (film)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{contentId}}"
+              ]
+            },
+            "description": "Info, cast, trailer, My List state, resume progress and `locked` (needs a plan)."
+          }
+        },
+        {
+          "name": "More Like This",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{contentId}}/similar?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{contentId}}",
+                "similar"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Title Details (series)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{seriesId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{seriesId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Episodes (season 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json().data;",
+                  "const list = Array.isArray(body) ? body : (body && body.episodes) || [];",
+                  "if (list.length) pm.collectionVariables.set('episodeId', list[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{seriesId}}/episodes?season=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{seriesId}}",
+                "episodes"
+              ],
+              "query": [
+                {
+                  "key": "season",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Subscription & Billing",
+      "description": "Choose Your Plan → Billing details → Continue to Payment → payment → plan active. Without Razorpay keys (outside production) checkout uses a test gateway and Verify activates the plan directly.",
+      "item": [
+        {
+          "name": "Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const plans = pm.response.json().data || [];",
+                  "const pick = plans.find(p => p.downloads) || plans[0];",
+                  "if (pick) pm.collectionVariables.set('planId', pick.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "plans"
+              ]
+            },
+            "description": "Choose Your Plan. Saves a plan with downloads as {{planId}}."
+          }
+        },
+        {
+          "name": "Current Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/subscription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "subscription"
+              ]
+            },
+            "description": "`data: null` when there is no active plan."
+          }
+        },
+        {
+          "name": "Billing Details (quote)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/plans/{{planId}}/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "plans",
+                "{{planId}}",
+                "quote"
+              ]
+            },
+            "description": "Amount, taxes and total payable."
+          }
+        },
+        {
+          "name": "Continue to Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.subscriptionId) { pm.collectionVariables.set('subscriptionId', data && data.subscriptionId); if (pm.environment.has('subscriptionId')) pm.environment.set('subscriptionId', data && data.subscriptionId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planId\": \"{{planId}}\",\n  \"paymentMethod\": \"upi\",\n  \"upiId\": \"anaya@okaxis\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/subscription/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "subscription",
+                "checkout"
+              ]
+            },
+            "description": "Creates the payment. `gateway: razorpay` → open Razorpay Checkout with `razorpay.keyId` / `orderId` / `amount`; `gateway: dev` (test) → call Verify Payment right away."
+          }
+        },
+        {
+          "name": "Verify Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subscriptionId\": \"{{subscriptionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/subscription/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "subscription",
+                "verify"
+              ]
+            },
+            "description": "After Razorpay success also send `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature`. Activates the plan."
+          }
+        },
+        {
+          "name": "Current Plan (active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/subscription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "subscription"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Billing & Transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/billing",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "billing"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Player & Downloads",
+      "description": "Play Now, resume position and Download.",
+      "item": [
+        {
+          "name": "Play Now (film)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const url = pm.response.json().data?.video?.url || '';",
+                  "const m = /\\/api\\/media\\/uploads\\/([^/]+)\\/([^/?#]+)/.exec(url);",
+                  "if (m) {",
+                  "  pm.collectionVariables.set('mediaFolder', m[1]);",
+                  "  pm.collectionVariables.set('mediaFile', m[2]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{contentId}}/play",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{contentId}}",
+                "play"
+              ]
+            },
+            "description": "Stream URL (the uploaded file), subtitles, resume position and next episode. Checks the plan and parental controls."
+          }
+        },
+        {
+          "name": "Play Episode",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{seriesId}}/play?episodeId={{episodeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{seriesId}}",
+                "play"
+              ],
+              "query": [
+                {
+                  "key": "episodeId",
+                  "value": "{{episodeId}}"
+                }
+              ]
+            },
+            "description": "Series episodes need an active plan (`403` otherwise)."
+          }
+        },
+        {
+          "name": "Save Playback Position",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"positionSeconds\": 1104,\n  \"durationSeconds\": 7200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watch-history/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watch-history",
+                "{{contentId}}"
+              ]
+            },
+            "description": "Send every ~10 s and on pause/exit. Feeds Continue Watching and Watch History. For an episode add `episodeId`."
+          }
+        },
+        {
+          "name": "Save Episode Position",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"episodeId\": \"{{episodeId}}\",\n  \"positionSeconds\": 300,\n  \"durationSeconds\": 2400\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watch-history/{{seriesId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watch-history",
+                "{{seriesId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download (film)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/contents/{{contentId}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "contents",
+                "{{contentId}}",
+                "download"
+              ]
+            },
+            "description": "File URL when the plan includes downloads."
+          }
+        },
+        {
+          "name": "Stream Uploaded Media File",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/uploads/{{mediaFolder}}/{{mediaFile}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "uploads",
+                "{{mediaFolder}}",
+                "{{mediaFile}}"
+              ]
+            },
+            "description": "Streams an uploaded image (`images`), video (`videos`), or subtitle (`subtitles`) file stored on the server. Supports HTTP `Range` header (e.g. `bytes=0-1023`) for video seeking."
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. My List",
+      "description": "+ My List on title details, and My Watchlist.",
+      "item": [
+        {
+          "name": "Add to My List",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watchlist/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watchlist",
+                "{{contentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Watchlist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watchlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watchlist"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove from My List",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watchlist/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watchlist",
+                "{{contentId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Watch History",
+      "description": "Continue Watching / Watch History.",
+      "item": [
+        {
+          "name": "Watch History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watch-history?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watch-history"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove from History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watch-history/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watch-history",
+                "{{contentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Clear History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/watch-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "watch-history"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Notifications & Push Devices",
+      "description": "In-app notifications and FCM push device registration for the mobile app.",
+      "item": [
+        {
+          "name": "Notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json().data;",
+                  "const list = Array.isArray(body) ? body : (body && body.items) || [];",
+                  "if (list.length) pm.collectionVariables.set('notificationId', list[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "`?type=` chip: New Releases, Episodes, Subscriptions, Offers, Continue Watching."
+          }
+        },
+        {
+          "name": "Mark One as Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark All Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications",
+                "read-all"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Notification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications/{{notificationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications",
+                "{{notificationId}}"
+              ]
+            },
+            "description": "Removes the notification from this user's Notifications screen only (other users still see it). 404 `NOTIFICATION_NOT_FOUND` if it is already deleted.\n\nResponse: `{ \"success\": true, \"message\": \"Notification deleted.\" }`"
+          }
+        },
+        {
+          "name": "Clear All Notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "offers",
+                  "disabled": true,
+                  "description": "Optional: only one chip (new_releases, episodes, subscriptions, offers, continue_watching)"
+                }
+              ]
+            },
+            "description": "Clear all: deletes every notification on this user's screen (or one chip with `?type=`). Notifications published later still appear.\n\nResponse: `{ \"success\": true, \"message\": \"Notifications cleared.\", \"data\": { \"deleted\": 3 } }`"
+          }
+        },
+        {
+          "name": "Register FCM Token (push)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Push notifications. The FCM token is created **in the app** by the Firebase Messaging SDK — the server cannot generate it:\n\n```dart\nawait FirebaseMessaging.instance.requestPermission();\nfinal fcmToken = await FirebaseMessaging.instance.getToken();\n// send fcmToken here after login / sign up / app start\nFirebaseMessaging.instance.onTokenRefresh.listen((t) { /* send t here again */ });\n```\n\n`platform`: android | ios | web. `deviceId`: the app's own install id (a refreshed token replaces the old one of that install). A user can have up to 10 devices. Publishing a notification in the Studio Panel pushes it to the audience's devices; the message `data` has `notificationId`, `type` and `contentId` (open that title when tapped)."
+          }
+        },
+        {
+          "name": "Connect FCM Token (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "fcm-token"
+              ]
+            },
+            "description": "Same as Register FCM Token, with the reference backend's names: POST or PATCH /fcm-token; the token can be sent as `fcmToken`, `fcm_token` or `token`. Answers `FCM token connected to user successfully` with `userId` and `hasFcmToken`."
+          }
+        },
+        {
+          "name": "Connect FCM Token (reference path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "fcm-token"
+              ]
+            },
+            "description": "The reference backend's route: `PATCH|POST /api/user/fcm-token` with `isAuth`. Token as `fcmToken`, `fcm_token` or `token`. The user's latest token is also shown on the user record (`app_users.fcmToken`, `fcmTokenUpdatedAt`)."
+          }
+        },
+        {
+          "name": "Register FCM Token (Legacy PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Legacy alias for `POST /app/device-token`. Sending an empty `fcmToken` removes the device."
+          }
+        },
+        {
+          "name": "Connect FCM Token (POST /app/fcm-token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "fcm-token"
+              ]
+            },
+            "description": "POST variant of `/app/fcm-token` (accepts `fcmToken`, `fcm_token`, or `token`)."
+          }
+        },
+        {
+          "name": "Connect FCM Token (POST /user/fcm-token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\",\n  \"platform\": \"android\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"appVersion\": \"1.0.0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "fcm-token"
+              ]
+            },
+            "description": "POST variant of `/user/fcm-token` (accepts `fcmToken`, `fcm_token`, or `token`)."
+          }
+        },
+        {
+          "name": "My Devices (push)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "devices"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Profile",
+      "description": "My Space → account details and Edit Profile.",
+      "item": [
+        {
+          "name": "Get Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profile"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"{{fullName}}\",\n  \"profileName\": \"Anaya\",\n  \"avatar\": \"{{avatarId}}\",\n  \"country\": \"India\",\n  \"dateOfBirth\": \"1998-04-21\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "profile"
+              ]
+            },
+            "description": "Edit Profile and Update Information in one API; send only what changed. Also `email`, `countryCode`, `mobile` (`409 EMAIL_TAKEN` / `MOBILE_TAKEN`)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Settings",
+      "description": "Playback, notification, language, parental and theme settings; Change Password.",
+      "item": [
+        {
+          "name": "Get Preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Playback Preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"videoQuality\": \"Auto\",\n  \"autoplayNextEpisode\": true,\n  \"skipIntro\": true,\n  \"previewAutoplay\": false,\n  \"subtitleLanguage\": \"Hindi\",\n  \"alwaysShowSubtitles\": false,\n  \"dataSaver\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/playback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "playback"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Notification Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"all\": true,\n  \"newReleases\": true,\n  \"newEpisodes\": true,\n  \"continueWatching\": true,\n  \"billing\": true,\n  \"offers\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Language Preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appLanguage\": \"English\",\n  \"contentLanguages\": [\n    \"Hindi\",\n    \"English\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/language",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "language"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Parental Controls",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"allowedRating\": \"U/A 16+\",\n  \"requirePinForMature\": true,\n  \"kidsProfileLock\": false,\n  \"pin\": \"1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/parental",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "parental"
+              ]
+            },
+            "description": "`pin` sets the 4-digit parental PIN (send it as `X-Parental-Pin` when Play asks for it)."
+          }
+        },
+        {
+          "name": "Theme",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"theme\": \"dark\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/theme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "theme"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Change Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.collectionVariables.set('password', pm.collectionVariables.get('newPassword'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\",\n  \"confirmPassword\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Signs out other devices. On success the collection's {{password}} becomes {{newPassword}}."
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Help & Support",
+      "description": "Help & Support, FAQs and Terms & Conditions (no token needed).",
+      "item": [
+        {
+          "name": "Terms & Conditions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/terms-and-conditions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "terms-and-conditions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "FAQs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/faqs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "faqs"
+              ]
+            },
+            "description": "`?category=` and `?search=` optional."
+          }
+        },
+        {
+          "name": "Help & Support Screen",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/help-support",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "help-support"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Contact Support",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Video is buffering\",\n  \"email\": \"{{email}}\",\n  \"type\": \"Playback Problem\",\n  \"message\": \"The demo film buffers on my phone.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/help-support",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "help-support"
+              ]
+            },
+            "description": "`type`: Subscription & Payments, Playback Problem, Account & Login, … (the `issueTypes` from Help & Support Screen)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Delete Account & Sign Out",
+      "description": "Delete Account is permanent (the account, its list, history and sessions). Logout ends a session (Bearer = access or refresh token).",
+      "item": [
+        {
+          "name": "Remove FCM Token (before logout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "device-token"
+              ]
+            },
+            "description": "Call before Logout so this phone stops getting pushes for the account. Delete Account removes every device by itself."
+          }
+        },
+        {
+          "name": "Delete Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "account"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcmToken\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Ends the session (Bearer = access or refresh token). Optional `fcmToken`: this phone stops getting push notifications, as the reference backend's logout clears the token."
+          }
+        }
+      ]
+    }
+  ]
+}

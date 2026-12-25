@@ -4,7 +4,8 @@ import Detail from '../components/Detail.jsx';
 import site, { company } from '../lib/site.js';
 
 const issueTypes = ['Playback Problem', 'Subscription & Payments', 'Account & Login', 'Other'];
-const apiBaseUrl = site.apiBaseUrl.replace(/\/+$/, '');
+// The production build sets the address (compose.yaml); content/site.json is the fallback.
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || site.apiBaseUrl).replace(/\/+$/, '');
 
 /** Saves the request in Help & Support when the API address is set, else opens the visitor's email app. */
 function SupportForm() {

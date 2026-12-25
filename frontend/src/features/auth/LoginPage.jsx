@@ -3,7 +3,7 @@ import Icon from 'shared/ui/Icon';
 import { demoLoginDefaults } from './demoSession';
 import './LoginPage.css';
 
-export default function LoginPage({ onSignIn }) {
+export default function LoginPage({ onSignIn, notice }) {
   const [defaults] = useState(demoLoginDefaults);
   const form = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -36,8 +36,8 @@ export default function LoginPage({ onSignIn }) {
         setError('That email or password does not match. Try again.');
         password.focus();
       }
-    } catch {
-      setError('Could not sign in on this browser.');
+    } catch (issue) {
+      setError(issue?.name === 'ApiError' ? issue.message : 'Could not sign in on this browser.');
     } finally {
       setSubmitting(false);
     }
@@ -73,7 +73,7 @@ export default function LoginPage({ onSignIn }) {
             <button className="studio-login__submit" type="submit" disabled={!onSignIn || submitting}>{submitting ? 'Signing in...' : 'Sign in'} <Icon name="arrowRight" size={17} /></button>
           </form>
           <div className="studio-login__tools">
-            <p className="studio-login__notice"><span aria-hidden="true" />{onSignIn ? 'Local demo sign-in' : 'Admin sign-in is not connected in this environment.'}</p>
+            {notice && <p className="studio-login__notice"><span aria-hidden="true" />{notice}</p>}
             {onSignIn && defaults.password && <button className="studio-login__fill" type="button" onClick={fillDemoCredentials} disabled={submitting}>Fill demo credentials</button>}
           </div>
         </div>

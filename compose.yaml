@@ -1,0 +1,74 @@
+# Production stack for nexuno.io. Guide: doc/DEPLOYMENT.md
+#
+#   git pull && docker compose up -d --build
+#
+# Only `proxy` is reachable from the internet. It ends HTTPS and forwards each domain to its container.
+name: nexuno
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+# Without build metadata an unchanged image keeps its id, so a deploy restarts only what changed.
+x-build: &build
+  provenance: disabled=true
+
+services:
+  proxy:
+    <<: *service
+    build: { <<: *build, context: deploy/nginx }
+    ports: ["80:80", "443:443"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme:/var/www/acme:ro
+
+  certbot: # gets the certificate on the first start, then renews it
+    <<: *service
+    image: certbot/certbot:v5.12.1
+    init: true
+    entrypoint: ["/bin/sh", "/certbot.sh"]
+    environment:
+      DOMAINS: nexuno.io www.nexuno.io admin.nexuno.io api.nexuno.io
+    volumes:
+      - ./deploy/certbot.sh:/certbot.sh:ro
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/acme
+
+  website: # https://nexuno.io
+    <<: *service
+    build:
+      <<: *build
+      context: website
+      args:
+        VITE_API_BASE_URL: https://api.nexuno.io/api
+
+  admin: # https://admin.nexuno.io
+    <<: *service
+    build:
+      <<: *build
+      context: frontend
+      args:
+        REACT_APP_STUDIO_API_URL: https://api.nexuno.io/api
+
+  backend: # https://api.nexuno.io
+    <<: *service
+    build: { <<: *build, context: backend }
+    init: true
+    env_file: backend/.env.production # secrets; git-ignored
+    environment: # fixed for this deployment; these win over the file
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      PUBLIC_BASE_URL: https://api.nexuno.io
+      CORS_ORIGIN: https://nexuno.io,https://admin.nexuno.io
+      UPLOADS_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  uploads: # avatars, banners, posters and videos uploaded in the Studio Panel
+  letsencrypt:
+  acme:

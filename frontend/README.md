@@ -53,9 +53,9 @@ Route and shell code live under `app/`. Feature UI calls its repository through 
 
 Copy [`.env.example`](.env.example) to `.env.local`, set `REACT_APP_API_BASE_URL`, and restart the dev server. For a same-origin deployment, use a prefix such as `/api`. A separate API origin needs credentialed CORS for the admin origin. The shared [HTTP client](src/shared/api/client.js) sends the browser session cookie. Implement session authentication, authorization, and CSRF protection on the server. CRA environment variables are embedded in the client bundle, so keep secrets on the server.
 
-A blank base URL enables the localhost development demo. The admin panel requires sign-in before any page loads. Direct links return to the requested page after sign-in, and logout clears the session across tabs on the same origin. The browser-only session lasts eight hours and is not a production security boundary.
+A blank base URL enables the localhost development demo. The admin panel requires sign-in before any page loads. On localhost that is the demo sign-in; in a production build with a backend address it is the backend's admin session (`src/features/auth/adminSession.js`). Direct links return to the requested page after sign-in, and logout clears the session across tabs on the same origin. The browser-only demo session lasts eight hours and is not a production security boundary.
 
-API mode and production builds keep the admin panel locked until server-verified admin sign-in is integrated. Do not use the local demo account or session to protect real data. The endpoint paths below are the current frontend contract. If the backend uses different paths or envelopes, map them in the indicated repository.
+A production build without a backend address stays locked. The production build of nexuno.io sets `REACT_APP_STUDIO_API_URL` ([deployment guide](../doc/DEPLOYMENT.md)): Content Library, Categories in the title editor, Banners, Avatars, Users, Subscribed Users and Push Notifications use the backend, and the other pages still show sample data kept in the browser. Do not use the local demo account or session to protect real data. The endpoint paths below are the current frontend contract. If the backend uses different paths or envelopes, map them in the indicated repository.
 
 | Feature | Requests | Successful JSON responses |
 | --- | --- | --- |

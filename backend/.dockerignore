@@ -1,0 +1,5 @@
+# Only what the Dockerfile copies. Keeps .env files, keys/ and uploads/ out of the image.
+*
+!package.json
+!package-lock.json
+!src

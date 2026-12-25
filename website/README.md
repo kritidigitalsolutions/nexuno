@@ -9,7 +9,7 @@ npm run build     # writes dist/
 npm run preview   # serves dist/ at http://localhost:5181
 ```
 
-`npm run build` also writes the finished HTML of every page (`dist/privacy/index.html` and so on). Upload the contents of `dist/` to the root of any static web host. No server rules are needed, and each page can be read without JavaScript.
+`npm run build` also writes the finished HTML of every page (`dist/privacy/index.html` and so on). nexuno.io is deployed with Docker: see the [deployment guide](../doc/DEPLOYMENT.md). The contents of `dist/` also work on any static web host. No server rules are needed, and each page can be read without JavaScript.
 
 ## Change the text
 
@@ -51,7 +51,7 @@ The current posters (Pathaan, Kabir Singh, Uri, Joker) belong to their studios a
 
 - Fill the empty company fields in `content/site.json`. Empty fields show as "To be added" on the site.
 - Set `policiesApproved` to `true` after the company and its lawyer approve the policies. This removes the draft notices.
-- Set `apiBaseUrl` (for example `https://api.example.com/api`) so that the contact form saves to Help & Support, and allow the website's address in the backend's `CORS_ORIGIN`. Without it, the form opens the visitor's email app.
+- The contact form saves messages in the backend's database in the production build, which sets the API address (`VITE_API_BASE_URL` in `../compose.yaml`). In other builds, `apiBaseUrl` in `content/site.json` is used; when it is empty the form opens the visitor's email app.
 - Confirm the rights to the posters in the X, or replace them.
 - Replace the sample titles in `content/titles.json`.
 - Run `npm run check:content`. It fails while details, approval or real titles are missing.
