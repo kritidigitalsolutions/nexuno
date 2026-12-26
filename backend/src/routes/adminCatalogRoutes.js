@@ -1,5 +1,6 @@
 import { errors } from '../docs/apiDocs.js';
 import { adminTitleBody, objectId, ok, okMessage } from '../docs/catalogSchemas.js';
+import { PLAN_ICONS } from '../models/Plan.js';
 
 const CATALOG = ['Admin Catalog'];
 const MEMBERSHIP = ['Admin Membership'];
@@ -214,8 +215,11 @@ export function createAdminCatalogRoutes({
         devices: { type: 'integer', minimum: 1 },
         downloads: { type: 'boolean' },
         kids: { type: 'boolean' },
+        maxProfiles: { type: ['integer', 'null'], description: 'Profiles per account on this plan (1 to 5); null = 5' },
         features: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 20 },
         recommended: { type: 'boolean' },
+        icon: { type: 'string', enum: PLAN_ICONS },
+        accentColor: { type: 'string', maxLength: 7, examples: ['#3b82f6'] },
         sortOrder: { type: 'integer' },
         state: { type: 'string', enum: ['Active', 'Archived'] },
         description: { type: 'string', maxLength: 300 },
@@ -259,6 +263,24 @@ export function createAdminCatalogRoutes({
         },
       },
       async request => ({ success: true, data: await adminManagementService.updatePlan(request.params.id, request.body) })
+    );
+
+    fastify.delete(
+      '/plans/:id',
+      {
+        schema: {
+          tags: MEMBERSHIP,
+          summary: 'Delete plan',
+          description: 'Refused while viewers are on the plan (`409 PLAN_IN_USE`): set `state: Archived` instead. Payment history keeps the plan name.',
+          security,
+          params: idParam,
+          response: { 200: okMessage, ...errors(401, 404, 409) },
+        },
+      },
+      async request => {
+        await adminManagementService.deletePlan(request.params.id);
+        return { success: true, message: 'The plan has been deleted.' };
+      }
     );
 
     // Notifications
@@ -471,6 +493,48 @@ export function createAdminCatalogRoutes({
       async (request, reply) => {
         reply.status(201);
         return { success: true, data: await adminManagementService.grantSubscription(request.body, adminId(request)) };
+      }
+    );
+
+    fastify.patch(
+      '/subscriptions/:id',
+      {
+        schema: {
+          tags: MEMBERSHIP,
+          summary: 'Change subscription',
+          description:
+            '`expiresAt` moves the end of a running plan. `state: Canceled` ends it now, without a refund. `state: Active` starts a cancelled or expired one again (send a future `expiresAt` when it is over) and replaces the plan the viewer has now.',
+          security,
+          params: idParam,
+          body: {
+            type: 'object',
+            minProperties: 1,
+            properties: {
+              state: { type: 'string', enum: ['Active', 'Canceled'] },
+              expiresAt: { type: 'string', maxLength: 40, examples: ['2027-01-31'], description: 'Date (end of that day in India) or full date and time' },
+            },
+          },
+          response: { 200: one('AdminSubscription'), ...errors(400, 401, 404, 409) },
+        },
+      },
+      async request => ({ success: true, data: await adminManagementService.updateSubscription(request.params.id, request.body) })
+    );
+
+    fastify.delete(
+      '/subscriptions/:id',
+      {
+        schema: {
+          tags: MEMBERSHIP,
+          summary: 'Delete subscription record',
+          description: 'Also removes it from the viewer\'s payment history. A running plan must be cancelled first (`409 SUBSCRIPTION_ACTIVE`).',
+          security,
+          params: idParam,
+          response: { 200: okMessage, ...errors(401, 404, 409) },
+        },
+      },
+      async request => {
+        await adminManagementService.deleteSubscription(request.params.id);
+        return { success: true, message: 'The subscription record has been deleted.' };
       }
     );
   };

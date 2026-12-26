@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { RecordSaveError } from './components/AdminUi';
 import LiveDirectory from './pages/LiveDirectory';
 import Plans from './pages/Plans';
@@ -8,7 +8,7 @@ import PushNotifications from './pages/PushNotifications';
 import CompanyInfo from './pages/CompanyInfo';
 import Support from './pages/Support';
 import Settings from './pages/Settings';
-import { FeatureDrafts } from './pages/AdditionalPages';
+import AdUnits from './pages/AdUnits';
 import Avatars from './pages/Avatars';
 import Banners from './pages/Banners';
 import './Management.css';
@@ -17,26 +17,42 @@ const screens = {
   'Categories': Categories, 'Users': LiveDirectory, 'Subscribed Users': LiveDirectory, 'Subscriptions': Plans,
   'Notifications': Notifications, 'Company Info': CompanyInfo,
   'Help & Support': Support, 'Settings': Settings,
-  'Google AdMob': FeatureDrafts, 'Push Notifications': PushNotifications, 'Legal Policies': CompanyInfo,
+  'Google AdMob': AdUnits, 'Push Notifications': PushNotifications, 'Legal Policies': CompanyInfo,
   'Banners': Banners, 'Avatars': Avatars,
 };
 
-export default function Management({ page, data, onSave, titles, notificationPath, onNotificationRoute }) {
+/**
+ * Admin pages. Each one loads its own records and saves with `run(work, message)`: it awaits the backend
+ * call, then shows `message` (text, or a function of the answer), or the reason it failed (in the open
+ * dialog, else on the page).
+ */
+export default function Management({ page, onNotice, ...props }) {
   const [error, setError] = useState('');
-  const clearError = useCallback(() => setError(''), []);
+  const [dialogs, setDialogs] = useState(0);
+  const saveError = useMemo(() => ({
+    error,
+    clear: () => setError(''),
+    enter() {
+      setDialogs(count => count + 1);
+      return () => setDialogs(count => count - 1);
+    },
+  }), [error]);
   const Screen = screens[page];
-  async function commit(group, record, message = 'Changes saved.') {
+
+  const run = useCallback(async (work, message) => {
+    setError('');
     try {
-      await onSave(group, record, message);
-      setError('');
+      const result = await work();
+      onNotice(typeof message === 'function' ? message(result) : message);
       return true;
-    } catch (error) {
-      setError(error.message || 'Changes could not be saved.');
+    } catch (issue) {
+      setError(issue.message || 'Changes could not be saved.');
       return false;
     }
-  }
-  return <RecordSaveError.Provider value={{ error, clear: clearError }}><div className="op-view">
-    {error && <p className="editor-feedback" role="alert">{error}</p>}
-    <Screen page={page} legalOnly={page === 'Legal Policies'} data={data} commit={commit} titles={titles} notificationPath={notificationPath} onNotificationRoute={onNotificationRoute} subscriptions={page === 'Subscribed Users'} />
+  }, [onNotice]);
+
+  return <RecordSaveError.Provider value={saveError}><div className="op-view">
+    {error && !dialogs && <p className="editor-feedback" role="alert">{error}</p>}
+    <Screen page={page} run={run} {...props} />
   </div></RecordSaveError.Provider>;
 }

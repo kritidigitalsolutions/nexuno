@@ -1,13 +1,13 @@
 import mongoose from 'mongoose';
 
 /**
- * One OTP for signup or login. After the code is verified it holds a short-lived
- * verification token (hashed) that the register / login call uses.
+ * One OTP for signup, login or a forgotten parental PIN. After a signup or login code is verified it
+ * holds a short-lived verification token (hashed) that the register / login call uses.
  */
 const otpRequestSchema = new mongoose.Schema(
   {
     requestId: { type: String, required: true, unique: true },
-    purpose: { type: String, enum: ['signup', 'login'], required: true },
+    purpose: { type: String, enum: ['signup', 'login', 'parental_pin'], required: true },
     destination: { type: String, required: true },
     countryCode: { type: String },
     mobile: { type: String },

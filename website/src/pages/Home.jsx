@@ -4,7 +4,7 @@ import FaqList from '../components/FaqList.jsx';
 import HeroArt from '../components/HeroArt.jsx';
 import PlanCard from '../components/PlanCard.jsx';
 import Showcase from '../components/Showcase.jsx';
-import { faqs, links, plans, storeLinks } from '../lib/site.js';
+import { brandLine, faqs, links, plans, storeLinks } from '../lib/site.js';
 import { limbs } from '../lib/mark.js';
 import useScrollEffects from '../lib/useScrollEffects.js';
 import languageScreen from '../assets/app-language.webp';
@@ -12,10 +12,11 @@ import parentalScreen from '../assets/app-parental.webp';
 import playbackScreen from '../assets/app-playback.webp';
 
 const kinds = [
-  ['Movies', 'Feature films and short films'],
-  ['Web series', 'Stories told in episodes and seasons'],
-  ['Originals', 'Titles made for Nexuno'],
-  ['Comedy', 'Films and series to laugh with'],
+  ['Movies', 'Indian and international films across multiple genres'],
+  ['Web series', 'Engaging stories and episodic entertainment'],
+  ['NEXUNO Originals', 'Exclusive and specially curated productions'],
+  ['Documentaries', 'Real stories, knowledge and discoveries'],
+  ['Regional entertainment', 'Content across Indian regional languages'],
 ];
 const screens = [
   { image: parentalScreen, alt: 'Parental Controls screen with an age rating limit', title: 'Set limits for children', text: 'Choose the highest age rating allowed, and add Kids and Teen profiles.' },
@@ -31,8 +32,8 @@ export default function Home() {
   return <div ref={page}>
     <section className="hero band" data-scene="top">
       <div className="hero-copy">
-        <h1>Your entertainment world</h1>
-        <p>Movies, web series and originals in one app. Pay for 30 days at a time, with no automatic renewal.</p>
+        <h1>{brandLine}</h1>
+        <p><strong>One World. Unlimited Entertainment. One Destination.</strong> Discover a universe of entertainment with movies, originals, web series, documentaries and much more, all in one place.</p>
         <div className="actions">
           {storeLinks.map(([key, label]) => <a key={key} className="button" href={links[key]}>{label}</a>)}
           <Link className={hasStores ? 'button quiet' : 'button'} to="/#plans">See plans</Link>

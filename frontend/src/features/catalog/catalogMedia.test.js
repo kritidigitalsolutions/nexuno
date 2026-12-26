@@ -1,14 +1,17 @@
-import { IDBFactory } from 'fake-indexeddb';
-import { deserialize, serialize } from 'v8';
 import { initialContent, validateContent } from './catalogModel';
-import { demoContent } from './data/contentFixtures';
 import { checkFile, externalUrl } from './media/mediaRules';
-import { commitMedia, readFile, removeUnusedMedia } from './media/localMediaStore';
 import { uploadMedia } from './media/signedUpload';
+
+const link = url => ({ kind: 'url', url });
+/** A film with everything a release needs. */
+const film = () => initialContent({
+  name: 'River Song', genre: 'Drama', synopsis: 'A short synopsis.', releaseDate: '2026-11-28', rating: 'U', runtime: 10,
+  assets: { main: link('https://cdn.test/river.mp4'), poster: link('https://cdn.test/poster.webp'), thumbnail: link('https://cdn.test/thumbnail.webp') },
+});
 
 test('validates a release, slot requirements, and future scheduling', () => {
   expect(validateContent(initialContent({ name: 'Draft title' }), 'Draft')).toBeNull();
-  const content = demoContent();
+  const content = film();
   expect(validateContent(content, 'Published')).toBeNull();
   for (const slot of ['poster', 'thumbnail']) {
     expect(validateContent({ ...content, assets: { ...content.assets, [slot]: null } }, 'Published')[0]).toBe('Artwork');
@@ -18,7 +21,7 @@ test('validates a release, slot requirements, and future scheduling', () => {
 });
 
 test('requires complete and unique season and episode numbers', () => {
-  const content = { ...demoContent(), type: 'Series' };
+  const content = { ...film(), type: 'Series' };
   const episode = { name: 'Pilot', season: 1, number: 1, runtime: 20, video: content.assets.main };
   expect(validateContent(content, 'Published')[0]).toBe('Video & audio');
   expect(validateContent({ ...content, episodes: [episode] }, 'Published')).toBeNull();
@@ -38,7 +41,7 @@ test('sends the file using signed PUT, reports progress, and supplies Azure head
   const original = window.XMLHttpRequest;
   const onProgress = jest.fn();
   const file = new File(['sample'], 'movie.mp4', { type: 'video/mp4' });
-  const endpoint = 'https://storage.example.test/movie.mp4?sig=demo';
+  const endpoint = 'https://storage.example.test/movie.mp4?sig=test';
   let request;
   window.XMLHttpRequest = jest.fn(() => {
     request = { upload: {}, open: jest.fn(), setRequestHeader: jest.fn(), send: jest.fn(), status: 201 };
@@ -57,32 +60,5 @@ test('sends the file using signed PUT, reports progress, and supplies Azure head
     await expect(sent).resolves.toBeUndefined();
   } finally {
     window.XMLHttpRequest = original;
-  }
-});
-
-test('writes local media separately, reads it back, and rolls back a failed catalog save', async () => {
-  const oldDatabase = globalThis.indexedDB;
-  const oldClone = globalThis.structuredClone;
-  globalThis.indexedDB = new IDBFactory();
-  globalThis.structuredClone ??= value => deserialize(serialize(value));
-  try {
-    const bytes = new Uint8Array([1, 2, 3]);
-    const asset = { id: 'poster-file', kind: 'local', name: 'poster.webp', file: bytes };
-    const content = initialContent({ name: 'A title', assets: { poster: asset } });
-    const commit = jest.fn();
-    await commitMedia(content, commit);
-    const saved = commit.mock.calls[0][0];
-    expect(saved.assets.poster.file).toBeUndefined();
-    expect(Array.from(await readFile(asset.id))).toEqual([1, 2, 3]);
-
-    const replacement = { ...content, assets: { poster: { ...asset, id: 'replacement' } } };
-    await expect(commitMedia(replacement, () => { throw new Error('quota'); })).rejects.toThrow('quota');
-    expect(await readFile('replacement')).toBeUndefined();
-    expect(await readFile(asset.id)).toBeDefined();
-    await removeUnusedMedia(saved, []);
-    expect(await readFile(asset.id)).toBeUndefined();
-  } finally {
-    globalThis.indexedDB = oldDatabase;
-    globalThis.structuredClone = oldClone;
   }
 });

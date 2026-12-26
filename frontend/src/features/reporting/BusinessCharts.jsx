@@ -1,13 +1,12 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Icon from 'shared/ui/Icon';
 import { money } from 'shared/lib/formatters';
-import { inPeriod, paymentAmount, recordWindow, recordsByPeriod } from './businessAnalyticsModel';
 import { reportingRanges } from './reportingRepository';
 
 const integer = new Intl.NumberFormat('en-IN');
 const compactMoney = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 });
-const currencyValue = value => money.format(value / 100);
-const currencyTick = value => compactMoney.format(value / 100);
+const currencyValue = value => money.format(value);
+const currencyTick = value => compactMoney.format(value);
 const integerValue = value => integer.format(value);
 
 function StatHeader({ id, title, detail, icon }) {
@@ -21,7 +20,7 @@ function SeriesCard({ id, title, detail, summary, icon, series, tone, empty, cur
   const format = currency ? currencyValue : integerValue;
   return <section className={'panel analytics-mini-card analytics-business-card tone-' + tone} aria-labelledby={id}>
     <StatHeader id={id} title={title} detail={detail} icon={icon} />
-    {series.points.length ? <>
+    {series.total ? <>
       <div className="analytics-business-total"><strong>{format(series.total)}</strong><span>{summary}</span></div>
       <div className="analytics-business-plot">
         <ResponsiveContainer width="100%" height="100%">
@@ -45,24 +44,17 @@ function SeriesCard({ id, title, detail, summary, icon, series, tone, empty, cur
   </section>;
 }
 
-export default function BusinessCharts({ data, period, demo }) {
-  const range = recordWindow(period, demo);
-  const users = Array.isArray(data?.users) ? data.users : [];
-  const transactions = Array.isArray(data?.transactions) ? data.transactions : [];
-  const signups = recordsByPeriod(users, period, range, 'joined');
-  const selectedTransactions = inPeriod(transactions, 'date', range);
-  const paid = recordsByPeriod(selectedTransactions.filter(row => row.state === 'Paid'), period, range, 'date', paymentAmount);
-
+export default function BusinessCharts({ report, period }) {
   return <section className="analytics-section" aria-labelledby="analytics-business">
     <div className="analytics-section-heading">
       <h2 id="analytics-business">Users &amp; revenue</h2>
-      <span>{demo ? 'Demo directory and billing records' : 'Directory and billing records'}</span>
+      <span>{reportingRanges[period].description}</span>
     </div>
     <div className="analytics-business-grid">
       <SeriesCard id="analytics-user-signups" title="New user sign-ups" detail={reportingRanges[period].description}
-        summary="Accounts created" icon="people" series={signups} tone="violet" empty="No new accounts recorded for this period." />
-      <SeriesCard id="analytics-paid-revenue" title="Paid revenue" detail="Paid transactions only; before fees or refunds"
-        summary="Recorded in this period" icon="trend" series={paid} tone="teal" currency empty="No paid amounts recorded for this period." />
+        summary="Accounts created" icon="people" series={report.signups} tone="violet" empty="No new accounts recorded for this period." />
+      <SeriesCard id="analytics-paid-revenue" title="Paid revenue" detail="Razorpay payments including tax; before fees or refunds"
+        summary="Recorded in this period" icon="trend" series={report.revenue} tone="teal" currency empty="No paid amounts recorded for this period." />
     </div>
   </section>;
 }

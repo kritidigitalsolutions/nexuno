@@ -1,12 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { serverLoginEnabled, updateAdminCredentials } from 'features/auth/adminSession';
-import { demoLoginEnabled, readDemoAdminEmail, updateDemoCredentials } from 'features/auth/demoSession';
+import { updateAdmin } from 'features/auth/adminSession';
 import './Preferences.css';
-
-export function profileInitials(name) {
-  return name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || 'BS';
-}
 
 export function ThemeSwitch({ light, onChange }) {
   const transitioning = useRef(false);
@@ -50,79 +45,62 @@ export function ThemeSwitch({ light, onChange }) {
   </button>;
 }
 
-const canChangeSignIn = demoLoginEnabled || serverLoginEnabled;
-const saveSignIn = serverLoginEnabled ? updateAdminCredentials : updateDemoCredentials;
-const signInScope = serverLoginEnabled ? 'A new password signs out your other sessions.'
-  : demoLoginEnabled ? 'Changes apply only to the local demo in this browser.' : 'Admin sign-in is not connected in this environment.';
-
-export function ProfilePage({ adminEmail, onAdminEmailChange } = {}) {
-  const [savedEmail, setSavedEmail] = useState(() => adminEmail || readDemoAdminEmail());
-  const [email, setEmail] = useState(savedEmail);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
+/** The signed-in admin's own name, sign-in email and password. Every change needs the current password. */
+export function ProfilePage({ admin, onAdminChange }) {
+  const saved = { name: admin.name || '', email: admin.email, currentPassword: '', password: '', confirmation: '' };
+  const [values, setValues] = useState(saved);
   const [status, setStatus] = useState(null);
   const [saving, setSaving] = useState(false);
-  const changed = email.trim().toLowerCase() !== savedEmail || !!password || !!confirmation;
-
-  function reset(email = savedEmail) {
-    setEmail(email);
-    setCurrentPassword('');
-    setPassword('');
-    setConfirmation('');
-    setStatus(null);
-  }
+  const changed = values.name.trim() !== saved.name || values.email.trim().toLowerCase() !== saved.email || !!values.password || !!values.confirmation;
+  const field = key => ({ value: values[key], onChange: event => { setStatus(null); setValues(old => ({ ...old, [key]: event.target.value })); } });
 
   async function save(event) {
     event.preventDefault();
     if (saving || !changed) return;
-    if (password !== confirmation) {
+    if (values.password !== values.confirmation) {
       setStatus({ error: true, text: 'The new passwords do not match.' });
       return;
     }
     setSaving(true);
     setStatus(null);
     try {
-      const updatedEmail = await saveSignIn({ email, currentPassword, password });
-      setSavedEmail(updatedEmail);
-      onAdminEmailChange?.(updatedEmail);
-      reset(updatedEmail);
-      setStatus({ text: 'Admin sign-in details saved.' });
+      const updated = await updateAdmin(values);
+      onAdminChange(updated);
+      setValues({ name: updated.name || '', email: updated.email, currentPassword: '', password: '', confirmation: '' });
+      setStatus({ text: 'Profile saved.' });
     } catch (error) {
-      setStatus({ error: true, text: error.message || 'Could not save sign-in details.' });
+      setStatus({ error: true, text: error.message || 'The profile could not be saved.' });
     } finally {
       setSaving(false);
     }
   }
 
   return <>
-    <div className="page-heading"><div><h1>Profile</h1></div></div>
+    <div className="page-heading"><div><h1>Profile</h1><p>Your admin name and sign-in details.</p></div></div>
     <section className="panel preferences-panel profile-access" aria-labelledby="profile-access">
-      <div className="section-header"><div><h2 id="profile-access">Admin sign-in</h2><p>{signInScope}</p></div></div>
-      {canChangeSignIn && <form className="profile-form" onSubmit={save} onChange={() => { if (status) setStatus(null); }}>
+      <div className="section-header"><div><h2 id="profile-access">Admin account</h2><p>A new password signs out your other sessions.</p></div></div>
+      <form className="profile-form" onSubmit={save}>
         <fieldset className="profile-access-fields" disabled={saving}>
-          <label className="upload-control"><span>Admin email</span>
-            <input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required maxLength={254} />
-          </label>
-          <label className="upload-control"><span>Current password</span>
-            <input type="password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" required />
-          </label>
+          <div className="profile-password-row">
+            <label className="upload-control"><span>Name</span><input type="text" {...field('name')} autoComplete="name" required maxLength={80} /></label>
+            <label className="upload-control"><span>Admin email</span><input type="email" {...field('email')} autoComplete="username" required maxLength={254} /></label>
+          </div>
           <div className="profile-password-row">
             <label className="upload-control"><span>New password</span>
-              <input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} aria-describedby="profile-password-hint" />
-            </label>
+              <input type="password" {...field('password')} autoComplete="new-password" minLength={8} maxLength={256} aria-describedby="profile-password-hint" /></label>
             <label className="upload-control"><span>Confirm new password</span>
-              <input type="password" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="new-password" required={!!password} maxLength={256} />
-            </label>
+              <input type="password" {...field('confirmation')} autoComplete="new-password" required={!!values.password} maxLength={256} /></label>
           </div>
           <p id="profile-password-hint">At least 8 characters. Leave blank to keep your current password.</p>
+          <label className="upload-control"><span>Current password</span>
+            <input type="password" {...field('currentPassword')} autoComplete="current-password" required /></label>
         </fieldset>
         {status && <p className={status.error ? 'editor-feedback' : 'profile-access-success'} role={status.error ? 'alert' : 'status'}>{status.text}</p>}
         <div className="profile-form-footer">
-          <button className="button secondary" type="button" disabled={saving || (!changed && !currentPassword)} onClick={() => reset()}>Reset changes</button>
-          <button className="button primary" type="submit" disabled={saving || !changed}>{saving ? 'Saving...' : 'Save sign-in details'}</button>
+          <button className="button secondary" type="button" disabled={saving || (!changed && !values.currentPassword)} onClick={() => { setValues(saved); setStatus(null); }}>Reset changes</button>
+          <button className="button primary" type="submit" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save profile'}</button>
         </div>
-      </form>}
+      </form>
     </section>
   </>;
 }

@@ -1,4 +1,4 @@
-import { viewerOf } from '../auth/httpAuth.js';
+import { readParentalPin, viewerOf } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { objectId, ok, okMessage, plan, planOrNull, subscription, subscriptionOrNull } from '../docs/catalogSchemas.js';
 import { AGE_RATINGS } from '../models/Content.js';
@@ -21,6 +21,7 @@ export function createAppAccountRoutes({
   subscriptionService,
   notificationService,
   preferencesService,
+  profileService,
   guards,
   requireDatabase,
 }) {
@@ -365,13 +366,13 @@ export function createAppAccountRoutes({
             description: `${description} Send only the fields that changed.`,
             security,
             body: { type: 'object', properties },
-            response: { 200: preferences, ...errors(400, 401, 403) },
+            response: { 200: preferences, ...errors(400, 401, 403, 429) },
           },
         },
         async request => ({
           success: true,
           message: 'Your preferences have been saved.',
-          data: await save(userId(request), request.body),
+          data: await save(userId(request), request.body, request),
         })
       );
 
@@ -415,7 +416,7 @@ export function createAppAccountRoutes({
     savePreferences(
       '/preferences/parental',
       'Parental Controls',
-      'Parental Controls switch and allowed content rating, for the whole account. With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`). `pinSet`, `requirePinForMature` and `kidsProfileLock` in the response are always false: the parental PIN was removed.',
+      'Parental Controls, for the whole account. With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`).\n\n"Set PIN for Kids & Teens": send `enabled: true`, `kidsProfileLock: true` and a 4-digit `pin`. Going from a Kids or Teen profile to an Adult one then needs the PIN. The PIN is never returned; `pinSet` says there is one. The lock works only with `enabled` on, and needs a PIN (`400 PARENTAL_PIN_NOT_SET`).\n\nWhile the lock is on, a Kids or Teen profile must send the current PIN in the `X-Parental-Pin` header to change anything here: `403 PARENTAL_PIN_REQUIRED` / `PARENTAL_PIN_INVALID`, `429 PARENTAL_PIN_LOCKED`. An Adult profile can set a new PIN without the old one.',
       {
         enabled: bool,
         allowedRating: {
@@ -424,8 +425,79 @@ export function createAppAccountRoutes({
           description: `${AGE_RATINGS.join(' | ')}. The app's labels also work: "All Ages", "All" and "Kids" are saved as U, "A - Adults" as A. The response has the saved rating.`,
           examples: ['U/A 13+'],
         },
+        kidsProfileLock: bool,
+        pin: { type: 'string', maxLength: 20, description: 'New parental PIN, 4 digits (`400 INVALID_PIN_FORMAT`). Leave it out to keep the saved one.', examples: ['1234'] },
       },
-      (id, body) => preferencesService.updateParental(id, body)
+      async (id, body, request) => {
+        await profileService.assertUnlocked(request.auth, readParentalPin(request));
+        return preferencesService.updateParental(id, body);
+      }
+    );
+
+    fastify.post(
+      '/preferences/parental/forgot-pin',
+      {
+        schema: {
+          tags: SETTINGS,
+          summary: 'Forgot PIN: send the code',
+          description:
+            'Sends a 4-digit code to the mobile number or email of the account. No PIN is needed, so it works from a Kids or Teen profile. Without `channel` it goes to the mobile number when there is one. `channels` in the answer lists what else can be used, for a "Send to email instead" link.\n\nCall again to resend (after 30 seconds, else `429 OTP_RESEND_TOO_SOON`). The code is valid for 5 minutes. Then call Reset PIN.\n\nErrors: `400 PARENTAL_PIN_NOT_SET` (no PIN to reset), `400 OTP_CHANNEL_UNAVAILABLE`, `429 OTP_TOO_MANY_ATTEMPTS`, `503 OTP_DELIVERY_FAILED`.',
+          security,
+          body: {
+            type: ['object', 'null'],
+            properties: { channel: { type: 'string', enum: ['mobile', 'email'], description: 'Optional' } },
+          },
+          response: {
+            200: ok({
+              type: 'object',
+              properties: {
+                channel: { type: 'string', enum: ['mobile', 'email'] },
+                destination: { type: 'string', description: 'Partly hidden', examples: ['+91 ******3210'] },
+                channels: { type: 'array', items: { type: 'string', enum: ['mobile', 'email'] } },
+                otpLength: { type: 'integer', examples: [4] },
+                expiresInSeconds: { type: 'integer', examples: [300] },
+                resendAfterSeconds: { type: 'integer', examples: [30] },
+                devOtp: { type: 'string', description: 'Development only' },
+              },
+            }),
+            ...errors(400, 401, 403, 429, 503),
+          },
+        },
+      },
+      async request => {
+        const data = await accountService.forgotPin(userId(request), { channel: request.body?.channel });
+        return { success: true, message: `We sent a code to ${data.destination}.`, data };
+      }
+    );
+
+    fastify.post(
+      '/preferences/parental/reset-pin',
+      {
+        schema: {
+          tags: SETTINGS,
+          summary: 'Forgot PIN: set the new PIN',
+          description:
+            'The code from Forgot PIN and the new 4-digit PIN. The old PIN stops working at once and a lock after wrong tries ends. Other Parental Controls stay as they are, and the active profile does not change.\n\nErrors: `400 INVALID_PIN_FORMAT` (does not use up a try), `400 OTP_INVALID` (`details.attemptsRemaining`), `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `429 OTP_TOO_MANY_ATTEMPTS`.',
+          security,
+          body: {
+            type: 'object',
+            required: ['otp', 'pin'],
+            properties: {
+              otp: { type: 'string', minLength: 4, maxLength: 4, examples: ['4821'] },
+              pin: { type: 'string', maxLength: 20, description: 'New PIN, 4 digits', examples: ['5678'] },
+            },
+          },
+          response: {
+            200: ok({ type: 'object', properties: { pinConfigured: bool, kidsProfileLock: bool } }),
+            ...errors(400, 401, 403, 404, 429),
+          },
+        },
+      },
+      async request => ({
+        success: true,
+        message: 'Your Parental PIN has been changed.',
+        data: await accountService.resetPin(userId(request), request.body),
+      })
     );
 
     savePreferences(

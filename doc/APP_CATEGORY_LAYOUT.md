@@ -1,16 +1,10 @@
 # App category layout
 
-The Categories page controls the intended order, visibility, and content of app categories. In the localhost demo, category settings persist in the browser and the published title counts use the same catalog. This is not a publication to the live app.
+The Studio Panel page **Categories** controls the tabs and rows of the app's home. It is stored in the backend, and the app gets it with `GET /api/app/content` and `GET /api/app/categories`. The app does not sort or filter anything itself.
 
-## Catalog behavior
+- Categories come in ascending `order`: position 1 first. A category that is not `Visible` is left out.
+- A category shows its pinned titles first (`curatedTitleIds`, in that order), then the other titles filed under it, by app priority and then the newest first. A pinned title does not have to be filed under the category, and can be pinned in several.
+- Only `Published` titles, and `Scheduled` ones whose time has come, are shown, and only those allowed for the active profile's age rating.
+- Deleting a category keeps its titles; they are then without a category.
 
-- Sort categories by ascending `order` (1 first). Omit categories whose `state` is not `Visible`.
-- `contentMode: "automatic"` uses titles with a matching primary `categoryId`. Legacy records without a mode are automatic.
-- `contentMode: "manual"` uses the ordered `titleIds` list. This does not change a title's primary category and allows the same title in several app categories.
-- Show only `Published` titles. Ignore duplicate and missing IDs.
-
-## Production integration
-
-This checkout does not include the consumer app or protected category/catalog routes in the bundled backend. Until those are connected, edits are local only.
-
-An authenticated admin API should persist the existing category CRUD fields plus `contentMode` and `titleIds`. The admin client sends `PUT /admin/categories/order` with `{ "categoryIds": ["…"] }`. The API should validate the complete list, reject stale or duplicate IDs, atomically write contiguous ranks, and return the complete saved category records. The consumer app should read the saved layout from its catalog service and apply the visibility and publishing rules above. Do not expose draft records through public reads.
+Admin API (admin session): `GET|POST /api/admin/categories`, `PATCH|DELETE /api/admin/categories/:id`, and `PUT /api/admin/categories/order` with `{ "categoryIds": ["…"] }`, which needs the ids of all categories and answers with the saved list.

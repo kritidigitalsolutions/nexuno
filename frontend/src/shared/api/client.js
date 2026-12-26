@@ -1,14 +1,13 @@
-const baseUrl = (process.env.REACT_APP_API_BASE_URL || '').trim().replace(/\/+$/, '');
-export const isDemo = !baseUrl;
+const configured = (process.env.REACT_APP_STUDIO_API_URL || '').trim() || (process.env.REACT_APP_API_BASE_URL || '').trim();
+// The session cookie is SameSite=Lax: in development the backend must be reached on the panel's own host name.
+const developmentUrl = () => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined'
+  ? `http://${window.location.hostname}:8080/api` : '';
 
-const localHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 /**
- * Backend for features that already use the live API while the rest of the Studio runs as the
- * local demo (Avatars). REACT_APP_STUDIO_API_URL, else REACT_APP_API_BASE_URL, else the local
- * backend during development on localhost.
+ * Address of the Nexuno backend: REACT_APP_STUDIO_API_URL, else REACT_APP_API_BASE_URL, else port 8080
+ * of this computer during development. Empty only in a production build made without an address.
  */
-export const studioApiUrl = ((process.env.REACT_APP_STUDIO_API_URL || '').trim() || baseUrl
-  || (process.env.NODE_ENV !== 'production' && localHost ? 'http://localhost:8080/api' : '')).replace(/\/+$/, '');
+export const apiUrl = (configured || developmentUrl()).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   constructor(message, status, code) {
@@ -19,38 +18,44 @@ export class ApiError extends Error {
   }
 }
 
-/** Paths are relative to REACT_APP_API_BASE_URL. The API uses a cookie session. */
-export function request(path, options) {
-  return requestFrom(baseUrl, path, options);
+let sessionEnded = () => {};
+
+/** Calls `handler` when the backend answers that no admin is signed in. Returns the unsubscribe function. */
+export function onSessionEnd(handler) {
+  sessionEnded = handler;
+  return () => { if (sessionEnded === handler) sessionEnded = () => {}; };
 }
 
-/** Same as request, against another API base URL. */
-export async function requestFrom(base, path, { body, headers, ...options } = {}) {
-  const isForm = body instanceof FormData;
+/**
+ * Calls the backend with the admin session cookie and returns the `data` of its `{ success, data }`
+ * answer. `path` is relative to the API address. A File or Blob body is sent as it is.
+ */
+export async function request(path, { body, headers, ...options } = {}) {
+  if (!apiUrl) throw new ApiError('The backend address is not set. Build the panel with REACT_APP_STUDIO_API_URL.');
+  const isFile = body instanceof Blob;
   const requestHeaders = new Headers(headers);
   requestHeaders.set('Accept', 'application/json');
-  if (body !== undefined && !isForm) requestHeaders.set('Content-Type', 'application/json');
+  if (body !== undefined) requestHeaders.set('Content-Type', isFile ? body.type || 'application/octet-stream' : 'application/json');
 
   let response;
   try {
-    response = await fetch(`${base}${path}`, {
+    response = await fetch(apiUrl + path, {
       ...options,
       credentials: 'include',
       headers: requestHeaders,
-      body: body === undefined || isForm ? body : JSON.stringify(body),
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new ApiError('The backend is unreachable. Check the API URL and connection.');
-  }
-  const data = (response.headers.get('content-type') || '').includes('json')
-    ? await response.json().catch(() => null)
-    : null;
-  if (!response.ok) {
-    const message = typeof data?.message === 'string' ? data.message : `The server returned HTTP ${response.status}.`;
-    throw new ApiError(message, response.status, data?.code);
+    throw new ApiError(`The backend is unreachable at ${apiUrl}. Check that it is running and try again.`);
   }
   if (response.status === 204) return undefined;
-  if (data === null) throw new ApiError('The backend did not return valid JSON.', response.status);
-  return data;
+  const answer = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && answer?.code === 'ADMIN_AUTH_REQUIRED') sessionEnded();
+    throw new ApiError(typeof answer?.message === 'string' ? answer.message : `The server returned HTTP ${response.status}.`,
+      response.status, answer?.code);
+  }
+  if (!answer || typeof answer !== 'object') throw new ApiError('The backend did not return valid JSON.', response.status);
+  return answer.data;
 }

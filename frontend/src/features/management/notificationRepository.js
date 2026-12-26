@@ -1,4 +1,4 @@
-import { callBackend } from './studioBackend';
+import { request } from 'shared/api/client';
 
 /**
  * Push notifications are saved on the Nexuno backend. Publishing one (state Published) lists it in
@@ -6,9 +6,9 @@ import { callBackend } from './studioBackend';
  */
 export async function loadPushNotifications(signal) {
   const [notifications, status, titles] = await Promise.all([
-    callBackend('/admin/notifications', { signal }),
-    callBackend('/admin/push/status', { signal }),
-    callBackend('/admin/titles', { signal }),
+    request('/admin/notifications', { signal }),
+    request('/admin/push/status', { signal }),
+    request('/admin/titles', { signal }),
   ]);
   if (!Array.isArray(notifications)) throw new Error('The backend returned an unexpected notification response.');
   return { notifications, configured: Boolean(status?.configured), titles: Array.isArray(titles) ? titles : [] };
@@ -25,15 +25,18 @@ export function saveNotification(values) {
     contentId: values.contentId || null,
   };
   if (!body.name || !body.message) return Promise.reject(new Error('Enter a title and a message.'));
-  return callBackend(values.id ? `/admin/notifications/${encodeURIComponent(values.id)}` : '/admin/notifications', {
+  return request(values.id ? `/admin/notifications/${encodeURIComponent(values.id)}` : '/admin/notifications', {
     method: values.id ? 'PATCH' : 'POST',
     body,
   });
 }
 
+/** Shows a notification in the app (the first time also as a push), or hides it (`Draft`). */
+export const setNotificationState = (id, state) => request(`/admin/notifications/${encodeURIComponent(id)}`, { method: 'PATCH', body: { state } });
+
 /** Sends a published notification's push again. */
-export const resendPush = id => callBackend(`/admin/notifications/${encodeURIComponent(id)}/push`, { method: 'POST' });
-export const deleteNotification = id => callBackend(`/admin/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const resendPush = id => request(`/admin/notifications/${encodeURIComponent(id)}/push`, { method: 'POST' });
+export const deleteNotification = id => request(`/admin/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 /** Short text for the outcome of the last push (`push` on an admin notification). */
 export function pushOutcome(row) {

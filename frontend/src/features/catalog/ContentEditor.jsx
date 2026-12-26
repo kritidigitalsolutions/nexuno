@@ -4,8 +4,7 @@ import Icon from 'shared/ui/Icon';
 
 import { AssetField } from './components/AssetField';
 import { MediaPreview } from './components/AssetPreview';
-import { catalogFromBackend } from './catalogRepository';
-import { initialContent, languages, maxPriority, priorityValue, releaseIssues, statuses, types, validateContent } from './catalogModel';
+import { accessTiers, ageRatings, initialContent, languages, maxPriority, priorityValue, releaseIssues, statuses, types, validateContent } from './catalogModel';
 import './ContentEditor.css';
 
 const sections = ['Details', 'Video & audio', 'Artwork', 'Distribution'];
@@ -134,10 +133,9 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
         ...content, status, name: content.name.trim(), genre: content.genre.trim(), synopsis: content.synopsis.trim(),
         priority: priorityValue(content.priority),
         publishAt: Number.isFinite(scheduled.getTime()) ? scheduled.toISOString() : '',
-        id: title?.id || crypto.randomUUID(), date: new Date().toISOString().slice(0, 10),
       });
     } catch (error) {
-      setFeedback(error.code === 'CONTENT_CONFLICT' || catalogFromBackend ? error.message : 'The title could not be saved. Check available browser storage and try again.');
+      setFeedback(error.message || 'The title could not be saved.');
       savingRef.current = false;
       setSaving(false);
     }
@@ -199,7 +197,7 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
                 .sort((first, second) => first.order - second.order)
                 .map(category => [category.id, category.state === 'Hidden' ? `${category.name} (hidden)` : category.name])] })}
               {field('language', 'Primary language', { options: languages })}
-              {field('rating', 'Age rating', { options: [['', 'Choose a rating'], 'U', 'U/A 7+', 'U/A 13+', 'U/A 16+', 'A'] })}
+              {field('rating', 'Age rating', { options: [['', 'Choose a rating'], ...ageRatings] })}
               {field('releaseDate', 'Original release date', { type: 'date' })}
               {content.type !== 'Series' && field('runtime', 'Runtime (minutes)', { type: 'number', min: 1, max: 10000, step: 1 })}
               {field('synopsis', 'Synopsis', { type: 'textarea', wide: true, maxLength: 2000 })}
@@ -263,14 +261,13 @@ function ContentEditor({ title, initialSection = sections[0], onSave, onClose, e
             <p className="editor-intro">Set the access tier and publishing status.</p>
             <div className="upload-fields">
               {field('status', 'Publishing status', { options: statuses })}
-              {field('access', 'Access tier', { options: ['Subscription', 'Free', 'Rental'] })}
+              {field('access', 'Access tier', { options: accessTiers })}
               <Field label="App priority" type="number" min={1} max={maxPriority} step={1} inputMode="numeric" placeholder="No priority"
                 value={content.priority ?? ''} onChange={value => update(current => ({ ...current, priority: value }))}
                 hint="1 is shown first in the app (Trending, category rows, browse). Leave empty for no priority." />
               {content.status === 'Scheduled' && field('publishAt', 'Scheduled date and time', { type: 'datetime-local', wide: true, hint: 'Uses this device’s local time zone.' })}
               <label className="upload-check wide-field"><input type="checkbox" checked={content.featured} onChange={event => update(current => ({ ...current, featured: event.target.checked }))} /> Feature in the catalog</label>
             </div>
-            {!catalogFromBackend && <p className="editor-note">Publishing status, access rules, and scheduling are stored as demo catalog metadata.</p>}
           </>}
           </fieldset>
           <div className="editor-actions">

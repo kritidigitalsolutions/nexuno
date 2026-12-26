@@ -1,67 +1,60 @@
-import { useEffect, useState } from 'react';
-import { useDraft, Header, Segments, RecordForm, PanelHead, RecordTable, Field, StateBadge, stateColumn } from '../components/AdminUi';
-import { dateLabel, today } from 'shared/lib/formatters';
+import { useState } from 'react';
+import { Header, PanelHead, RecordForm, Segments } from '../components/AdminUi';
+import { BackendAccess, useBackendRecords } from '../components/BackendAccess';
+import { loadCompany, saveCompany } from '../managementRepository';
+import AppPages from './AppPages';
 
-const companies = [
+const fields = [
   ['name', 'Display name', 'text', true], ['legalName', 'Legal company name', 'text', true],
-  ['email', 'Support email', 'email', true], ['phone', 'Support phone', 'tel'],
-  ['website', 'Website', 'url'], ['address', 'Registered address', 'textarea'],
-  ['summary', 'Company summary', 'textarea', true],
+  ['email', 'Support email', 'email', true, { help: 'Also shown in Help & Support of the app.' }], ['phone', 'Support phone', 'tel'],
+  ['website', 'Website', 'url'], ['address', 'Registered address', 'textarea', false, { rows: 3, maxLength: 600 }],
+  ['summary', 'Company summary', 'textarea', true, { maxLength: 2000 }],
 ];
-export default function CompanyInfo({ data, commit, legalOnly = false }) {
-  const [section, setSection] = useState('Company profile');
-  const editor = useDraft();
-  const [profile, setProfile] = useState(data.company);
+
+function CompanyProfile({ company, onSave }) {
+  const [profile, setProfile] = useState(company);
   const [error, setError] = useState('');
-  const [previewId, setPreviewId] = useState(legalOnly ? 'privacy' : 'about');
-  const visiblePages = legalOnly ? data.pages.filter(page => page.id !== 'about' && !/^about(?:\s|$)/i.test(page.name)) : data.pages;
-  useEffect(() => { setProfile(data.company); }, [data.company]);
-  const preview = editor.draft || visiblePages.find(page => page.id === previewId) || visiblePages[0];
-  const fields = [
-    ['name', 'Page title', 'text', true], ['state', 'Visibility', ['Draft', 'Published'], true],
-    ['body', 'Page content', 'textarea', false, { rows: 12, placeholder: 'Paste the company-approved copy here.' }],
-  ];
-  async function savePage(draft) {
-    if (!draft.name.trim() || (draft.state === 'Published' && !draft.body.trim())) {
-      setError('Enter a page title and add the approved copy before publishing.');
+
+  /** Puts the website's own details into the form; nothing is saved until the admin saves. */
+  async function fillFromWebsite() {
+    const { default: site } = await import('../data/siteContent.json');
+    setProfile(old => ({ ...old, ...Object.fromEntries(Object.entries(site.company).filter(([, value]) => value)) }));
+  }
+  async function save(values) {
+    if (!values.name.trim() || !values.legalName.trim() || !values.summary.trim()) {
+      setError('Enter the display name, legal name, and company summary.');
       return;
     }
-    if (await commit('pages', { ...draft, name: draft.name.trim(), updated: today() })) { setPreviewId(draft.id); editor.close(); setError(''); }
+    await onSave(values);
   }
-  async function saveProfile(values) {
-    const name = values.name.trim();
-    const legalName = values.legalName.trim();
-    if (!name || !legalName || !values.summary.trim()) { setError('Enter the display name, legal name, and company summary.'); return; }
-    if (await commit('company', { ...values, name, legalName })) setError('');
-  }
-  return <>
-    <Header title={legalOnly ? 'Legal Policies' : 'Company Info'} description={legalOnly
-      ? 'Review and update approved terms, privacy, subscription, and refund policies.'
-      : 'Edit the company profile and information pages in the app.'} />
-    {!legalOnly && <Segments label="Company information sections" options={['Company profile', 'App pages']} value={section}
-      onChange={value => { setSection(value); setError(''); }} />}
-    {error && !editor.draft && <p className="editor-feedback" role="alert">{error}</p>}
-    {!legalOnly && section === 'Company profile' ? <div className="op-split">
-      <RecordForm title="Edit company profile" values={profile} fields={companies} onChange={(key, value) => setProfile(old => ({ ...old, [key]: value }))} onSubmit={saveProfile} />
-      <section className="panel op-section op-app-preview">
-        <PanelHead title="App profile preview" description="Company details shown on informational and support pages." />
-        <div className="op-profile"><h3>{profile.name || 'Company name'}</h3><p>{profile.summary}</p>
-          <dl><dt>Legal entity</dt><dd>{profile.legalName || '—'}</dd><dt>Support email</dt><dd>{profile.email || '—'}</dd>
-            {profile.website && <><dt>Website</dt><dd>{profile.website}</dd></>}</dl></div>
-      </section>
-    </div> : <div className="op-split">
-      <div>
-        {editor.draft && <RecordForm title="Edit app page" fields={fields} values={editor.draft} onChange={editor.change}
-          onClose={() => { editor.close(); setError(''); }} error={error} onSubmit={savePage} />}
-        <RecordTable title={legalOnly ? 'Policy documents' : 'App information pages'} rows={visiblePages} columns={[['Page', row => <strong>{row.name}</strong>], stateColumn, ['Last edited', row => dateLabel(row.updated)]]}
-          onEdit={row => { setError(''); setPreviewId(row.id); editor.open(row); }} />
-      </div>
-      <section className="panel op-section op-app-preview">
-        <PanelHead title="App page preview" />
-        {visiblePages.length > 0 && <Field label="Page to preview" type={visiblePages.map(page => [page.id, page.name])} value={preview?.id} onChange={value => { editor.close(); setError(''); setPreviewId(value); }} />}
-        {preview && <article className="op-notice"><div className="section-header"><h3>{preview.name}</h3><StateBadge state={preview.state} /></div>
-          <p className="op-app-copy">{preview.body || 'No copy yet. Add the approved text in the editor.'}</p></article>}
-      </section>
-    </div>}
-  </>;
+  return <div className="op-split">
+    <RecordForm title="Edit company profile" values={profile} fields={fields} error={error} onSubmit={save}
+      onChange={(key, value) => { setError(''); setProfile(old => ({ ...old, [key]: value })); }} submitText="Save profile">
+      <button type="button" className="button secondary op-start" onClick={fillFromWebsite}>Use the website's details</button>
+    </RecordForm>
+    <section className="panel op-section op-app-preview">
+      <PanelHead title="App profile preview" description="Company details shown on informational and support pages." />
+      <div className="op-profile"><h3>{profile.name || 'Company name'}</h3><p>{profile.summary}</p>
+        <dl>{[['Legal entity', profile.legalName], ['Support email', profile.email], ['Phone', profile.phone], ['Website', profile.website], ['Address', profile.address]]
+          .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl></div>
+    </section>
+  </div>;
 }
+
+/** Company Info (profile and `info` pages) and Legal Policies (`legal` pages with Terms & Conditions). */
+export default function CompanyInfo({ page, run }) {
+  const [section, setSection] = useState('Company profile');
+  const company = useBackendRecords(loadCompany, {});
+  if (page === 'Legal Policies') return <AppPages title="Legal Policies" group="legal" run={run}
+    description="Terms, privacy, refund and other policies the app shows." />;
+  return section === 'Company profile' ? <>
+    <Header title="Company Info" description="The company profile and information pages of the app." />
+    <Sections value={section} onChange={setSection} />
+    {company.ready ? <CompanyProfile company={company.data} onSave={values => run(async () => company.setData(await saveCompany(values)), 'Company profile saved.')} />
+      : <BackendAccess backend={company} label="the company profile" />}
+  </> : <AppPages title="Company Info" group="info" run={run} description="The company profile and information pages of the app.">
+    <Sections value={section} onChange={setSection} />
+  </AppPages>;
+}
+
+const Sections = ({ value, onChange }) => <Segments label="Company information sections" options={['Company profile', 'App pages']} value={value} onChange={onChange} />;

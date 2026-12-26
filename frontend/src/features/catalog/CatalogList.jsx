@@ -3,25 +3,13 @@ import { SummaryCard, SummaryGrid } from 'shared/ui/SummaryCard';
 import './Catalog.css';
 import { useEffect, useState } from 'react';
 import Icon from 'shared/ui/Icon';
-import { StatusBadge } from 'shared/ui/Badge';
+import { Badge, StatusBadge } from 'shared/ui/Badge';
 import { byPriority, statuses, types } from './catalogModel';
-import { MediaPreview } from './components/AssetPreview';
+import ConfirmDialog from 'features/management/components/ConfirmDialog';
 import ContentTable from './components/ContentTable';
-import TitleActionDialog from './components/TitleActionDialog';
 import PriorityDialog from './components/PriorityDialog';
-
-function titleSources(title) {
-  if (!title) return [];
-  const episodeSources = title.type === 'Series'
-    ? (title.episodes || []).filter(episode => episode.video).map(episode => [episode.id, `S${episode.season} E${episode.number} · ${episode.name || 'Episode'}`, episode.video])
-    : [];
-  return [
-    ...episodeSources,
-    title.assets?.main && ['main', 'Main video', title.assets.main],
-    title.assets?.trailer && ['trailer', 'Trailer', title.assets.trailer],
-    title.assets?.preview && ['preview', 'Preview clip', title.assets.preview],
-  ].filter(Boolean);
-}
+import TitleDetails from './components/TitleDetails';
+import TitlePlayer from './components/TitlePlayer';
 
 function CatalogSummary({ titles, activeStatus, onChoose }) {
   const counts = titles.reduce((totals, title) => {
@@ -44,11 +32,11 @@ function CatalogSummary({ titles, activeStatus, onChoose }) {
 
 export default function CatalogList({
   recent, titles, categories, filter, setFilter, typeFilter = 'All types', setTypeFilter,
-  categoryFilter = 'All categories', setCategoryFilter, query, setQuery, onBrowse, onEdit, onDelete, onSetPriority,
+  categoryFilter = 'All categories', setCategoryFilter, query, setQuery, onBrowse, onEdit, onDelete, onPublish, onSetPriority,
 }) {
   const [previewTitle, setPreviewTitle] = useState(null);
   const [titleAction, setTitleAction] = useState(null);
-  const [previewSource, setPreviewSource] = useState('');
+  const [issue, setIssue] = useState('');
   const [sort, setSort] = useState('newest');
 
   useEffect(() => {
@@ -80,12 +68,18 @@ export default function CatalogList({
     return (sort === 'oldest' ? firstDate - secondDate : secondDate - firstDate) || byName;
   });
   const hasFilters = Boolean(query.trim()) || filter !== 'All statuses' || typeFilter !== 'All types' || categoryFilter !== 'All categories';
-  const sources = titleSources(previewTitle);
-  const activeSource = sources.find(([id]) => id === previewSource) || sources[0];
+  // The action keeps the id only: the title itself may change while the dialog is open.
+  const actionTitle = titleAction && titles.find(title => title.id === titleAction.id);
+  const open = kind => title => { setIssue(''); setTitleAction({ kind, id: title.id }); };
+  const closeAction = () => setTitleAction(null);
 
-  function openPreview(title) {
-    setPreviewTitle(title);
-    setPreviewSource('');
+  async function publish(title, status) {
+    setIssue('');
+    try {
+      await onPublish(title, status);
+    } catch (error) {
+      setIssue(`${title.name} is ${status === 'Published' ? 'not published' : 'still in the app'}: ${error.message}`);
+    }
   }
 
   function resetFilters(status = 'All statuses') {
@@ -99,6 +93,7 @@ export default function CatalogList({
 
   return <>
     {!recent && <CatalogSummary titles={titles} activeStatus={hasFilters && filter === 'All statuses' ? null : filter} onChoose={resetFilters} />}
+    {issue && <p className="editor-feedback" role="alert">{issue}</p>}
     <section className={recent ? 'panel catalog' : 'panel catalog catalog-library'} aria-label={recent ? undefined : 'Catalog titles'}>
       {recent && <div className="section-header">
         <div><h2>Recently updated</h2><p>The latest changes to your catalog</p></div>
@@ -133,18 +128,21 @@ export default function CatalogList({
         titles={recent ? titles.slice(0, 4) : sortedTitles}
         categories={categories}
         onEdit={onEdit}
-        onPreview={openPreview}
-        onView={recent ? undefined : title => setTitleAction({ kind: 'view', title })}
-        onDelete={recent || !onDelete ? undefined : title => setTitleAction({ kind: 'delete', title })}
-        onPriority={recent || !onSetPriority ? undefined : title => setTitleAction({ kind: 'priority', title })}
+        onPreview={setPreviewTitle}
+        onView={open('view')}
+        onDelete={recent ? undefined : open('delete')}
+        onPublish={recent ? undefined : publish}
+        onPriority={recent ? undefined : open('priority')}
         compact={!recent} emptyMessage={recent || hasFilters ? undefined : 'No titles in your catalog yet.'}
       />
     </section>
 
-    {titleAction?.kind === 'priority' && <PriorityDialog title={titleAction.title} titles={titles} onSave={onSetPriority}
-      onClose={() => setTitleAction(null)} />}
-    {titleAction && titleAction.kind !== 'priority' && <TitleActionDialog {...titleAction} categories={categories} onEdit={onEdit} onDelete={onDelete}
-      onClose={() => setTitleAction(null)} />}
+    {actionTitle && titleAction.kind === 'priority' && <PriorityDialog title={actionTitle} titles={titles} onSave={onSetPriority} onClose={closeAction} />}
+    {actionTitle && titleAction.kind === 'view' && <TitleDetails title={actionTitle} category={categories.find(category => category.id === actionTitle.categoryId)?.name}
+      onEdit={() => { closeAction(); onEdit(actionTitle); }} onClose={closeAction} />}
+    {actionTitle && titleAction.kind === 'delete' && <ConfirmDialog title="Delete title?" name={actionTitle.name} detail={actionTitle.type} confirmText="Delete title"
+      onConfirm={() => onDelete(actionTitle)} onClose={closeAction}>
+      The title, its episodes and its place in viewers’ lists and history are removed for good. To keep it, hide it from the app instead.</ConfirmDialog>}
 
     {previewTitle && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setPreviewTitle(null); }}>
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-preview-heading">
@@ -155,14 +153,11 @@ export default function CatalogList({
           </div>
           <button type="button" className="icon-button" aria-label="Close preview" onClick={() => setPreviewTitle(null)}><Icon name="close" /></button>
         </div>
-        {sources.length > 1 && <div className="preview-tabs" role="group" aria-label="Video sources">
-          {sources.map(([id, label]) => <button key={id} type="button" className="choice-button" aria-pressed={activeSource?.[0] === id} onClick={() => setPreviewSource(id)}>{label}</button>)}
-        </div>}
-        <MediaPreview asset={activeSource?.[2]} tracks={previewTitle.subtitles || []} title={`${previewTitle.name} preview`} />
+        <TitlePlayer title={previewTitle} />
         {previewTitle.synopsis && <p className="preview-synopsis">{previewTitle.synopsis}</p>}
         <div className="modal-meta">
           <StatusBadge status={previewTitle.status} />
-          {previewTitle.access && <span className="demo-tag">{previewTitle.access}</span>}
+          {previewTitle.access && <Badge>{previewTitle.access}</Badge>}
         </div>
         <div className="modal-footer">
           <button type="button" className="button secondary" onClick={() => setPreviewTitle(null)}>Close</button>

@@ -70,6 +70,23 @@ export function createMongoAuthStore({
           ).lean()
         )
       ),
+    /**
+     * Counts a parental PIN try before the PIN is compared, so parallel requests cannot get extra
+     * tries. A lock that has ended starts a new count. Null = none left.
+     */
+    takePinAttempt: async (id, max, at) =>
+      withId(
+        (await UserModel.findOneAndUpdate(
+          { _id: id, parentalPinLockedUntil: { $lte: at } },
+          { $set: { parentalPinAttempts: 1, parentalPinLockedUntil: null } },
+          { new: true }
+        ).lean()) ??
+          (await UserModel.findOneAndUpdate(
+            { _id: id, parentalPinAttempts: { $lt: max } },
+            { $inc: { parentalPinAttempts: 1 } },
+            { new: true }
+          ).lean())
+      ),
 
     createOtp: async payload => withId((await OtpModel.create(payload)).toObject()),
     /** Newest unused OTP for this mobile/email and purpose. */
@@ -193,6 +210,14 @@ export function createMemoryAuthStore({ filePath, now = () => Date.now() } = {})
       copy(state.users.find(item => item.countryCode === countryCode && item.mobile === mobile)),
     createUser: async payload => insert(state.users, userKeys, payload),
     updateUser: async (id, patch, unset = []) => update(state.users, userKeys, id, patch, unset),
+    takePinAttempt: async (id, max, at) => {
+      const user = state.users.find(item => item.id === id);
+      const { parentalPinAttempts: attempts = 0, parentalPinLockedUntil: lockedUntil } = user ?? {};
+      if (lockedUntil && new Date(lockedUntil) <= at) {
+        return update(state.users, userKeys, id, { parentalPinAttempts: 1, parentalPinLockedUntil: null });
+      }
+      return attempts < max ? update(state.users, userKeys, id, { parentalPinAttempts: attempts + 1 }) : null;
+    },
     deleteUser: async id => {
       state.users = state.users.filter(item => item.id !== id);
       persist();

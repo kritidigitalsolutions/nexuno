@@ -2,13 +2,11 @@
 .notification-table td { padding-block: 4px; vertical-align: middle; }
 .notification-event { display: grid; gap: 2px; min-width: 0; }
 .notification-event small { color: var(--muted); font-size: .78rem; line-height: 1.25; }
+.notification-unread::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 50%; background: var(--accent-text); vertical-align: middle; }
+.notification-account-cell .op-person { min-width: 0; }
 .notification-date-cell { white-space: nowrap; }
 .notification-type-cell { white-space: nowrap; }
 .notification-table .notification-mobile { display: none; }
-.notification-facts { display: grid; margin: 0; min-width: 0; }
-.notification-facts > div { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-.notification-facts dt { font-size: .8rem; color: var(--subtle); }
-.notification-facts dd { margin: 0; overflow-wrap: anywhere; }
 .push-tabs { margin-bottom: 16px; }
 .push-control { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .push-control .op-form { border-top: 1px solid var(--border); }

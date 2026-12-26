@@ -1,5 +1,7 @@
 import { loadConfig } from './config/env.js';
 import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
+import { runOnce } from './models/AppConfig.js';
+import { backfillWatchTime } from './models/WatchTime.js';
 import { seedAppSupportData } from './seeds/seed.js';
 import { seedCatalogData } from './seeds/catalogSeed.js';
 import { createAppSupportService } from './services/appSupportService.js';
@@ -50,15 +52,16 @@ async function startServer() {
     );
   }
 
-  if (config.autoSeed) {
-    const seedResult = await seedAppSupportData(seedTargets);
-    if (seedResult.termsSeeded || seedResult.faqsCreated > 0) {
-      console.log('Seeded initial app data:', seedResult);
+  if (storageMode === 'mongodb') {
+    // Once per database: default records deleted in the Studio Panel must not come back on a restart.
+    if (config.autoSeed) {
+      const seeded = await runOnce('defaultRecords', async () => ({ ...(await seedAppSupportData()), ...(await seedCatalogData()) }));
+      if (seeded) console.log('Added the default records that were missing:', seeded);
     }
-    if (storageMode === 'mongodb') {
-      const catalogSeed = await seedCatalogData();
-      if (catalogSeed.categoriesCreated || catalogSeed.plansCreated) console.log('Seeded default catalog data:', catalogSeed);
-    }
+    const hours = await runOnce('watchTime', backfillWatchTime);
+    if (hours) console.log(`Analytics: counted the watch time saved so far (${hours} entries).`);
+  } else if (config.autoSeed) {
+    await seedAppSupportData(seedTargets);
   }
 
   const authServices = createAuthServices({

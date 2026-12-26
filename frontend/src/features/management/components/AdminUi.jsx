@@ -24,6 +24,7 @@ export function Header({ title, description, action, onAction }) {
   </div>;
 }
 
+/** The last failed save (`error`), `clear`, and `enter`, which dialogs call so that they show it instead of the page. */
 export const RecordSaveError = createContext(null);
 
 export function RecordForm({ title, values, fields, onChange, onSubmit, onClose, error, submitText = 'Save changes', submitTone = 'primary', variant = 'modal', dialogClassName, scrollLabel, description, readOnly = false, children }) {
@@ -34,13 +35,16 @@ export function RecordForm({ title, values, fields, onChange, onSubmit, onClose,
   const [saving, setSaving] = useState(false);
   const savingLock = useRef(false);
   const remote = useContext(RecordSaveError);
-  const clearRemote = remote?.clear;
+  const context = useRef(remote);
+  useEffect(() => { context.current = remote; });
+  const clearRemote = () => context.current?.clear();
   const popup = Boolean(onClose);
+  useEffect(() => popup ? context.current?.enter?.() : undefined, [popup]);
   useEffect(() => {
     const trigger = document.activeElement;
     const dialog = dialogRef.current;
     if (dialog) {
-      clearRemote?.();
+      context.current?.clear();
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
     }
@@ -49,18 +53,18 @@ export function RecordForm({ title, values, fields, onChange, onSubmit, onClose,
       if (dialog?.open && typeof dialog.close === 'function') dialog.close();
       if (dialog && trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, [popup, clearRemote]);
+  }, [popup]);
 
   function close() {
     if (savingLock.current) return;
-    clearRemote?.();
+    clearRemote();
     onClose?.();
   }
   async function submit(event) {
     event.preventDefault();
     if (readOnly || savingLock.current) return;
     savingLock.current = true;
-    clearRemote?.();
+    clearRemote();
     setSaving(true);
     try {
       await onSubmit(values);
@@ -82,7 +86,7 @@ export function RecordForm({ title, values, fields, onChange, onSubmit, onClose,
       {popup && <button type="button" className="icon-button" aria-label="Close form" disabled={saving} onClick={close}><Icon name="close" /></button>}
     </div>
     <form onSubmit={submit} aria-busy={saving}>
-      {scrollLabel ? <div className="record-form-scroll" role="region" aria-label={scrollLabel} tabIndex={0}>{formFields}</div> : formFields}
+      <div className="record-form-scroll" {...(scrollLabel && { role: 'region', 'aria-label': scrollLabel, tabIndex: 0 })}>{formFields}</div>
       <div className="op-form-actions">
         {onClose && <button type="button" className="button secondary" disabled={saving} onClick={close}>{readOnly ? 'Close' : 'Cancel'}</button>}
         {!readOnly && <button type="submit" className={'button ' + submitTone} disabled={saving}>{saving ? 'Saving…' : submitText}</button>}
@@ -117,14 +121,15 @@ export function Segments({ label, options, value, onChange }) {
   </div>;
 }
 
+/** A table of records. On phones each row becomes a card, unless `className` brings its own small layout. */
 export function RecordTable({ title, titleRef, className, columns, rows, onEdit, renderActions, editLabel = 'Edit', filters,
   description, empty = 'No records match the current filters.' }) {
   const hasActions = onEdit || renderActions;
-  return <section className={['panel op-table', className].filter(Boolean).join(' ')}>
+  return <section className={'panel op-table ' + (className || 'op-table-stacked')}>
     <PanelHead title={title} titleRef={titleRef} description={description ?? (rows.length + (rows.length === 1 ? ' record' : ' records'))}>{filters}</PanelHead>
     {rows.length ? <div className="table-scroll"><table aria-label={title}>
       <thead><tr>{columns.map(([column, , cellClass]) => <th scope="col" key={column} className={cellClass}>{column}</th>)}{hasActions && <th scope="col" className="record-actions-cell">Actions</th>}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(([column, render, cellClass]) => <td key={column} className={cellClass}>{render(row)}</td>)}
+      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(([column, render, cellClass]) => <td key={column} className={cellClass} data-label={column}>{render(row)}</td>)}
         {hasActions && <td className="record-actions-cell">{renderActions ? renderActions(row) : <button className="button secondary action-compact" type="button" aria-label={editLabel + ' ' + (row.name || row.id)} onClick={() => onEdit(row)}>{editLabel}</button>}</td>}</tr>)}</tbody>
     </table></div> : <div className="empty">{empty}</div>}
   </section>;
@@ -136,7 +141,8 @@ export function useDraft() {
 }
 
 export function displayName(user, { showEmail = true } = {}) {
-  return user ? <div className="op-person"><span className="op-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
+  return user ? <div className="op-person"><span className="op-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}
+    {user.avatarUrl && <img src={user.avatarUrl} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />}</span>
     <div><strong>{user.name}</strong>{showEmail && <small>{user.email}</small>}</div></div> : 'Unknown user';
 }
 

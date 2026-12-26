@@ -7,6 +7,12 @@ const issueTypes = ['Playback Problem', 'Subscription & Payments', 'Account & Lo
 // The production build sets the address (compose.yaml); content/site.json is the fallback.
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || site.apiBaseUrl).replace(/\/+$/, '');
 
+const departments = [
+  { id: 'business-and-partnerships', title: 'Business and partnerships', text: 'For business collaborations, content licensing, distribution partnerships, production opportunities and strategic alliances.', email: 'partnershipsEmail' },
+  { id: 'content-and-copyright', title: 'Content and copyright', text: 'For copyright concerns, intellectual property claims, licensing enquiries or content-related complaints.', email: 'copyrightEmail', link: ['/copyright', 'What to include in a complaint'] },
+  { id: 'grievance-redressal', title: 'Grievance redressal', text: 'For formal complaints and unresolved concerns.', email: 'grievanceEmail', link: ['/legal#grievance-officer', 'Grievance Officer and timelines'] },
+];
+
 /** Saves the request in Help & Support when the API address is set, else opens the visitor's email app. */
 function SupportForm() {
   const [status, setStatus] = useState('');
@@ -61,19 +67,36 @@ export default function Contact() {
   return <>
     <div className="band title">
       <h1>Contact and support</h1>
-      <p>Many questions are already answered in the <Link to="/faqs">FAQs</Link>.</p>
+      <p>We are here to help. At NEXUNO, customer satisfaction is important to us. Whether you need assistance with your account, subscription, payment, streaming experience or any other service, our support team is here to assist you. Many questions are already answered in the <Link to="/faqs">FAQs</Link>.</p>
     </div>
     <div className="band contact">
       <SupportForm />
       <aside>
-        <h2>Reach us directly</h2>
+        <h2 id="customer-support">Customer support</h2>
         <dl>
-          {[['Email', 'email'], ['Phone', 'phone'], ['Support hours', 'supportHours'], ['Address', 'address']]
+          {[['Email', 'email'], ['Website', 'website'], ['Phone', 'phone'], ['Support hours', 'supportHours'], ['Address', 'address']]
             .map(([label, name]) => <div key={name}><dt>{label}</dt><dd><Detail name={name} /></dd></div>)}
         </dl>
-        <h2>Complaints</h2>
-        <p>For a formal complaint about a title, your account or your data, write to our <Link to="/legal#grievance-officer">Grievance Officer</Link>.</p>
+        <h2>What information should you provide?</h2>
+        <p>To help us resolve your concern efficiently, please include:</p>
+        <ul>
+          <li>Your registered name.</li>
+          <li>Registered mobile number or email address.</li>
+          <li>Subscription or transaction reference, if applicable.</li>
+          <li>A detailed description of the issue.</li>
+          <li>Relevant screenshots or supporting information, where appropriate.</li>
+        </ul>
+        <p>We aim to acknowledge and address customer complaints within the applicable timelines.</p>
       </aside>
+    </div>
+    <div className="band departments">
+      {departments.map(({ id, title, text, email, link }) => <section key={id} id={id}>
+        <h2>{title}</h2>
+        <p>{text}</p>
+        <p><Detail name={email} /></p>
+        {link && <p><Link to={link[0]}>{link[1]}</Link></p>}
+      </section>)}
+      <p className="sign-off"><strong>NEXUNO Customer Support Team</strong> Your experience matters to us.</p>
     </div>
   </>;
 }

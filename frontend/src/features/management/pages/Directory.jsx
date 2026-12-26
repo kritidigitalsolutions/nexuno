@@ -1,26 +1,29 @@
 import { useState } from 'react';
-import { matches, Header, StatBar, counts } from '../components/AdminUi';
-import UserAccounts from './UserAccounts';
+import { counts, Header, matches, StatBar } from '../components/AdminUi';
+import PlanAssignment from './PlanAssignment';
 import SubscribedAccounts from './SubscribedAccounts';
+import UserAccounts from './UserAccounts';
 
 /** Users or Subscribed Users with their totals, search and status filter. */
-export default function Directory({ data, commit, subscriptions = false, status = null, onSignIn }) {
+export default function Directory({ data, actions, subscriptions = false }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
-  const group = subscriptions ? 'subscriptions' : 'users';
-  const byUser = Object.fromEntries(data.users.map(user => [user.id, user]));
-  const byPlan = Object.fromEntries(data.plans.map(plan => [plan.id, plan]));
-  const rows = data[group].filter(row => (filter === 'All' || row.state === filter) &&
-    matches(query, subscriptions ? [byUser[row.user]?.name, byUser[row.user]?.email, byPlan[row.plan]?.name ?? row.planName] : [row.name, row.email, row.mobile, row.accountId, row.language]))
-    .map(row => subscriptions ? { ...row, name: byUser[row.user]?.name ?? row.userName } : row);
-  const directory = { data, rows, query, onSearch: setQuery, filter, onFilter: setFilter };
+  const [assigning, setAssigning] = useState(false);
+  const records = data[subscriptions ? 'subscriptions' : 'users'];
+  const rows = records.filter(row => (filter === 'All' || row.state === filter) &&
+    matches(query, subscriptions ? [row.userName, row.userEmail, row.userMobile, row.planName, row.invoiceNumber, row.paymentId]
+      : [row.name, row.email, row.mobile, row.accountId, row.language]));
+  const directory = { data, actions, rows, query, onSearch: setQuery, filter, onFilter: setFilter };
 
+  if (subscriptions) return <>
+    <Header title="Subscribed Users" description="Give, change, extend and cancel plans." action="Give a plan" onAction={() => setAssigning(true)} />
+    <StatBar items={[['Subscriptions', records.length, 'member'], ['Active', counts(records, 'Active'), 'check'], ['Pending', counts(records, 'Pending'), 'clock']]} />
+    <SubscribedAccounts {...directory} states={['Active', 'Pending', 'Expired', 'Canceled', 'Failed']} />
+    {assigning && <PlanAssignment data={data} onAssign={actions.assignPlan} onClose={() => setAssigning(false)} />}
+  </>;
   return <>
-    <Header title={subscriptions ? 'Subscribed Users' : 'Users'}
-      description={subscriptions ? 'Review plan assignments, renewal dates, and subscription status.' : 'View, edit, block and delete viewer accounts.'} />
-    <StatBar items={[[subscriptions ? 'Subscriptions' : 'Accounts', data[group].length, subscriptions ? 'member' : 'people'], ['Active', counts(data[group], 'Active'), 'check'], [subscriptions ? 'Pending' : 'Suspended', counts(data[group], subscriptions ? 'Pending' : 'Suspended'), subscriptions ? 'clock' : 'close']]} />
-    {status}
-    {subscriptions ? <SubscribedAccounts {...directory} states={['Active', 'Pending', 'Expired', 'Canceled']} />
-      : <UserAccounts {...directory} commit={commit} onSignIn={onSignIn} />}
+    <Header title="Users" description="View, edit, block and delete viewer accounts." />
+    <StatBar items={[['Accounts', data.totalUsers, 'people'], ['Active', counts(records, 'Active'), 'check'], ['Suspended', counts(records, 'Suspended'), 'close']]} />
+    <UserAccounts {...directory} />
   </>;
 }

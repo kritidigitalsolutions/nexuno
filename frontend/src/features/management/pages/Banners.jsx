@@ -1,9 +1,15 @@
 import { useId, useState } from 'react';
+import { fileSize } from 'shared/lib/files';
+import { dateTimeLabel } from 'shared/lib/formatters';
+import { Badge } from 'shared/ui/Badge';
+import DetailsDrawer, { Details, DetailsImage, RecordList } from 'shared/ui/DetailsDrawer';
 import Icon from 'shared/ui/Icon';
+import RowActions, { StateSwitch } from 'shared/ui/RowActions';
 import ArtworkField from '../components/ArtworkField';
-import { Header, RecordForm, RecordTable, StateBadge, useDraft } from '../components/AdminUi';
+import { Header, RecordForm, RecordTable, StatBar, StateBadge, useDraft } from '../components/AdminUi';
 import { BackendAccess, useBackendRecords } from '../components/BackendAccess';
-import { deleteBanner, listBannerTitles, listBanners, saveBanner } from '../bannerRepository';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { deleteBanner, listBannerTitles, listBanners, saveBanner, setBannerStatus } from '../bannerRepository';
 import { profileTypes } from '../viewerRepository';
 
 const linkChoices = [['none', 'Nothing'], ['content', 'Open a title'], ['url', 'Open a web link']];
@@ -11,7 +17,7 @@ const blank = { name: '', headline: '', status: 'Published', audience: [], linkT
 
 const loadBanners = async signal => {
   const [banners, titles] = await Promise.all([listBanners(signal), listBannerTitles(signal)]);
-  return { banners: Array.isArray(banners) ? banners : [], titles: Array.isArray(titles) ? titles : [] };
+  return { banners, titles };
 };
 
 function linkHost(value) {
@@ -46,66 +52,58 @@ function AudienceField({ value, onChange }) {
   </div>;
 }
 
-function BannerImage({ banner }) {
-  const [failed, setFailed] = useState(false);
-  if (!banner.imageUrl || failed) return <span className="op-feature-icon"><Icon name="image" size={19} /></span>;
-  return <img className="op-banner-thumb" src={banner.imageUrl} alt="" loading="lazy" onError={() => setFailed(true)} />;
+function BannerDetails({ banner, title, onEdit, onClose }) {
+  return <DetailsDrawer title={banner.name} description="Home carousel banner" onClose={onClose}
+    actions={<button type="button" className="button primary" onClick={onEdit}>Edit banner</button>}>
+    <DetailsImage url={banner.imageUrl} alt={banner.name} />
+    <div className="drawer-badges"><StateBadge state={banner.status} />{banner.audience.map(type => <Badge key={type}>{type}</Badge>)}</div>
+    <Details title="Banner" fields={[
+      ['Headline', banner.headline],
+      ['Priority', banner.priority === 1 ? '1 · First' : banner.priority],
+      ['Shown to', banner.audience.filter(type => !banner.hiddenFrom.includes(type)).join(', ') || 'Nobody'],
+      ['Not shown because of the age rating', ratingNote(banner) || undefined],
+      ['Image', banner.source === 'upload' ? 'Uploaded file' + (banner.imageSize ? ', ' + fileSize(banner.imageSize) : '') : 'Web link'],
+      ['Added', dateTimeLabel(banner.createdAt)],
+      ['Last changed', dateTimeLabel(banner.updatedAt)],
+    ]} />
+    {banner.linkType === 'content' && title ? <RecordList title="Opens this title" icon="film" records={[{
+      id: title.id, name: title.name, image: (title.assets?.thumbnail || title.assets?.poster)?.url || '',
+      lines: [[title.type, title.genre, title.rating].filter(Boolean).join(' · ')], badge: <StateBadge state={title.status} />,
+    }]} count={0} />
+      : <Details title="When tapped" fields={[['Opens', banner.linkType === 'url'
+        ? <a className="inline-link" href={banner.linkUrl} target="_blank" rel="noreferrer">{banner.linkUrl}</a> : opens(banner)]]} />}
+  </DetailsDrawer>;
 }
 
 /**
- * Studio Panel → Banners. Banners are saved on the backend; the app's home carousel
- * (GET /api/app/banners) shows the Published ones for the active profile (Kids, Teen or Adult) in
- * priority order and opens the linked title or link.
+ * The app's home carousel (GET /api/app/banners) shows the Published banners for the active profile
+ * (Kids, Teen or Adult) in priority order and opens the linked title or link.
  */
-export default function Banners() {
+export default function Banners({ run }) {
   const backend = useBackendRecords(loadBanners, { banners: [], titles: [] });
   const { banners: rows, titles } = backend.data;
-  const setRows = update => backend.setData(current => ({ ...current, banners: update(current.banners) }));
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [removing, setRemoving] = useState(null);
+  const [issue, setIssue] = useState('');
+  const [action, setAction] = useState(null);
   const editor = useDraft();
-  const { ready } = backend;
+  const { ready, refresh } = backend;
+  const selected = action && rows.find(row => row.id === action.id);
 
-  function open(record) {
-    setError('');
-    setNotice('');
-    editor.open(record.id
-      ? { ...record, contentId: record.contentId || '', linkUrl: record.linkUrl || '', artwork: null }
+  function edit(record) {
+    setIssue('');
+    setAction(null);
+    editor.open(record ? { ...record, contentId: record.contentId || '', linkUrl: record.linkUrl || '', artwork: null }
       : { ...blank, priority: rows.length + 1 });
   }
-
+  // The priorities of the other banners move too, so every change reads the list again.
   async function save(values) {
-    if (!values.name?.trim()) { setError('Enter a banner name.'); return; }
-    if (!values.audience.length) { setError('Choose who sees this banner: Kids, Teen or Adult.'); return; }
-    try {
-      const previous = values.id ? rows.find(row => row.id === values.id) : null;
+    if (!values.name.trim()) { setIssue('Enter a banner name.'); return; }
+    if (!values.audience.length) { setIssue('Choose who sees this banner: Kids, Teen or Adult.'); return; }
+    const previous = rows.find(row => row.id === values.id);
+    if (await run(async () => {
       const saved = await saveBanner(values, previous);
-      // Priorities of the other banners move too: read the order back.
-      const fresh = await listBanners();
-      setRows(() => Array.isArray(fresh) ? fresh : []);
-      const note = ratingNote(saved);
-      setNotice((previous ? 'Banner saved.' : 'Banner added.') + (note && ` ${note}.`));
-      setError('');
-      editor.close();
-    } catch (issue) {
-      if (issue.status === 401) { editor.close(); backend.requireSignIn(); return; }
-      setError(issue.message || 'The banner could not be saved.');
-    }
-  }
-
-  async function remove() {
-    try {
-      await deleteBanner(removing.id);
-      const fresh = await listBanners();
-      setRows(() => Array.isArray(fresh) ? fresh : []);
-      setNotice('Banner deleted.');
-      setError('');
-      setRemoving(null);
-    } catch (issue) {
-      if (issue.status === 401) { setRemoving(null); backend.requireSignIn(); return; }
-      setError(issue.message || 'The banner could not be deleted.');
-    }
+      await refresh();
+      return saved;
+    }, saved => [previous ? 'Banner saved.' : 'Banner added.', ratingNote(saved) && ratingNote(saved) + '.'].filter(Boolean).join(' '))) editor.close();
   }
 
   const draft = editor.draft;
@@ -116,42 +114,49 @@ export default function Banners() {
     ['priority', 'Priority', Array.from({ length: rows.length + (draft.id ? 0 : 1) }, (_, index) => [index + 1, index === 0 ? '1 · First' : String(index + 1)]),
       true, { help: 'Priority 1 appears first.' }],
     ['linkType', 'When tapped', linkChoices, true],
-    ...(draft.linkType === 'content' ? [['contentId', 'Title to open', [['', titles.length ? 'Choose a title' : 'No titles on the backend yet'],
+    ...(draft.linkType === 'content' ? [['contentId', 'Title to open', [['', titles.length ? 'Choose a title' : 'No titles in the Content Library yet'],
       ...titles.map(title => [title.id, `${title.name} · ${title.type}${title.status === 'Published' ? '' : ` (${title.status})`}`])], true,
       { help: 'Hidden in the app until this title is published.' }]] : []),
     ...(draft.linkType === 'url' ? [['linkUrl', 'Web link', 'url', true, { placeholder: 'https://example.com/offer' }]] : []),
   ] : [];
 
   return <>
-    <Header title="Banners" description="Prepare promotional banners for the app."
-      action={ready ? 'Add banner' : undefined} onAction={() => open(blank)} />
-    <p className="op-info">Banners are saved on the Nexuno backend. Published banners appear in the app's home carousel, for the profiles you choose, in priority order. A tap opens the chosen title or link.</p>
-    {notice && <p className="op-note" role="status">{notice}</p>}
-    {error && !draft && !removing && ready && <p className="editor-feedback" role="alert">{error}</p>}
+    <Header title="Banners" description="Promotional banners of the app's home carousel. A tap opens the chosen title or link."
+      action={ready && 'Add banner'} onAction={() => edit()} />
     <BackendAccess backend={backend} label="banners" />
 
-    {ready && <RecordTable title="Banners" rows={rows} empty="No banners yet. Add one to show it in the app."
-      columns={[
-        ['Priority', row => row.priority],
-        ['Image', row => <BannerImage banner={row} />],
-        ['Name', row => <div className="op-banner-name"><strong>{row.name}</strong>{row.headline && <small>{row.headline}</small>}</div>],
-        ['Shown to', row => <ShownTo banner={row} />],
-        ['Opens', row => opens(row)],
-        ['Status', row => <StateBadge state={row.status} />],
-      ]}
-      renderActions={row => <div className="row-actions">
-        <button type="button" className="icon-button" aria-label={'Edit ' + row.name} title="Edit" onClick={() => open(row)}><Icon name="edit" size={16} /></button>
-        <button type="button" className="icon-button" aria-label={'Delete ' + row.name} title="Delete" onClick={() => { setError(''); setRemoving(row); }}><Icon name="trash" size={16} /></button>
-      </div>} />}
+    {ready && <>
+      <StatBar items={[['Banners', rows.length, 'image'], ['Shown in the app', rows.filter(row => row.status === 'Published').length, 'check'],
+        ['Hidden', rows.filter(row => row.status !== 'Published').length, 'close']]} />
+      <RecordTable title="Banners" rows={rows} empty="No banners yet. Add one to show it in the app."
+        columns={[
+          ['Priority', row => row.priority],
+          ['Image', row => <DetailsImage url={row.imageUrl} shape="banner" />],
+          ['Name', row => <div className="op-banner-name"><strong>{row.name}</strong>{row.headline && <small>{row.headline}</small>}</div>],
+          ['Shown to', row => <ShownTo banner={row} />],
+          ['Opens', row => opens(row)],
+          ['In the app', row => <StateSwitch on={row.status === 'Published'} label={`Show ${row.name} in the app`} title={row.status === 'Published' ? 'Hide' : 'Show'}
+            onChange={on => run(async () => {
+              await setBannerStatus(row.id, on ? 'Published' : 'Draft');
+              await refresh();
+            }, on ? `${row.name} is shown in the app.` : `${row.name} is hidden from the app.`)}><StateBadge state={row.status} /></StateSwitch>],
+        ]}
+        renderActions={row => <RowActions name={row.name} onView={() => setAction({ kind: 'view', id: row.id })} onEdit={() => edit(row)}
+          onDelete={() => setAction({ kind: 'delete', id: row.id })} />} />
+    </>}
 
     {draft && <RecordForm title={draft.id ? 'Edit banner' : 'Add banner'} values={draft} fields={fields}
-      onChange={editor.change} onSubmit={save} onClose={() => { editor.close(); setError(''); }}
-      submitText={draft.id ? 'Save banner' : 'Add banner'} error={error} scrollLabel="Banner details">
-      <AudienceField value={draft.audience} onChange={value => editor.change('audience', value)} />
+      onChange={(key, value) => { setIssue(''); editor.change(key, value); }} onSubmit={save} onClose={editor.close}
+      submitText={draft.id ? 'Save banner' : 'Add banner'} error={issue} scrollLabel="Banner details">
+      <AudienceField value={draft.audience} onChange={value => { setIssue(''); editor.change('audience', value); }} />
       <ArtworkField imageUrl={draft.imageUrl} artwork={draft.artwork} onChange={editor.change} />
     </RecordForm>}
-    {removing && <RecordForm title="Delete banner" fields={[]} values={{}} error={error}
-      description={`Delete ${removing.name}? It disappears from the app's home carousel.`}
-      submitText="Delete banner" submitTone="action-danger" onSubmit={remove} onClose={() => { setRemoving(null); setError(''); }} />}
+    {selected && action.kind === 'view' && <BannerDetails banner={selected} title={titles.find(title => title.id === selected.contentId)}
+      onEdit={() => edit(selected)} onClose={() => setAction(null)} />}
+    {selected && action.kind === 'delete' && <ConfirmDialog title="Delete banner" name={selected.name} detail={selected.headline} confirmText="Delete banner"
+      onClose={() => setAction(null)} onConfirm={() => run(async () => {
+        await deleteBanner(selected.id);
+        await refresh();
+      }, 'Banner deleted.')}>It disappears from the app&apos;s home carousel for good.</ConfirmDialog>}
   </>;
 }

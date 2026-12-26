@@ -46,8 +46,8 @@ function formatDevice(row) {
 }
 
 /** Does this user want a push for this notification type? ("All notifications" off → none.) */
-export function wantsPush(user, type) {
-  const settings = readPreferences(user).notifications;
+export function wantsPush(user, type, defaults) {
+  const settings = readPreferences(user, defaults).notifications;
   if (!settings.all) return false;
   const key = PUSH_PREFERENCE_FOR_TYPE[type];
   return key ? settings[key] !== false : true;
@@ -64,7 +64,7 @@ export function wantsPush(user, type) {
  * `messaging` is a firebase-admin Messaging (or a stand-in with sendEachForMulticast). Without
  * one, devices are still saved but sending answers 503 PUSH_NOT_CONFIGURED.
  */
-export function createPushService({ messaging = null, androidChannelId = '', now = () => Date.now(), logger = null } = {}) {
+export function createPushService({ messaging = null, androidChannelId = '', defaults = async () => undefined, now = () => Date.now(), logger = null } = {}) {
   function requireMessaging() {
     if (!messaging) {
       throw new ServiceUnavailableError(
@@ -141,7 +141,8 @@ export function createPushService({ messaging = null, androidChannelId = '', now
     const withDevices = await DeviceToken.distinct('user');
     if (!withDevices.length) return [];
     let users = await AppUser.find({ _id: { $in: withDevices }, status: 'active' }, 'preferences').lean();
-    users = users.filter(user => wantsPush(user, notification.type));
+    const settings = await defaults();
+    users = users.filter(user => wantsPush(user, notification.type, settings));
     if (notification.audience === 'subscribers' && users.length) {
       const subscribed = await Subscription.distinct('user', {
         user: { $in: users.map(user => user._id) },

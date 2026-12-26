@@ -5,6 +5,7 @@ import { Episode } from '../models/Episode.js';
 import { Notification } from '../models/Notification.js';
 import { Watchlist } from '../models/Watchlist.js';
 import { WatchProgress } from '../models/WatchProgress.js';
+import { WatchTime } from '../models/WatchTime.js';
 import { slugify } from '../models/slug.js';
 import { isObjectId } from './subscriptionService.js';
 
@@ -267,6 +268,7 @@ function formatAdminCategory(category, titleCount = 0) {
       .sort((a, b) => a.position - b.position)
       .map(item => String(item.contentId)),
     titleCount,
+    createdAt: toIso(category.createdAt),
     updatedAt: toIso(category.updatedAt),
   };
 }
@@ -353,8 +355,22 @@ export function createAdminCatalogService({ now = () => Date.now() } = {}) {
       return rows.map(row => toAdminTitle(row, byContent.get(String(row._id)) || []));
     },
 
+    /** Content Library → View: the whole title, and how viewers use it. */
     async getTitle(id) {
-      return withEpisodes(await loadTitle(id));
+      const content = await loadTitle(id);
+      const [title, category, watchlists, viewers, completed, watched] = await Promise.all([
+        withEpisodes(content),
+        content.categories?.[0] ? Category.findById(content.categories[0], 'name').lean() : null,
+        Watchlist.countDocuments({ content: content._id }),
+        WatchProgress.countDocuments({ content: content._id }),
+        WatchProgress.countDocuments({ content: content._id, completed: true }),
+        WatchTime.aggregate([{ $match: { content: content._id } }, { $group: { _id: null, seconds: { $sum: '$seconds' } } }]),
+      ]);
+      return {
+        ...title,
+        categoryName: category?.name ?? '',
+        stats: { watchlists, viewers, completed, watchHours: Math.round((watched[0]?.seconds ?? 0) / 36) / 100 },
+      };
     },
 
     async createTitle(body, adminId) {

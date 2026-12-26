@@ -12,4 +12,12 @@ export const issueTypes = ['Playback Problem', 'Subscription & Payments', 'Accou
 
 export const planCycles = ['Monthly', 'Yearly'];
 export const streamingQuality = ['360p', '480p', '720p', '1080p', '4K'];
-export const preferenceLanguages = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi'];
+
+/** Choices of the app's own settings screens (doc: PUT /api/app/preferences). */
+export const preferenceLanguages = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Kannada'];
+export const playbackQuality = ['Auto', '1080p', '720p', '480p', '360p', 'Data Saver'];
+
+/** Google AdMob ad units; the app reads them from GET /api/app/ads. */
+export const adPlatforms = ['Android', 'iOS'];
+export const adFormats = ['Banner', 'Interstitial', 'Rewarded', 'Native', 'App open'];
+export const adPlacements = ['Home', 'Title details', 'Player', 'Search', 'Downloads', 'Other'];

@@ -10,20 +10,16 @@ export function moveItem(items, index, step) {
   return next;
 }
 
-export function assignCategoryPriorities(categories, categoryIds) {
-  const positions = new Map(categoryIds.map((id, index) => [id, index + 1]));
-  if (positions.size !== categories.length || categoryIds.length !== categories.length ||
-      categories.some(category => !positions.has(category.id))) {
-    throw new Error('The category list changed. Reset the order and try again.');
-  }
-  return categories.map(category => ({ ...category, order: positions.get(category.id) }));
+/** The titles chosen to come first in a category, in their order. */
+export function pinnedTitles(category, titles) {
+  const byId = new Map(titles.map(title => [title.id, title]));
+  return (category.curatedTitleIds || []).map(id => byId.get(id)).filter(Boolean);
 }
 
-// App shelves do not change the title's primary catalog category.
+/** A category's row as the app builds it: the pinned titles, then the other titles filed under the category. */
 export function categoryTitles(category, titles) {
-  if (category.contentMode !== 'manual') return category.id ? titles.filter(title => title.categoryId === category.id) : [];
-  const byId = new Map(titles.map(title => [title.id, title]));
-  return [...new Set(category.titleIds || [])].map(id => byId.get(id)).filter(Boolean);
+  const pinned = pinnedTitles(category, titles);
+  return [...pinned, ...titles.filter(title => title.categoryId === category.id && !pinned.includes(title))];
 }
 
 export function publishedCategoryTitles(category, titles) {

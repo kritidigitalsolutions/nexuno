@@ -4,6 +4,7 @@ import { Episode } from '../models/Episode.js';
 import { NotificationRead } from '../models/Notification.js';
 import { Watchlist } from '../models/Watchlist.js';
 import { WatchProgress } from '../models/WatchProgress.js';
+import { addWatchTime } from '../models/WatchTime.js';
 import { formatCard, formatEpisode, visibleFilter } from './catalogService.js';
 import { ratingFilter } from './profileFields.js';
 import { isObjectId } from './subscriptionService.js';
@@ -11,6 +12,18 @@ import { isObjectId } from './subscriptionService.js';
 const toIso = value => (value ? new Date(value).toISOString() : null);
 /** Past this share of the runtime a title counts as watched and leaves Continue Watching. */
 const COMPLETED_RATIO = 0.95;
+/** Most that the first save of a video can add to the watch hours: it has nothing to compare with. */
+const FIRST_SAVE_SECONDS = 5 * 60;
+
+/**
+ * Seconds watched since the previous save of the same video: how far the player moved, but not more
+ * than twice the time that passed (2x speed), so jumping ahead is not counted as watching.
+ */
+function secondsWatched(previous, episodeId, position, at) {
+  if (!previous || String(previous.episode ?? '') !== String(episodeId ?? '')) return Math.min(position, FIRST_SAVE_SECONDS);
+  const elapsed = (at - Number(previous.lastWatchedAt)) / 1000;
+  return Math.max(0, Math.min(position - previous.positionSeconds, elapsed * 2));
+}
 
 /**
  * My List (watchlist), Continue Watching and Watch History. Each profile has its own, and only sees
@@ -70,19 +83,21 @@ export function createLibraryService({ now = () => Date.now() } = {}) {
       const duration = Math.max(0, Number(durationSeconds) || 0);
       const position = Math.min(Math.max(0, Number(positionSeconds) || 0), duration || Number.MAX_SAFE_INTEGER);
       const completed = duration > 0 && position >= duration * COMPLETED_RATIO;
-      const row = await WatchProgress.findOneAndUpdate(
+      const at = now();
+      const row = {
+        episode: episode?._id ?? null,
+        positionSeconds: Math.floor(position),
+        durationSeconds: Math.floor(duration),
+        completed,
+        lastWatchedAt: new Date(at),
+      };
+      const previous = await WatchProgress.findOneAndUpdate(
         { user: viewer.profileId, content: content._id },
-        {
-          $set: {
-            episode: episode?._id ?? null,
-            positionSeconds: Math.floor(position),
-            durationSeconds: Math.floor(duration),
-            completed,
-            lastWatchedAt: new Date(now()),
-          },
-        },
-        { upsert: true, new: true }
+        { $set: row },
+        { upsert: true, new: false }
       ).lean();
+      // Reporting only: a failure here must not stop the player from saving.
+      await addWatchTime(content._id, secondsWatched(previous, row.episode, row.positionSeconds, at), at).catch(() => {});
       return {
         contentId: String(content._id),
         episodeId: row.episode ? String(row.episode) : null,

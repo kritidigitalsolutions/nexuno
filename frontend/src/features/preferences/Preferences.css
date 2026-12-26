@@ -34,7 +34,6 @@
 @media (max-width: 620px) {
   .preferences-grid { grid-template-columns: minmax(0, 1fr); }
   .topbar-actions { gap: 6px; }
-  .topbar .demo-tag { display: none; }
 }
 
 .profile-access { max-width: 700px; }

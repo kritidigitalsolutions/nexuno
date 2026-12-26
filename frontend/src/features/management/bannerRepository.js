@@ -1,12 +1,15 @@
-import { callBackend, readDataUrl } from './studioBackend';
+import { request } from 'shared/api/client';
+import { readDataUrl } from 'shared/lib/files';
 
 /** Banners are saved on the Nexuno backend; the app's home carousel reads GET /api/app/banners. */
 export const maxBannerBytes = 10 * 1024 * 1024;
 
-export const listBanners = signal => callBackend('/admin/banners', { signal });
+export const listBanners = signal => request('/admin/banners', { signal });
 /** Backend titles a banner can open. */
-export const listBannerTitles = signal => callBackend('/admin/titles', { signal });
-export const deleteBanner = id => callBackend(`/admin/banners/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const listBannerTitles = signal => request('/admin/titles', { signal });
+/** Shows the banner in the app, or hides it. */
+export const setBannerStatus = (id, status) => request(`/admin/banners/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });
+export const deleteBanner = id => request(`/admin/banners/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 /** Creates or updates a banner. A local file is uploaded; otherwise a changed link is sent. */
 export async function saveBanner(values, previous) {
@@ -31,7 +34,7 @@ export async function saveBanner(values, previous) {
     body.imageUrl = values.imageUrl.trim();
   }
   if (!previous && !body.image && !body.imageUrl) throw new Error('Upload artwork or enter an HTTPS artwork URL.');
-  return callBackend(previous ? `/admin/banners/${encodeURIComponent(previous.id)}` : '/admin/banners', {
+  return request(previous ? `/admin/banners/${encodeURIComponent(previous.id)}` : '/admin/banners', {
     method: previous ? 'PATCH' : 'POST',
     body,
   });

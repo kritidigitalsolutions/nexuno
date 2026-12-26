@@ -2,15 +2,26 @@ import Select from 'shared/ui/Select';
 import { SummaryCard, SummaryGrid } from 'shared/ui/SummaryCard';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { money } from 'shared/lib/formatters';
 import Icon from 'shared/ui/Icon';
 import { reportingPeriods, reportingRanges } from './reportingRepository';
 
-const audienceColors = ['var(--brand-accent)', 'var(--chart-slate)', 'var(--chart-violet)', 'var(--chart-sage)', 'var(--chart-stone)'];
+const hours = value => value.toLocaleString('en-IN', { maximumFractionDigits: value < 10 ? 2 : 1 });
 
 export function PeriodPicker({ period, setPeriod, label = 'Reporting period' }) {
   return <Select icon="calendar" aria-label={label} value={period} onChange={event => setPeriod(event.target.value)}>
     {reportingPeriods.map(option => <option key={option}>{option}</option>)}
   </Select>;
+}
+
+/** Loading and failure states of a report from useBackendRecords. */
+export function ReportState({ report }) {
+  return report.mode === 'offline'
+    ? <div className="panel analytics-state" role="alert"><Icon name="chart" size={20} />
+        <div><strong>Could not load performance</strong><p>{report.loadError}</p></div>
+        <button type="button" className="button secondary" onClick={() => report.reload()}>Retry</button>
+      </div>
+    : <div className="panel analytics-state" role="status"><Icon name="chart" size={20} /><span>Loading viewing activity…</span></div>;
 }
 
 export function Metrics({ titles, report, analytics = false }) {
@@ -19,10 +30,11 @@ export function Metrics({ titles, report, analytics = false }) {
   const series = published.filter(title => title.type === 'Series').length;
   const publishedDetail = published.length ? `${films} films · ${series} series` : 'In the catalog';
   const metrics = [
-    ['Active subscribers', report.subscribers, 'people', 'Current active plans'],
-    ['Watch hours', report.hours, 'clock', analytics ? 'Selected reporting period' : 'Across all titles'],
+    ['Active subscribers', report.activeSubscribers.toLocaleString('en-IN'), 'people', 'Current active plans'],
+    ['Watch hours', hours(report.watch.total), 'clock', 'Selected reporting period'],
     ['Published titles', published.length, 'film', analytics ? 'Current catalog' : publishedDetail],
-    ['Subscription revenue', report.revenue, 'trend', 'Selected reporting period'],
+    ['Subscription revenue', money.format(report.revenue.total), 'trend',
+      report.testPayments > 0 ? `Without ${money.format(report.testPayments)} of test payments` : 'Paid through Razorpay, taxes included'],
   ];
   return <SummaryGrid label="Performance totals">
     {metrics.map(([label, value, icon, detail]) => <SummaryCard key={label}
@@ -36,14 +48,16 @@ function ViewingTooltip({ active, payload, label }) {
   const change = payload[0].payload.change;
   return <div className="chart-tooltip">
     <span>{label}</span>
-    <strong>{value.toLocaleString()}K <em>hours</em></strong>
-    {change !== null && <small>{change >= 0 ? '+' : ''}{change}% from previous sample</small>}
+    <strong>{hours(value)} <em>hours</em></strong>
+    {change !== null && <small>{change >= 0 ? '+' : ''}{change}% from the previous point</small>}
   </div>;
 }
 
 export function Performance({ report, period, compact = false, setPeriod }) {
   const range = reportingRanges[period];
-  const [activeIndex, setActiveIndex] = useState(Math.max(0, report.values.length - 1));
+  const labels = report.watch.points.map(point => point.label);
+  const values = report.watch.points.map(point => point.value);
+  const [activeIndex, setActiveIndex] = useState(Math.max(0, values.length - 1));
   const [chartType, setChartType] = useState('columns');
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 
@@ -56,33 +70,32 @@ export function Performance({ report, period, compact = false, setPeriod }) {
   }, []);
 
   useEffect(() => {
-    setActiveIndex(Math.max(0, report.values.length - 1));
+    setActiveIndex(Math.max(0, report.watch.points.length - 1));
   }, [report]);
 
-  if (!report.values.length) return compact
-    ? <section className="panel analytics-state" aria-labelledby="performance-heading">
-        <Icon name="chart" size={22} /><div><strong id="performance-heading">Viewing activity</strong><p>No samples for {range.description.toLowerCase()}.</p></div>
-      </section>
-    : <section className="panel chart"><p>No viewing activity for this period.</p></section>;
+  if (!report.watch.total) return <section className="panel analytics-state" aria-labelledby="performance-heading">
+    <Icon name="chart" size={22} />
+    <div><strong id="performance-heading">Viewing activity</strong><p>Nobody has watched anything in this period ({range.description.toLowerCase()}).</p></div>
+    {compact && setPeriod && <PeriodPicker period={period} setPeriod={setPeriod} label="Viewing activity period" />}
+  </section>;
 
-  const safeIndex = Math.min(activeIndex, report.values.length - 1);
-  const chartData = report.labels.map((label, index) => ({ label, value: report.values[index], change: index > 0 && report.values[index - 1] > 0 ? Math.round((report.values[index] / report.values[index - 1] - 1) * 100) : null }));
-  const peak = Math.max(...report.values);
-  const average = report.values.reduce((sum, value) => sum + value, 0) / report.values.length;
+  const safeIndex = Math.min(activeIndex, values.length - 1);
+  const chartData = labels.map((label, index) => ({ label, value: values[index], change: index > 0 && values[index - 1] > 0 ? Math.round((values[index] / values[index - 1] - 1) * 100) : null }));
+  const peak = Math.max(...values);
+  const average = report.watch.total / values.length;
   const rawStep = peak > 0 ? peak / 5 : 1;
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const normalizedStep = rawStep / magnitude;
   const step = magnitude * (normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 2.5 ? 2.5 : normalizedStep <= 5 ? 5 : 10);
   const max = Math.max(step, Math.ceil(peak / step) * step);
   const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, index) => step * index);
-  const formatTick = tick => tick === 0 ? '0' : `${tick.toLocaleString(undefined, { maximumFractionDigits: 2 })}K`;
-  const first = report.values[0];
-  const last = report.values[report.values.length - 1];
-  const delta = report.values.length > 1 && first > 0 ? Math.round(((last - first) / first) * 100) : null;
+  const first = values[0];
+  const last = values[values.length - 1];
+  const delta = values.length > 1 && first > 0 ? Math.round(((last - first) / first) * 100) : null;
   const updateActivePoint = state => {
     if (compact) return;
     const index = Number(state?.activeTooltipIndex);
-    if (state?.isTooltipActive && Number.isInteger(index) && index >= 0 && index < report.values.length) {
+    if (state?.isTooltipActive && Number.isInteger(index) && index >= 0 && index < values.length) {
       setActiveIndex(current => current === index ? current : index);
     }
   };
@@ -90,7 +103,7 @@ export function Performance({ report, period, compact = false, setPeriod }) {
   const sharedChartParts = <>
     <CartesianGrid vertical={false} stroke="var(--gridline)" />
     <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={10} minTickGap={22} interval="preserveStartEnd" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
-    <YAxis width={46} domain={[0, max]} ticks={ticks} tickFormatter={formatTick} axisLine={false} tickLine={false} tickMargin={9} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+    <YAxis width={46} domain={[0, max]} ticks={ticks} tickFormatter={hours} axisLine={false} tickLine={false} tickMargin={9} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
     <ReferenceLine y={average} stroke="var(--activity-accent)" strokeDasharray="4 5" strokeOpacity={0.45} />
     <Tooltip content={<ViewingTooltip />} isAnimationActive={false} cursor={chartType === 'line' ? { stroke: 'var(--activity-accent)', strokeOpacity: 0.3, strokeDasharray: '3 4' } : false} />
   </>;
@@ -110,9 +123,9 @@ export function Performance({ report, period, compact = false, setPeriod }) {
       </div>
     </div>
     <div className="activity-overview">
-      <div className="activity-total"><span>Total watch hours</span><strong>{report.hours}</strong><small>{range.description}</small></div>
-      <div className="activity-stat"><span>Peak sample</span><strong>{peak}K</strong><small>{report.labels[report.values.indexOf(peak)]}</small></div>
-      <div className="activity-stat"><span>Sample growth</span><strong>{delta === null ? '?' : `${delta >= 0 ? '+' : ''}${delta}%`}</strong><small>First to latest</small></div>
+      <div className="activity-total"><span>Total watch hours</span><strong>{hours(report.watch.total)}</strong><small>{range.description}</small></div>
+      <div className="activity-stat"><span>Busiest point</span><strong>{hours(peak)}</strong><small>{labels[values.indexOf(peak)]}</small></div>
+      <div className="activity-stat"><span>Growth</span><strong>{delta === null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}</strong><small>First to latest</small></div>
     </div>
     <div className="chart-plot" aria-label={`Watch hours for ${range.description.toLowerCase()}`}>
       <ResponsiveContainer width="100%" height="100%">
@@ -127,9 +140,9 @@ export function Performance({ report, period, compact = false, setPeriod }) {
           </LineChart>}
       </ResponsiveContainer>
     </div>
-    <div className="activity-caption"><span><i /> Watch hours <small>in thousands</small></span><span className="activity-average">Sample average <strong>{average.toLocaleString(undefined, { maximumFractionDigits: 1 })}K</strong></span></div>
+    <div className="activity-caption"><span><i /> Watch hours</span><span className="activity-average">Average <strong>{hours(average)}</strong></span></div>
     {!compact && <div className="activity-selection" aria-live="polite">
-      <span>Inspecting <strong>{report.labels[safeIndex]}</strong></span><strong>{report.values[safeIndex]}K hours</strong>
+      <span>Inspecting <strong>{labels[safeIndex]}</strong></span><strong>{hours(values[safeIndex])} hours</strong>
     </div>}
   </section>;
 }
@@ -156,40 +169,4 @@ export function Pipeline({ titles, onFilter }) {
       </button>;
     })}
   </section>;
-}
-
-export function AudienceBreakdown({ audience, titles, isDemo }) {
-  const sorted = [...audience].sort((a, b) => b[1] - a[1]);
-  const [topLanguage, topShare] = sorted[0] || ['—', 0];
-  const matchedTitles = titles.filter(title => sorted.some(([lang]) => lang === title.language)).length;
-
-  return <>
-    <SummaryGrid columns={3} label="Audience totals">
-      <SummaryCard label="Top viewing language" value={topLanguage} detail={topShare + '% of views'} />
-      <SummaryCard label="Languages tracked" value={sorted.length} />
-      <SummaryCard label="Catalog language match" value={matchedTitles} detail={'of ' + titles.length + ' titles'} />
-    </SummaryGrid>
-    <section className="panel audience">
-      <div className="section-header">
-        <div><h2>Viewing by language</h2><p>Share of watch hours {isDemo ? 'in the demo audience' : 'by language'}</p></div>
-        <span className="metric-icon"><Icon name="people" /></span>
-      </div>
-      <div className="audience-stacked" aria-hidden="true">
-        {sorted.map(([language, percent], index) => (
-          <span key={language} style={{ width: `${percent}%`, background: audienceColors[index % audienceColors.length] }} title={`${language}: ${percent}%`} />
-        ))}
-      </div>
-      {sorted.map(([language, percent], index) => {
-        const count = titles.filter(title => title.language === language).length;
-        return <div className="audience-row" key={language}>
-          <span className="audience-lang">
-            <i className="audience-swatch" style={{ background: audienceColors[index % audienceColors.length] }} aria-hidden="true" />
-            <span><strong>{language}</strong><small>{count} {count === 1 ? 'title' : 'titles'} in catalog</small></span>
-          </span>
-          <progress aria-label={language} value={percent} max="100" />
-          <strong className="audience-pct">{percent}%</strong>
-        </div>;
-      })}
-    </section>
-  </>;
 }

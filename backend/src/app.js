@@ -33,12 +33,24 @@ import { createContentUploadRoutes } from './routes/contentUploadRoutes.js';
 import { createLocalFileStorage } from './storage/fileStorage.js';
 import { createFirebaseMessaging, createPushService } from './services/pushService.js';
 import { createPushRoutes } from './routes/pushRoutes.js';
+import { createSmtpEmailSender } from './auth/providers.js';
+import { getDatabaseStatus } from './config/database.js';
+import { MAX_PROFILES } from './models/AppUser.js';
+import { DEFAULT_COMPANY } from './seeds/seedData.js';
+import { createAdUnitService } from './services/adUnitService.js';
+import { createAdminActivityService } from './services/adminActivityService.js';
+import { createAdminSupportService } from './services/adminSupportService.js';
+import { createAnalyticsService } from './services/analyticsService.js';
+import { createAppInfoService } from './services/appInfoService.js';
+import { createAppSettingsService } from './services/appSettingsService.js';
+import { createAdminAppRoutes } from './routes/adminAppRoutes.js';
+import { createAppInfoRoutes } from './routes/appInfoRoutes.js';
 
 /**
  * Catalog, library, subscription, notification and preference services. Everything except
  * preferences reads MongoDB directly through the Mongoose models.
  */
-export function createContentServices({ config = {}, authServices, fetchImpl, messaging, logger, now = () => Date.now() }) {
+export function createContentServices({ config = {}, authServices, fetchImpl, messaging, mailer, logger, now = () => Date.now() }) {
   const subscriptionService = createSubscriptionService({
     taxPercent: config.taxPercent ?? 18,
     currency: config.currency ?? 'INR',
@@ -47,13 +59,16 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
     fetchImpl,
     now,
   });
-  const preferencesService = createPreferencesService({ store: authServices.store });
+  // Settings page: the preferences a viewer has until they change them.
+  const appSettingsService = createAppSettingsService({ now });
+  const preferencesService = createPreferencesService({ store: authServices.store, defaults: appSettingsService.defaults, now });
   // Uploaded files (avatars, banners): this server's disk for now (UPLOADS_DIR); swap in third-party storage later.
   const uploads = config.uploadsDir ? createLocalFileStorage({ rootDir: config.uploadsDir }) : null;
   // Push notifications through Firebase Cloud Messaging, with the Firebase service account.
   const pushService = createPushService({
     messaging: messaging !== undefined ? messaging : config.firebaseServiceAccount ? createFirebaseMessaging(config.firebaseServiceAccount) : null,
     androidChannelId: config.fcmAndroidChannelId,
+    defaults: appSettingsService.defaults,
     logger,
     now,
   });
@@ -62,11 +77,29 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
   const profileService = createProfileService({
     store: authServices.store,
     sessions: authServices.sessions,
+    preferences: preferencesService,
     avatars: avatarService,
+    // Fewer than the app's maximum when the user's plan says so.
+    profileLimit: async userId => {
+      const active = getDatabaseStatus() === 'connected' ? await subscriptionService.getActive(userId) : null;
+      return active?.plan?.maxProfiles || MAX_PROFILES;
+    },
   });
-  const accountService = createAccountService({ users: authServices.user, profileService, libraryService, pushService, now });
+  const accountService = createAccountService({ users: authServices.user, preferences: preferencesService, profileService, libraryService, pushService, now });
+  const appInfoService = createAppInfoService();
   return {
     accountService,
+    appInfoService,
+    appSettingsService,
+    adUnitService: createAdUnitService(),
+    adminSupportService: createAdminSupportService({
+      // Support replies go out from the account that sends the email OTP.
+      mailer: mailer !== undefined ? mailer : config.email?.user && config.email?.pass ? createSmtpEmailSender(config.email) : null,
+      appInfoService,
+      now,
+    }),
+    analyticsService: createAnalyticsService({ now }),
+    adminActivityService: createAdminActivityService({ now }),
     pushService,
     subscriptionService,
     preferencesService,
@@ -84,6 +117,7 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
       users: authServices.user,
       accounts: accountService,
       library: libraryService,
+      settings: appSettingsService,
       now,
     }),
   };
@@ -94,7 +128,7 @@ export function createContentServices({ config = {}, authServices, fetchImpl, me
  */
 export async function buildApp({
   config = {},
-  appSupportService = createAppSupportService(),
+  appSupportService,
   authServices = createAuthServices({ config }),
   contentServices = createContentServices({ config, authServices }),
   getDbStatus,
@@ -119,7 +153,7 @@ export async function buildApp({
     origin: config.corsOrigin ?? true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-Match'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-Match', 'X-Parental-Pin'],
     exposedHeaders: ['ETag', 'Retry-After'],
   });
 
@@ -176,7 +210,12 @@ export async function buildApp({
   if (config.apiDocs !== false) await registerApiDocs(fastify);
 
   await fastify.register(createHealthRoutes(getDbStatus), { prefix: '/api' });
-  await fastify.register(createAppSupportRoutes(appSupportService), { prefix: '/api/app' });
+  const supportService =
+    appSupportService ??
+    createAppSupportService({}, {
+      supportEmail: async () => (getDbStatus?.() === 'connected' ? (await contentServices.appInfoService.company()).email : DEFAULT_COMPANY.email),
+    });
+  await fastify.register(createAppSupportRoutes(supportService), { prefix: '/api/app' });
 
   const guards = createAuthGuards({
     adminAuthService: authServices.admin,
@@ -195,6 +234,7 @@ export async function buildApp({
   await fastify.register(
     createUserAuthRoutes({
       userAuthService: authServices.user,
+      profileService: contentServices.profileService,
       guards,
       publicBaseUrl: config.publicBaseUrl,
       // Sign-in calls may carry the device's FCM token, as in the reference backend.
@@ -218,6 +258,8 @@ export async function buildApp({
   await fastify.register(createAppCatalogRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAppAccountRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAdminCatalogRoutes(routeDeps), { prefix: '/api/admin' });
+  await fastify.register(createAdminAppRoutes(routeDeps), { prefix: '/api/admin' });
+  await fastify.register(createAppInfoRoutes(routeDeps), { prefix: '/api/app' });
   await fastify.register(createAvatarRoutes(routeDeps), { prefix: '/api' });
   await fastify.register(createBannerRoutes(routeDeps), { prefix: '/api' });
   await fastify.register(createContentUploadRoutes(routeDeps), { prefix: '/api' });

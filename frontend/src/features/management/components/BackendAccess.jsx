@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PanelHead, RecordForm } from './AdminUi';
-import { backendUrl, signInToBackend } from '../studioBackend';
-
-const signInFields = [['email', 'Admin email', 'email', true, { autoComplete: 'username' }],
-  ['password', 'Password', 'password', true, { autoComplete: 'current-password' }]];
-
-const unreachable = () => `The backend is unreachable at ${backendUrl}. Start it (npm run dev in backend) and try again.`;
+import { PanelHead } from './AdminUi';
 
 /**
- * Loads a Studio page's records from the backend. `mode` is loading, ready, signin (no backend
- * admin session) or offline. `load` must keep its identity (define it outside the component).
+ * Loads a page's records from the backend. `mode` is loading, ready or offline; an ended admin session
+ * is handled by the app itself, which opens the sign-in page. `load` must keep its identity (define it
+ * outside the component or memoize it).
  */
 export function useBackendRecords(load, initial) {
   const [data, setData] = useState(initial);
@@ -17,21 +12,23 @@ export function useBackendRecords(load, initial) {
   const [loadError, setLoadError] = useState('');
 
   const reload = useCallback(async signal => {
-    if (!backendUrl) {
-      setLoadError('Set REACT_APP_STUDIO_API_URL to the backend API address.');
-      setMode('offline');
-      return;
-    }
     setMode('loading');
     try {
       setData(await load(signal));
       setMode('ready');
     } catch (issue) {
-      if (issue.name === 'AbortError') return;
-      if (issue.status === 401) { setMode('signin'); return; }
-      setLoadError(issue.status ? issue.message : unreachable());
+      if (issue.name === 'AbortError' || signal?.aborted) return;
+      setLoadError(issue.message);
       setMode('offline');
     }
+  }, [load]);
+
+  /** Reads the records again behind the shown ones, which stay when the backend does not answer. */
+  const refresh = useCallback(async () => {
+    try {
+      setData(await load());
+      setMode('ready');
+    } catch { /* The next reload reports the reason. */ }
   }, [load]);
 
   useEffect(() => {
@@ -40,40 +37,19 @@ export function useBackendRecords(load, initial) {
     return () => controller.abort();
   }, [reload]);
 
-  const requireSignIn = useCallback(() => setMode('signin'), []);
-
-  return { data, setData, mode, ready: mode === 'ready', loadError, reload, requireSignIn };
+  return { data, setData, mode, ready: mode === 'ready', loadError, reload, refresh };
 }
 
-/** Loading, "Backend not connected" and "Sign in to the backend" states for useBackendRecords. */
+/** The loading and "Could not load" states of useBackendRecords. */
 export function BackendAccess({ backend, label }) {
-  const [credentials, setCredentials] = useState({ email: '', password: '' });
-  const [error, setError] = useState('');
-
-  async function signIn(values) {
-    try {
-      await signInToBackend(values.email.trim(), values.password);
-      setCredentials({ email: values.email, password: '' });
-      setError('');
-      await backend.reload();
-    } catch (issue) {
-      setError(issue.status ? issue.message : `The backend is unreachable at ${backendUrl}.`);
-    }
-  }
-
   if (backend.mode === 'loading') {
     return <section className="panel op-section"><p className="empty" role="status">Loading {label}…</p></section>;
   }
   if (backend.mode === 'offline') {
     return <section className="panel op-section">
-      <PanelHead title="Backend not connected" description={backend.loadError} />
+      <PanelHead title={'Could not load ' + label} description={backend.loadError} />
       <button type="button" className="button secondary" onClick={() => backend.reload()}>Try again</button>
     </section>;
-  }
-  if (backend.mode === 'signin') {
-    return <RecordForm title="Sign in to the backend" description={`Use the backend admin account (ADMIN_EMAIL in backend/.env) to manage ${label}.`}
-      values={credentials} fields={signInFields} error={error} submitText="Sign in"
-      onChange={(key, value) => setCredentials(old => ({ ...old, [key]: value }))} onSubmit={signIn} />;
   }
   return null;
 }

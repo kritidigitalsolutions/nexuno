@@ -15,6 +15,7 @@ import { accountProfiles, cleanName, cleanProfileType, resolveAvatar, sessionPro
 
 export const OTP_LENGTH = 4;
 const OTP_PURPOSES = ['signup', 'login'];
+const PIN_PURPOSE = 'parental_pin';
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -79,6 +80,10 @@ function cleanEmail(email) {
   if (!EMAIL_PATTERN.test(address) || address.length > 254) throw new ValidationError('Enter a valid email address.');
   return address;
 }
+
+/** A contact as shown on a screen a child can see: "+91 ******3210", "a***@gmail.com". */
+const maskContact = ({ countryCode, mobile, email }) =>
+  mobile ? `${countryCode} ******${mobile.slice(-4)}` : email.replace(/^(.).*(?=@)/, '$1***');
 
 /** Mobile number when given, otherwise email. */
 function readIdentity({ countryCode, mobile, email }) {
@@ -172,6 +177,102 @@ export function createUserAuthService({
     return { count: (otp.earlierAttempts || 0) + (otp.attempts || 0), since };
   }
 
+  const canSend = (channel, identity) => Boolean(otpSender) && (!otpSender.supports || otpSender.supports(channel, identity.destination));
+
+  /** Sends a new code, which replaces the last one for the same contact and purpose. */
+  async function issueOtp({ purpose, channel, identity, fullName = '' }) {
+    const previous = await store.findLatestOtp(identity.destination, purpose);
+    const waitMs = previous ? new Date(previous.lastSentAt).getTime() + RESEND_COOLDOWN_MS - now() : 0;
+    if (waitMs > 0) {
+      const retryAfterSeconds = Math.ceil(waitMs / 1000);
+      throw new TooManyRequestsError(`Wait ${retryAfterSeconds} seconds before requesting a new code.`, 'OTP_RESEND_TOO_SOON', {
+        retryAfterSeconds,
+      });
+    }
+    const failed = failedAttempts(previous);
+    if (failed.count >= MAX_FAILED_ATTEMPTS) {
+      const retryAfterSeconds = Math.ceil((failed.since + FAILED_ATTEMPTS_WINDOW_MS - now()) / 1000);
+      throw new TooManyRequestsError('Too many incorrect codes. Try again later.', 'OTP_TOO_MANY_ATTEMPTS', { retryAfterSeconds });
+    }
+    if (previous) await store.consumeOtp(previous.requestId);
+
+    const otp = generateOtp(OTP_LENGTH);
+    const requestId = randomUUID();
+    await store.createOtp({
+      requestId,
+      purpose,
+      destination: identity.destination,
+      countryCode: identity.countryCode,
+      mobile: identity.mobile,
+      email: identity.email,
+      fullName,
+      otpHash: sha256(`${requestId}:${otp}`),
+      expiresAt: new Date(now() + OTP_TTL_MS),
+      attempts: 0,
+      earlierAttempts: failed.count,
+      failingSince: failed.since ? new Date(failed.since) : null,
+      lastSentAt: new Date(now()),
+      verifiedAt: null,
+      verificationTokenHash: null,
+      verificationExpiresAt: null,
+      consumedAt: null,
+    });
+    try {
+      await otpSender.send({ channel, destination: identity.destination, purpose, otp });
+    } catch (error) {
+      // The code never arrived: retire it so the user can resend straight away.
+      await store.consumeOtp(requestId);
+      logger.error?.(`OTP delivery by ${channel} failed: ${error.message}`);
+      throw new ServiceUnavailableError(
+        channel === 'email'
+          ? 'We could not send the code to this email. Check the address and try again.'
+          : 'We could not send the code to this number. Try again.',
+        'OTP_DELIVERY_FAILED'
+      );
+    }
+    return {
+      otpLength: OTP_LENGTH,
+      expiresInSeconds: OTP_TTL_MS / 1000,
+      resendAfterSeconds: RESEND_COOLDOWN_MS / 1000,
+      ...(exposeDevOtp ? { devOtp: otp } : {}),
+    };
+  }
+
+  /** The newest code of several `[destination, purpose]` pairs. */
+  async function newestOtp(pairs) {
+    const active = await Promise.all(pairs.map(([destination, purpose]) => store.findLatestOtp(destination, purpose)));
+    const record = active
+      .filter(Boolean)
+      .sort((a, b) => new Date(b.lastSentAt).getTime() - new Date(a.lastSentAt).getTime())[0];
+    if (!record) throw new NotFoundError('No active code. Tap Resend Code to get a new one.', 'OTP_NOT_FOUND');
+    return record;
+  }
+
+  /** Compares the code the user typed. Answers the tries used, or throws. */
+  async function checkOtp(record, otp) {
+    if (new Date(record.expiresAt).getTime() <= now()) {
+      throw new ValidationError('This code has expired. Tap Resend Code to get a new one.', 'OTP_EXPIRED');
+    }
+    const tried = await store.takeOtpAttempt(record.requestId, MAX_OTP_ATTEMPTS);
+    if (!tried) {
+      throw new TooManyRequestsError('Too many incorrect codes. Tap Resend Code to get a new one.', 'OTP_TOO_MANY_ATTEMPTS');
+    }
+    const code = String(otp || '').trim();
+    if (!safeEqual(sha256(`${record.requestId}:${code}`), record.otpHash)) {
+      if (!record.failingSince) await store.updateOtp(record.requestId, { failingSince: new Date(now()) });
+      throw new ValidationError('That code is not correct. Check it and try again.', 'OTP_INVALID', {
+        attemptsRemaining: MAX_OTP_ATTEMPTS - tried.attempts,
+      });
+    }
+    return tried.attempts;
+  }
+
+  /** The account's own mobile number and email, as OTP contacts. */
+  const contactsOf = user => [
+    ...(user.mobile ? [{ channel: 'mobile', identity: readIdentity({ countryCode: user.countryCode, mobile: user.mobile }) }] : []),
+    ...(user.email ? [{ channel: 'email', identity: readIdentity({ email: user.email }) }] : []),
+  ];
+
   async function finishVerification(otp) {
     if (!(await store.consumeOtp(otp.requestId))) {
       throw new UnauthorizedError('Your verification has expired. Request a new OTP.', 'VERIFICATION_EXPIRED');
@@ -211,7 +312,7 @@ export function createUserAuthService({
     async sendOtp({ purpose, fullName, countryCode, mobile, email }) {
       const identity = readIdentity({ countryCode, mobile, email });
       const channel = identity.mobile ? 'mobile' : 'email';
-      if (!otpSender || (otpSender.supports && !otpSender.supports(channel, identity.destination))) {
+      if (!canSend(channel, identity)) {
         throw new ServiceUnavailableError(
           channel === 'mobile'
             ? 'Mobile OTP is not available for this number. Continue with email instead.'
@@ -230,63 +331,7 @@ export function createUserAuthService({
         assertActive(existing);
       }
 
-      const previous = await store.findLatestOtp(identity.destination, purpose);
-      const waitMs = previous ? new Date(previous.lastSentAt).getTime() + RESEND_COOLDOWN_MS - now() : 0;
-      if (waitMs > 0) {
-        const retryAfterSeconds = Math.ceil(waitMs / 1000);
-        throw new TooManyRequestsError(`Wait ${retryAfterSeconds} seconds before requesting a new code.`, 'OTP_RESEND_TOO_SOON', {
-          retryAfterSeconds,
-        });
-      }
-      const failed = failedAttempts(previous);
-      if (failed.count >= MAX_FAILED_ATTEMPTS) {
-        const retryAfterSeconds = Math.ceil((failed.since + FAILED_ATTEMPTS_WINDOW_MS - now()) / 1000);
-        throw new TooManyRequestsError('Too many incorrect codes. Try again later.', 'OTP_TOO_MANY_ATTEMPTS', { retryAfterSeconds });
-      }
-      if (previous) await store.consumeOtp(previous.requestId);
-
-      const otp = generateOtp(OTP_LENGTH);
-      const requestId = randomUUID();
-      await store.createOtp({
-        requestId,
-        purpose,
-        destination: identity.destination,
-        countryCode: identity.countryCode,
-        mobile: identity.mobile,
-        email: identity.email,
-        fullName: name,
-        otpHash: sha256(`${requestId}:${otp}`),
-        expiresAt: new Date(now() + OTP_TTL_MS),
-        attempts: 0,
-        earlierAttempts: failed.count,
-        failingSince: failed.since ? new Date(failed.since) : null,
-        lastSentAt: new Date(now()),
-        verifiedAt: null,
-        verificationTokenHash: null,
-        verificationExpiresAt: null,
-        consumedAt: null,
-      });
-      try {
-        await otpSender.send({ channel, destination: identity.destination, purpose, otp });
-      } catch (error) {
-        // The code never arrived: retire it so the user can resend straight away.
-        await store.consumeOtp(requestId);
-        logger.error?.(`OTP delivery by ${channel} failed: ${error.message}`);
-        throw new ServiceUnavailableError(
-          channel === 'email'
-            ? 'We could not send the code to this email. Check the address and try again.'
-            : 'We could not send the code to this number. Try again.',
-          'OTP_DELIVERY_FAILED'
-        );
-      }
-
-      return {
-        destination: identity.display,
-        otpLength: OTP_LENGTH,
-        expiresInSeconds: OTP_TTL_MS / 1000,
-        resendAfterSeconds: RESEND_COOLDOWN_MS / 1000,
-        ...(exposeDevOtp ? { devOtp: otp } : {}),
-      };
+      return { destination: identity.display, ...(await issueOtp({ purpose, channel, identity, fullName: name })) };
     },
 
     /**
@@ -297,33 +342,14 @@ export function createUserAuthService({
       const identity = readIdentity({ countryCode, mobile, email });
       // Like the reference backend, the code is found by mobile/email alone: the newest code sent
       // to it, whatever `purpose` the app sends here. `purpose` in the answer says which it was.
-      const active = await Promise.all(OTP_PURPOSES.map(item => store.findLatestOtp(identity.destination, item)));
-      const record = active
-        .filter(Boolean)
-        .sort((a, b) => new Date(b.lastSentAt).getTime() - new Date(a.lastSentAt).getTime())[0];
-      if (!record) {
-        throw new NotFoundError('No active code. Tap Resend Code to get a new one.', 'OTP_NOT_FOUND');
-      }
-      if (new Date(record.expiresAt).getTime() <= now()) {
-        throw new ValidationError('This code has expired. Tap Resend Code to get a new one.', 'OTP_EXPIRED');
-      }
-      const tried = await store.takeOtpAttempt(record.requestId, MAX_OTP_ATTEMPTS);
-      if (!tried) {
-        throw new TooManyRequestsError('Too many incorrect codes. Tap Resend Code to get a new one.', 'OTP_TOO_MANY_ATTEMPTS');
-      }
-      const code = String(otp || '').trim();
-      if (!safeEqual(sha256(`${record.requestId}:${code}`), record.otpHash)) {
-        if (!record.failingSince) await store.updateOtp(record.requestId, { failingSince: new Date(now()) });
-        throw new ValidationError('That code is not correct. Check it and try again.', 'OTP_INVALID', {
-          attemptsRemaining: MAX_OTP_ATTEMPTS - tried.attempts,
-        });
-      }
+      const record = await newestOtp(OTP_PURPOSES.map(item => [identity.destination, item]));
+      const attempts = await checkOtp(record, otp);
 
       // Verifying the same code again (double tap, retry after a timeout) gives a new token.
       const verificationToken = createSessionToken();
       await store.updateOtp(record.requestId, {
         // A correct code does not use up a try.
-        attempts: tried.attempts - 1,
+        attempts: attempts - 1,
         verifiedAt: new Date(now()),
         verificationTokenHash: sha256(verificationToken),
         verificationExpiresAt: new Date(now() + VERIFICATION_TTL_MS),
@@ -334,6 +360,36 @@ export function createUserAuthService({
         purpose: record.purpose,
         isNewUser: record.purpose === 'signup',
       };
+    },
+
+    /**
+     * Forgot PIN: sends a code to the account's own mobile number or email (never to one the app
+     * sends), so only the account owner can set a new parental PIN. Mobile first, unless `channel` says.
+     */
+    async sendPinOtp(userId, { channel } = {}) {
+      const contacts = contactsOf(await store.findUserById(userId)).filter(item => canSend(item.channel, item.identity));
+      if (!contacts.length) {
+        throw new ServiceUnavailableError('We cannot send a code to this account right now. Contact support for help.', 'OTP_DELIVERY_NOT_CONFIGURED');
+      }
+      const contact = channel ? contacts.find(item => item.channel === channel) : contacts[0];
+      if (!contact) {
+        throw new ValidationError(
+          channel === 'email' ? 'We cannot send a code by email to this account.' : 'We cannot send a code by SMS to this account.',
+          'OTP_CHANNEL_UNAVAILABLE'
+        );
+      }
+      const sent = await issueOtp({ purpose: PIN_PURPOSE, ...contact });
+      return { channel: contact.channel, destination: maskContact(contact.identity), channels: contacts.map(item => item.channel), ...sent };
+    },
+
+    /** Checks the Forgot PIN code and uses it up. */
+    async usePinOtp(userId, otp) {
+      const contacts = contactsOf(await store.findUserById(userId));
+      const record = await newestOtp(contacts.map(({ identity }) => [identity.destination, PIN_PURPOSE]));
+      await checkOtp(record, otp);
+      if (!(await store.consumeOtp(record.requestId))) {
+        throw new NotFoundError('No active code. Tap Resend Code to get a new one.', 'OTP_NOT_FOUND');
+      }
     },
 
     /**
@@ -436,11 +492,14 @@ export function createUserAuthService({
 
     /**
      * Edit Profile — one API for both the "Edit Profile" and the account "Update Information"
-     * screens. Send only the fields that changed.
+     * screens. Send only the fields that changed. `beforeContactChange` runs when the email or mobile
+     * number changes, and may refuse it.
      */
-    async editProfile(userId, { fullName, profileName, avatar, email, countryCode, mobile, country, dateOfBirth }, { baseUrl = '' } = {}) {
+    async editProfile(userId, { fullName, profileName, avatar, email, countryCode, mobile, country, dateOfBirth }, { baseUrl = '', beforeContactChange } = {}) {
       const user = await store.findUserById(userId);
       const { patch, unset } = await contactPatch(user, { email, countryCode, mobile });
+      const changes = key => (unset.includes(key) ? Boolean(user[key]) : patch[key] !== undefined && patch[key] !== user[key]);
+      if (['email', 'mobile', 'countryCode'].some(changes)) await beforeContactChange?.();
       if (fullName !== undefined) patch.fullName = cleanName(fullName);
       if (profileName !== undefined) patch.profileName = cleanName(profileName, 'profile name');
       if (country !== undefined) {

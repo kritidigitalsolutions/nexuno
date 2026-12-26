@@ -17,11 +17,11 @@ const escapeHtml = value =>
 
 /** Subject, intro and plain/HTML bodies of the OTP email. */
 export function otpEmailContent({ otp, purpose, expiresInMinutes = 5, appName = 'Nexuno' }) {
-  const isSignup = purpose === 'signup';
-  const subject = isSignup ? `${otp} is your ${appName} sign up code` : `${otp} is your ${appName} login code`;
-  const intro = isSignup
-    ? `Use this code to verify your email and create your ${appName} account.`
-    : `Use this code to log in to ${appName}.`;
+  const [name, intro] = {
+    signup: ['sign up', `Use this code to verify your email and create your ${appName} account.`],
+    parental_pin: ['Parental PIN', `Use this code to set a new Parental PIN in ${appName}.`],
+  }[purpose] ?? ['login', `Use this code to log in to ${appName}.`];
+  const subject = `${otp} is your ${appName} ${name} code`;
   const text = [
     `Hi,`,
     '',
@@ -84,6 +84,11 @@ export function createSmtpEmailSender({
     async send({ destination, otp, purpose }) {
       const content = otpEmailContent({ otp, purpose, appName });
       await transporter.sendMail({ from: sender, to: destination, ...content });
+    },
+
+    /** A plain text email, such as a support reply. */
+    async sendMessage({ to, subject, text }) {
+      await transporter.sendMail({ from: sender, to, subject, text });
     },
   };
 }

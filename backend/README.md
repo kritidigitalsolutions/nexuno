@@ -39,7 +39,10 @@ npm run seed
 - `GET /api/health` — Service & MongoDB status
 - `GET /api/app/terms-and-conditions` — Published Terms & Conditions (intro, 8 items, contactEmail, footer, body)
 - `GET /api/app/faqs` — Published FAQs (supports `?category=` and `?search=`)
-- `GET /api/app/help-support` — Help & Support banner, support email, issue types, and FAQs
+- `GET /api/app/help-support` — Help & Support banner, support email (the company profile's), issue types, and FAQs
+- `GET /api/app/company` — Company profile from Studio → Company Info (no token)
+- `GET /api/app/pages[?group=info|legal]`, `GET /api/app/pages/:slug` — Published text pages from Studio → Company Info and Legal Policies; `terms` is always the Terms & Conditions (no token)
+- `GET /api/app/ads[?platform=android|ios]` — Google AdMob units that are on, from Studio → Google AdMob (no token)
 - `POST /api/app/help-support` — Submit a Contact Support ticket (`subject`, `email`, `type`, `message`)
 
 ### Admin auth (Studio Panel)
@@ -47,9 +50,9 @@ npm run seed
 - `POST /api/admin/auth/login` — Email + password sign-in; returns a Bearer token and sets an HttpOnly `bhiyu_admin_session` cookie
 - `GET /api/admin/auth/me` — Signed-in admin
 - `POST /api/admin/auth/logout` — End the session and clear the cookie
-- `PUT /api/admin/auth/credentials` — Change admin email/password (`currentPassword` required)
+- `PUT /api/admin/auth/credentials` — Change the admin's `name`, `email` or password (`currentPassword` required; a new password signs out the other sessions)
 
-The first admin is created on start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` when no admin exists. Outside production it falls back to the local demo login `admin@gmail.com` / `123456`.
+The first admin is created on start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` when no admin exists. Outside production it falls back to `admin@gmail.com` / `123456`; change that password in the Studio Panel (Profile) after the first sign-in. The Studio Panel has no other sign-in.
 
 ### App user auth
 
@@ -93,7 +96,9 @@ Up to 5 profiles per account (`MAX_PROFILES`), each `Kids`, `Teen` or `Adult`. T
 - The selected profile is on the session (`auth_sessions.profileId`). `viewerOf(request)` gives routes the account, the profile and its ratings; the catalog, library, banner and notification services filter by it. A new API that returns titles must do the same.
 - Titles without an age rating are never shown to Kids and Teen.
 - If the selected profile was deleted, the catalog answers `403 PROFILE_REQUIRED`; it never falls back to an adult profile.
-- There is no parental PIN: any profile can be selected at any time. `pinRequired` (profiles) and `requirePinForMature`, `kidsProfileLock`, `pinSet` (preferences) are always `false`, for app builds that still read them.
+- The parental PIN keeps Kids and Teen profiles out of the Adult ones. With the Kids Profile Lock working (Parental Controls and the lock on, and a PIN), a Kids or Teen session sends it in `X-Parental-Pin` to select, create or change an Adult profile, to change Parental Controls, or to make the main profile Adult in `profile-setup`. Without the lock, creating or changing an Adult profile from there is `403 ADULT_PROFILE_FORBIDDEN`. A session whose profile was deleted counts as a child's. The rules are in `src/services/profileService.js`.
+- Forgot PIN (`POST /api/app/preferences/parental/forgot-pin`, then `reset-pin`) sends a code to the account's own mobile number or email. It is an `otp_requests` row with purpose `parental_pin`, with the limits of the sign-in codes, and cannot be used to sign in. So that a child cannot redirect it, a Kids or Teen session with the lock on needs the PIN to change the email or mobile number. SMS uses the same DLT template as the login code.
+- The PIN is a bcrypt hash in `app_users.parentalPinHash`. 5 wrong tries lock it for 15 minutes for the account; a try is counted before the PIN is compared, so parallel requests get no extra ones. PINs saved before 25 December 2026 (`preferences.parental.pinHash`) are not used. `requirePinForMature` is always `false`, for app builds that still read it.
 - Banners have an `audience` of profile types. One made before that field goes to every type when it opens a title, otherwise only to Adult (`audienceOf` in `src/services/bannerService.js`). The age rating of the linked title always applies as well.
 - Pushes go to every device of the account, whichever profile is selected.
 
@@ -131,12 +136,20 @@ Bodies use the Studio Panel's field names (`frontend/src/features/catalog/catalo
 - `GET|POST /api/admin/titles`, `GET|PATCH|DELETE /api/admin/titles/:id` — with episodes and subtitles; `If-Match: <etag>` refuses stale saves (`412`)
 - App priority: `PATCH /api/admin/titles/:id` `{ "priority": 1 }` — 1 is shown first in the app (Trending, category rows, browse, search); `null` removes it. Studio Panel: Content Library → Priority column, or Distribution in the editor
 - `GET|POST /api/admin/categories`, `PATCH|DELETE /api/admin/categories/:id`, `PUT /api/admin/categories/order`
-- `GET|POST /api/admin/plans`, `PATCH /api/admin/plans/:id`
+- `GET|POST /api/admin/plans`, `PATCH|DELETE /api/admin/plans/:id` — with `activeSubscribers` and `totalSubscribers`. `state: Archived` stops selling a plan; a plan with active subscribers cannot be deleted
 - `GET|POST /api/admin/notifications`, `PATCH|DELETE /api/admin/notifications/:id` — publishing sends a push (see Push notifications)
 - `GET /api/admin/users`, `GET /api/admin/users/:id` — the second one returns everything stored about the viewer: profiles, My List and watch history of every profile, plans and payments, sessions, push devices, sign-in log and app settings
 - `PATCH /api/admin/users/:id` — any of `name`, `email`, `countryCode`, `mobile`, `country`, `dateOfBirth`, `language`, `profiles` (`[{ id, name?, type? }]`), `state` (`Suspended` blocks and signs out). Contact details follow the same rules as Edit Profile in the app; a new mobile or email is what the user signs in with from then on
 - `DELETE /api/admin/users/:id` — permanent, same as Delete Account in the app
-- `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment)
+- `GET|POST /api/admin/subscriptions` (POST gives a viewer a plan without payment), `PATCH /api/admin/subscriptions/:id` — `expiresAt` (last day), `state: Canceled`, or `state: Active` with `expiresAt` to start it again; `DELETE` removes the record of a plan that is not active
+- `GET|PUT /api/admin/company` — company profile
+- `GET|POST /api/admin/pages`, `PATCH|DELETE /api/admin/pages/:id` — text pages (`name`, `group`, `body`, `state`, `order`). `terms` is always listed, has `items` (sections) instead of one text, and cannot be deleted
+- `GET|POST /api/admin/faqs`, `PATCH|DELETE /api/admin/faqs/:id`
+- `GET|POST /api/admin/support-tickets`, `PATCH|DELETE /api/admin/support-tickets/:id` — `reply` keeps the answer with the request; `sendReply: true` also emails it (needs `EMAIL_USER` / `EMAIL_PASS`)
+- `GET|PUT /api/admin/settings` — what new viewers start with in the app (playback, notifications, language, parental controls, theme). A viewer's own choices win
+- `GET|POST /api/admin/ad-units`, `PATCH|DELETE /api/admin/ad-units/:id` — Google AdMob units; `state: Active` needs the `unitId`
+- `GET /api/admin/activity?limit=`, `POST /api/admin/activity/read` `{ ids? }`, `DELETE /api/admin/activity[/:id]` — sign-ups, sign-ins, plans, payments and support requests of the last 90 days, read from the stored records. Reading or removing an entry only changes this admin's list
+- `GET /api/admin/analytics?range=day|week|month|year|all` — active subscribers, watch hours, sign-ups and Razorpay revenue in Indian time. Watch hours are counted from `PUT /api/app/watch-history/:contentId` into `watch_time` since 26 December 2026; earlier viewing is not in them
 - `POST /api/admin/uploads?type=image|video|subtitle&name=<file>` — local upload for title media: raw file body (Postman Body → binary) with its Content-Type; image 20 MB, video 2 GB (MP4/WebM), subtitle 2 MB (WebVTT). Returns `{ kind: 'url', url, format, … }` for the title's assets. Files in `backend/uploads/content`, served with Range support at `/api/media/uploads/<folder>/<file>`; `DELETE /api/admin/uploads/<folder>/<file>`
 - `GET|POST /api/admin/banners`, `GET|PATCH|DELETE /api/admin/banners/:id` — Banners page: `name`, `headline`, `status` (Draft | Published), `audience` (any of Kids, Teen, Adult), `priority` (1 = first), artwork as `image` (base64, up to 10 MB) or `imageUrl`, tap action `linkType` (`none` | `content` + `contentId` | `url` + `linkUrl`). Files in `backend/uploads/banners`, served at `/api/media/banners/:id`
 - `GET|POST /api/admin/avatars`, `GET|PATCH|DELETE /api/admin/avatars/:id` — Avatars page: `name`, `category`, `status` (Draft | Published), `sortOrder`, artwork as `image` (base64, PNG/JPG/WebP/AVIF up to 5 MB) or `imageUrl` (HTTPS). Uploaded files are saved on this server in `backend/uploads/avatars` (`UPLOADS_DIR`) and served at `/api/media/avatars/:id`

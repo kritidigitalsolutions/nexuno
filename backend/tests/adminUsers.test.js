@@ -81,7 +81,7 @@ async function seedViewer({ must, signIn, admin }) {
     { user: user.id, content: deleted, positionSeconds: 5, lastWatchedAt: new Date('2026-12-01') },
   ]);
   await DeviceToken.create({ user: user.id, token: 'secret-fcm-token', platform: 'android', appVersion: '1.4.0' });
-  await AppUser.updateOne({ _id: user.id }, { $set: { 'preferences.parental': { enabled: true, pinHash: 'secret-pin-hash' }, googleId: 'secret-google-id' } });
+  await AppUser.updateOne({ _id: user.id }, { $set: { 'preferences.parental': { enabled: true, pinHash: 'secret-pin-hash' }, parentalPinHash: 'secret-new-pin-hash', googleId: 'secret-google-id' } });
   const plan = await must('POST', '/admin/plans', { token: admin, payload: { name: 'Premium', amount: 299 } });
   await must('POST', '/admin/subscriptions', { token: admin, payload: { userId: user.id, planId: plan.id } });
   return { token, id: user.id, kids };

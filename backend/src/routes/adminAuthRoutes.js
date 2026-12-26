@@ -130,6 +130,7 @@ export function createAdminAuthRoutes({ adminAuthService, guards, cookieSecure =
             type: 'object',
             required: ['currentPassword'],
             properties: {
+              name: { type: 'string', maxLength: 120, description: 'Shown in the panel; optional' },
               email: { type: 'string', minLength: 3, maxLength: 254 },
               currentPassword: { type: 'string', minLength: 1, maxLength: 256 },
               newPassword: { type: 'string', maxLength: 256 },

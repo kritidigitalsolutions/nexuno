@@ -1,7 +1,9 @@
 import Icon from 'shared/ui/Icon';
 import { GenreBadge, StatusBadge } from 'shared/ui/Badge';
 import { dateLabel } from 'shared/lib/formatters';
+import RowActions, { ActionButton, StateSwitch } from 'shared/ui/RowActions';
 import { AssetImage } from './AssetPreview';
+import { titleVideos } from './TitlePlayer';
 
 const artVariant = title => {
   const seed = String(title.id || title.name || '1');
@@ -23,7 +25,7 @@ function CatalogArtwork({ asset, type }) {
   </span>;
 }
 
-export default function ContentTable({ titles, categories = [], onEdit, onPreview, onView, onDelete, onPriority, emptyAction, compact = false, emptyMessage = 'No titles match your filters.' }) {
+export default function ContentTable({ titles, categories = [], onEdit, onPreview, onView, onDelete, onPublish, onPriority, emptyAction, compact = false, emptyMessage = 'No titles match your filters.' }) {
   if (!titles.length) {
     return <div className="empty">
       <p>{emptyMessage}</p>
@@ -35,9 +37,10 @@ export default function ContentTable({ titles, categories = [], onEdit, onPrevie
 
   return <div className="table-scroll"><table><thead><tr><th scope="col">Title</th><th className="catalog-col-type" scope="col">Type</th>{compact && <th className="catalog-col-genre" scope="col">Genres</th>}<th className="catalog-col-language" scope="col">Language</th><th scope="col">Status</th>{onPriority && <th className="catalog-col-priority" scope="col">Priority</th>}<th className="catalog-col-updated" scope="col">Updated</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
     <tbody>{titles.map(title => {
-      const thumb = title.assets?.thumbnail || title.assets?.poster || title.assets?.banner;
+      const thumb = title.assets?.thumbnail || title.assets?.poster;
       const categoryName = categoryById[title.categoryId];
-      const hasPlayable = Boolean(title.assets?.main || title.assets?.trailer || title.assets?.preview || title.episodes?.some(episode => episode.video));
+      const playable = titleVideos(title).length > 0;
+      const live = title.status === 'Published';
       const meta = [compact ? null : title.genre, categoryName, title.access].filter(Boolean).join(' · ');
 
       return <tr key={title.id}>
@@ -57,7 +60,8 @@ export default function ContentTable({ titles, categories = [], onEdit, onPrevie
         <td className="catalog-col-type">{title.type}</td>
         {compact && <td className="catalog-col-genre">{title.genre?.trim() ? <GenreBadge label={title.genre.trim()} /> : 'Not set'}</td>}
         <td className="catalog-col-language">{title.language}</td>
-        <td><StatusBadge status={title.status} /> </td>
+        <td>{onPublish ? <StateSwitch on={live} label={`Show ${title.name} in the app`} title={live ? 'Hide from the app' : 'Publish'}
+          onChange={on => onPublish(title, on ? 'Published' : 'Draft')}><StatusBadge status={title.status} /></StateSwitch> : <StatusBadge status={title.status} />}</td>
         {onPriority && <td className="catalog-col-priority">
           <button type="button" className="text-button catalog-priority" onClick={() => onPriority(title)}
             aria-label={(title.priority ? `App priority ${title.priority}` : 'No app priority') + ' for ' + title.name + '. Change'}
@@ -65,12 +69,9 @@ export default function ContentTable({ titles, categories = [], onEdit, onPrevie
         </td>}
         <td className="catalog-col-updated">{dateLabel(title.date)}</td>
         <td>
-          <div className={compact ? 'title-actions row-actions catalog-row-actions' : 'title-actions'}>
-            {onView && <button type="button" className="icon-button edit" aria-label={'View ' + title.name} title="View details" onClick={() => onView(title)}><Icon name="eye" size={15} /></button>}
-            {(compact || hasPlayable) && <button type="button" className="icon-button edit" aria-label={'Preview ' + title.name} title={hasPlayable ? 'Preview' : 'No video available'} disabled={!hasPlayable} onClick={() => onPreview(title)}><Icon name="play" size={15} /></button>}
-            <button type="button" className="icon-button edit" aria-label={'Edit ' + title.name} title="Edit" onClick={() => onEdit(title)}><Icon name="edit" size={15} /></button>
-            {onDelete && <button type="button" className="icon-button edit" aria-label={'Delete ' + title.name} title="Delete" onClick={() => onDelete(title)}><Icon name="trash" size={15} /></button>}
-          </div>
+          <RowActions name={title.name} onView={onView && (() => onView(title))} onEdit={() => onEdit(title)} onDelete={onDelete && (() => onDelete(title))}>
+            <ActionButton label={'Preview ' + title.name} title={playable ? 'Preview' : 'No video available'} icon="play" disabled={!playable} onClick={() => onPreview(title)} />
+          </RowActions>
         </td>
       </tr>;
     })}</tbody>

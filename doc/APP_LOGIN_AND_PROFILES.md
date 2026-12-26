@@ -13,7 +13,7 @@ What to change in the Nexuno mobile app (Flutter) for the new backend. All paths
 
 The app does not filter anything itself. It selects a profile once, and the existing APIs then answer for that profile.
 
-> There is no parental PIN. If your app already has the PIN dialog or the Kids Profile Lock, see [APP_UPDATE_BANNERS_AND_PIN.md](./APP_UPDATE_BANNERS_AND_PIN.md) for what to remove.
+> A parental PIN can protect the Adult profiles from the Kids and Teen ones. The rules, fields and errors are in [APP_UPDATE_BANNERS_AND_PIN.md](./APP_UPDATE_BANNERS_AND_PIN.md).
 
 ## Checklist
 
@@ -136,9 +136,11 @@ All calls need `Authorization: Bearer <token>`.
     "activeProfileId": "6b2e3d6c806487d8fbd4de20",
     "profileSelected": true,
     "maxProfiles": 5,
+    "pinConfigured": true,
+    "kidsProfileLock": true,
     "items": [
-      { "id": "6b2e3d6c806487d8fbd4de12", "name": "Anaya", "avatar": "avatar-1", "avatarUrl": null, "type": "Adult", "maxRating": "A", "isMain": true, "isActive": false },
-      { "id": "6b2e3d6c806487d8fbd4de20", "name": "Aarav", "avatar": "avatar-3", "avatarUrl": null, "type": "Kids", "maxRating": "U/A 7+", "isMain": false, "isActive": true }
+      { "id": "6b2e3d6c806487d8fbd4de12", "name": "Anaya", "avatar": "avatar-1", "avatarUrl": null, "type": "Adult", "maxRating": "A", "isMain": true, "isActive": false, "pinRequired": true },
+      { "id": "6b2e3d6c806487d8fbd4de20", "name": "Aarav", "avatar": "avatar-3", "avatarUrl": null, "type": "Kids", "maxRating": "U/A 7+", "isMain": false, "isActive": true, "pinRequired": false }
     ]
   }
 }
@@ -149,6 +151,8 @@ All calls need `Authorization: Bearer <token>`.
 | `activeProfileId` | Profile this device is watching with. `null`: it was deleted, so show "Who's watching?" |
 | `profileSelected` | `false` after every sign-in until one is selected. Show "Who's watching?" while it is `false` |
 | `maxProfiles` | Hide "Add profile" when `items` has this many |
+| `pinConfigured`, `kidsProfileLock` | Does the account have a parental PIN, and is the lock on |
+| `pinRequired` | Ask for the PIN before selecting this profile |
 | `isMain` | Made at sign up. Hide Delete for it |
 | `avatarUrl` | Image to show. When it is `null`, use the built-in artwork for `avatar` (`avatar-1` … `avatar-6`) |
 
@@ -156,7 +160,7 @@ If the account has one profile, you can skip the screen and go to Home: the main
 
 ### Select: `POST /app/profiles/{id}/select`
 
-No body. The answer is the profile, with `isActive: true`.
+No body. The answer is the profile, with `isActive: true`. When the item has `pinRequired: true`, send the PIN in the `X-Parental-Pin` header.
 
 The choice is kept on the server for this login. Do not send a profile id in other calls. It survives an app restart and Refresh Token, and other devices are not affected.
 
@@ -168,7 +172,7 @@ After it succeeds, **clear cached data and reload** Home, categories, banners, s
 { "name": "Aarav", "type": "Kids", "avatar": "avatar-3" }
 ```
 
-`name` and `type` are required. `avatar` is optional: an `id` from `GET /app/avatars`, or `avatar-1` … `avatar-6`.
+`name` and `type` are required. `avatar` is optional: an `id` from `GET /app/avatars`, or `avatar-1` … `avatar-6`. A Kids or Teen profile cannot add or edit an Adult one without the PIN.
 
 ### Edit: `PUT /app/profiles/{id}`
 
@@ -213,7 +217,7 @@ The request and response shapes are the same. These now answer for the selected 
 | `/app/notifications` | No notifications about titles it may not see |
 | `/app/watchlist`, `/app/watch-history`, Continue Watching | Each profile has its own. Existing lists and history belong to the main profile |
 
-Any profile can be selected at any time. In a Kids profile, hide Subscription, Privacy & Security and Log Out, so that a child does not change the account by mistake.
+In a Kids profile, hide Subscription, Privacy & Security and Log Out, so that a child does not change the account by mistake.
 
 Shared by the whole account: plan and billing, playback, language and notification settings, Parental Controls, and push notifications.
 
@@ -234,6 +238,7 @@ Two things only the app can do:
 | `400 AVATAR_NOT_FOUND` | The avatar was removed | Reload the avatars |
 | `400 MAIN_PROFILE_REQUIRED` | Deleting the main profile | Hide Delete for it |
 | `404 PROFILE_NOT_FOUND` | The profile no longer exists | Reload the profiles |
+| `403 PARENTAL_PIN_REQUIRED`, `403 PARENTAL_PIN_INVALID`, `429 PARENTAL_PIN_LOCKED`, `403 ADULT_PROFILE_FORBIDDEN` | A Kids or Teen profile wants an Adult one | See [the PIN rules](./APP_UPDATE_BANNERS_AND_PIN.md#errors) |
 | `401 VERIFICATION_EXPIRED` | `verificationToken` used twice, or older than 10 minutes | Send a new OTP |
 | `503 OTP_DELIVERY_NOT_CONFIGURED` | No codes to this number (not +91) | Show `message`, offer email |
 | `503 OTP_DELIVERY_FAILED` | The SMS or email could not be sent | Show `message`, let the user resend at once |

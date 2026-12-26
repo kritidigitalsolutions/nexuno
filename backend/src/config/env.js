@@ -132,8 +132,8 @@ export function loadConfig(overrides = {}) {
       !isProduction && (overrides.paymentDevMode ?? (process.env.PAYMENT_DEV_MODE ?? 'true').toLowerCase() !== 'false'),
     // Return the OTP in API responses (never in production) so the flow can be tested without SMS/email.
     exposeDevOtp: !isProduction && (overrides.exposeDevOtp ?? (process.env.OTP_DEV_MODE ?? 'true').toLowerCase() !== 'false'),
-    // First Studio admin, created only when no admin exists. Outside production it falls back to the
-    // same local demo login the Studio Panel uses; production requires ADMIN_EMAIL and ADMIN_PASSWORD.
+    // First Studio admin, created only when no admin exists. Outside production it has a default;
+    // production requires ADMIN_EMAIL and ADMIN_PASSWORD.
     bootstrapAdmin: {
       email: overrides.adminEmail ?? (process.env.ADMIN_EMAIL || (isProduction ? '' : 'admin@gmail.com')),
       password: overrides.adminPassword ?? (process.env.ADMIN_PASSWORD || (isProduction ? '' : '123456')),

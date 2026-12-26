@@ -10,8 +10,9 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 
 ## App changes
 
+- **[Frontend guide](./APP_FRONTEND_GUIDE.md): start here.** What to build now, which APIs to use and which not, login, profiles, PIN, errors and tests in one file. The pages below have more detail on single topics.
 - [Login without a password, and profiles](./APP_LOGIN_AND_PROFILES.md): what to change in the mobile app, with every request, response and error.
-- [No parental PIN, and banners per profile](./APP_UPDATE_BANNERS_AND_PIN.md): what to remove and change in an app that already has profiles.
+- [Parental PIN rules, and banners per profile](./APP_UPDATE_BANNERS_AND_PIN.md): when the app asks for the PIN, how it is set, and every error.
 
 ## Deployment
 
@@ -66,7 +67,8 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Continue to Payment | `POST /api/app/subscription/checkout` → `POST /api/app/subscription/verify` | Razorpay order, then signature check activates the plan |
 | Billing & Transactions | `GET /api/app/billing` | Total paid and history |
 | Notifications / Mark all Read | `GET /api/app/notifications`, `POST /api/app/notifications/read-all` | `?type=` chips; one: `POST /api/app/notifications/:id/read`. Delete (only for this user): `DELETE /api/app/notifications/:id`; clear all: `DELETE /api/app/notifications` (optional `?type=`) |
-| Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental Controls saves `enabled` and `allowedRating`; there is no PIN. `allowedRating`: `U`, `U/A 7+`, `U/A 13+`, `U/A 16+`, `A`; the labels `All Ages` / `All` / `Kids` are saved as `U` and `A - Adults` as `A` (the response has the saved rating) |
+| Playback / Notification / Language / Parental settings | `GET /api/app/preferences`, `PUT /api/app/preferences/{playback,notifications,language,parental,theme}` | Parental Controls saves `enabled`, `allowedRating`, `kidsProfileLock` and a 4-digit `pin` ([rules](./APP_UPDATE_BANNERS_AND_PIN.md)). `allowedRating`: `U`, `U/A 7+`, `U/A 13+`, `U/A 16+`, `A`; the labels `All Ages` / `All` / `Kids` are saved as `U` and `A - Adults` as `A` (the response has the saved rating) |
+| Forgot Parental PIN | `POST /api/app/preferences/parental/forgot-pin` → `POST /api/app/preferences/parental/reset-pin` | A code to the account's mobile number or email, then the code with the new PIN |
 | Delete Account | `DELETE /api/app/account` | Permanent. Removes the profiles, My List and watch history, signs out every device and cancels an active plan (no refund); say so in the confirmation |
 | Push notifications (FCM token) | `POST /api/app/device-token`, `DELETE /api/app/device-token` | The app gets the token from `FirebaseMessaging.instance.getToken()` and registers it after login and on every refresh; remove it before logout |
 | Studio push | `GET /api/admin/push/status`, `POST /api/admin/push/test`, `POST /api/admin/notifications/:id/push` | Publishing a notification also sends it as a push |
@@ -339,7 +341,7 @@ Show `imageUrl`; the list is already in display order.
 
 Uploaded files are saved on the backend server in `backend/uploads/avatars` for now (folder set by `UPLOADS_DIR`); a third-party storage can replace it later without changing these APIs.
 
-The Studio Panel **Avatars**, **Banners**, **Users**, **Subscribed Users**, **Push Notifications** and **Content Library** pages use the backend. It talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and asks once for the backend admin sign-in (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env`).
+Every page of the Studio Panel uses the backend. The panel talks to `REACT_APP_STUDIO_API_URL` (default `http://localhost:8080/api` on localhost) and has one sign-in: the backend's admin account (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env` create the first one). The app reads the company profile, text pages and ads with the APIs in [APP_COMPANY_PAGES_AND_ADS.md](./APP_COMPANY_PAGES_AND_ADS.md).
 
 ### Content upload (local)
 

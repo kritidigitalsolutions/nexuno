@@ -37,8 +37,11 @@ const icons = {
   check: 'M20 6 9 17l-5-5',
   star: 'm12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.9L12 16.4l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9Z',
   logout: 'M10 4H5v16h5 M10 12h11 M17 8l4 4-4 4',
+  reply: 'M9 14 4 9l5-5 M4 9h10a6 6 0 0 1 6 6v5',
   arrowLeft: 'M19 12H5 M12 19l-7-7 7-7',
   arrowRight: 'M5 12h14 M12 5l7 7-7 7',
+  arrowUp: 'M12 19V5 M5 12l7-7 7 7',
+  arrowDown: 'M12 5v14 M5 12l7 7 7-7',
 };
 
 export default function Icon({ name, size = 18 }) {

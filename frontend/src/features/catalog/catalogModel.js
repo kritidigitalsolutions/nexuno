@@ -1,6 +1,8 @@
 export const types = ['Film', 'Series', 'Documentary', 'Short'];
 export const languages = ['Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Gujarati', 'Punjabi', 'English', 'Other'];
 export const statuses = ['Draft', 'Scheduled', 'Published'];
+export const accessTiers = ['Subscription', 'Free'];
+export const ageRatings = ['U', 'U/A 7+', 'U/A 13+', 'U/A 16+', 'A'];
 
 export function initialContent(title = {}) {
   return {

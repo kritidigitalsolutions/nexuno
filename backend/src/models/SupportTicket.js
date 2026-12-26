@@ -32,6 +32,8 @@ const supportTicketSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    // When the reply was last emailed to the user from the Studio Panel.
+    repliedAt: { type: Date, default: null },
     state: {
       type: String,
       enum: ['Open', 'In progress', 'Resolved'],

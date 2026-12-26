@@ -68,7 +68,10 @@ export async function registerApiDocs(fastify) {
         { name: 'Admin Avatars', description: 'Studio Panel Avatars page: upload and manage profile avatars' },
         { name: 'Admin Push', description: 'Firebase push: status, test push, send a notification as push again' },
         { name: 'Admin Banners', description: 'Studio Panel Banners page: upload banners, order them and set where they open' },
-        { name: 'App Content', description: 'Terms & Conditions, FAQs, Help & Support' },
+        { name: 'Admin App Content', description: 'Studio Panel company profile, pages, default app settings and AdMob ad units' },
+        { name: 'Admin Support', description: 'Studio Panel Help & Support: FAQs and support requests' },
+        { name: 'Admin Reports', description: 'Studio Panel analytics and recent activity' },
+        { name: 'App Content', description: 'Terms & Conditions, pages, company details, FAQs, Help & Support, ad units' },
         { name: 'Health', description: 'Service status' },
       ],
       components: {

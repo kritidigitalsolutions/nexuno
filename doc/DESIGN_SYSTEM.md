@@ -32,7 +32,7 @@ Use the same slate bars and Nexuno orange highlight for Viewing activity on Over
 - Use 4, 8, 12, 16, 24, and 32 px as the normal spacing scale. Align headings, filters, and action bars with their content. Use `--radius-control`, `--radius-panel`, or `--radius-pill` for shared controls and surfaces.
 - Use Mona Sans and the shell's typography. Avoid all-caps except small category labels. Keep compact cards readable and group actions with the item they affect.
 - Keep buttons, selects, and links keyboard-operable with visible focus. Test label wrapping, narrow screens, disabled states, and reduced motion. Don't introduce hover-only navigation.
-- Define any new semantic color for both themes in `theme.css` first. If a token can be shared, use it in feature CSS rather than copying the literal. The development-only and dark-only login behavior is not a reason to create another workspace palette.
+- Define any new semantic color for both themes in `theme.css` first. If a token can be shared, use it in feature CSS rather than copying the literal. The dark-only login page is not a reason to create another workspace palette.
 
 - Use `SummaryGrid` and `SummaryCard` from [SummaryCard.jsx](../frontend/src/shared/ui/SummaryCard.jsx) for page-level counts and KPIs. Keep the same padding, corner radius, icon size, and value alignment on every page. Use the button variant only for a real filter or action. Chart labels and list rows are not summary cards.
 - Keep symmetric workspace side padding. The expanded desktop sidebar reserves 200 px, the compact rail 56 px. Keep the navigation scroll area at the panel edge, without an extra right gutter.
@@ -50,9 +50,11 @@ Use [Select](../frontend/src/shared/ui/Select.jsx) for every single-choice dropd
 
 Use the shared styles in [actions.css](../frontend/src/shared/styles/actions.css). Use `.button.primary` for the main action, `.button.secondary` for alternatives, `.button.action-danger` for destructive confirmations, and `.action-compact` only for dense row actions. Use `.choice-button` with `aria-pressed` for options, `.text-button` for lightweight actions, and underlined `.inline-link` for inline destinations. Preserve actual links for navigation. Do not override these colors or corner styles in features.
 
-Use the shared record table and filter toolbar for admin directories. For multiple row actions, use the shared monochrome .row-actions group with labelled icon buttons and 44 px touch targets.
+Use the shared record table and filter toolbar for admin directories. On phones `RecordTable` turns each row into a card with the column names as labels.
 
-Use a right-side drawer for viewer profile and activity. Label demo fixtures explicitly; distinguish unavailable live activity from connected lists with no entries.
+Give every record the same controls, from [RowActions.jsx](../frontend/src/shared/ui/RowActions.jsx): `RowActions` for View, Edit, page-specific actions and Delete, in that order, and `StateSwitch` beside the status badge to show, hide, enable or disable it. They are monochrome icon buttons with a label and 44 px touch targets. Ask before anything that deletes, signs out, or sends with [ConfirmDialog](../frontend/src/features/management/components/ConfirmDialog.jsx), and name the record in it. When an action is not possible, keep the dialog open and show the backend's reason.
+
+View opens [DetailsDrawer](../frontend/src/shared/ui/DetailsDrawer.jsx) on the right: artwork first, then the status, then every stored field in named groups, with tabs when there is a lot. Show all pages with backend data only. Tell loading, "could not load" (with the reason and Try again) and an empty list apart; never fill gaps with sample records.
 
 ## Verification
 

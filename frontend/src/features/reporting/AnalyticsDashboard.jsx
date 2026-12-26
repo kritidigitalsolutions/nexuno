@@ -1,13 +1,12 @@
 import './AnalyticsDashboard.css';
 import BusinessCharts from './BusinessCharts';
 import Icon from 'shared/ui/Icon';
-import { Metrics, Performance, PeriodPicker, reportingStatusClass } from './ReportingWidgets';
+import { Metrics, Performance, PeriodPicker, reportingStatusClass, ReportState } from './ReportingWidgets';
 import { reportingRanges } from './reportingRepository';
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 function tierTone(label) {
   if (label === 'Subscription') return 'tone-violet';
-  if (label === 'Rental') return 'tone-rental';
   return 'tone-slate';
 }
 const countText = count => number.format(count);
@@ -78,10 +77,10 @@ function AccessDonut({ rows, total }) {
   </section>;
 }
 
-export default function AnalyticsDashboard({ period, setPeriod, titles, report, data, demo, error, onRetry }) {
+export default function AnalyticsDashboard({ period, setPeriod, titles, report }) {
   const total = titles.length;
   const genres = shortenGroups(groupTitles(titles, 'genre'), 6);
-  const tiers = shortenGroups(groupTitles(titles, 'access', ['Subscription', 'Free', 'Rental'], 'Subscription'), 4);
+  const tiers = shortenGroups(groupTitles(titles, 'access', ['Subscription', 'Free'], 'Subscription'), 4);
   const publishing = shortenGroups(groupTitles(titles, 'status', ['Published', 'Scheduled', 'Draft']), 5);
   const languages = shortenGroups(groupTitles(titles, 'language'), 5);
 
@@ -98,19 +97,14 @@ export default function AnalyticsDashboard({ period, setPeriod, titles, report, 
         <h2 id="analytics-performance">Performance</h2>
         <span>{reportingRanges[period].description}</span>
       </div>
-      {report && <Metrics titles={titles} report={report} analytics />}
+      {report.ready && <Metrics titles={titles} report={report.data} analytics />}
       <div className="analytics-focus">
-        {report ? <Performance report={report} period={period} setPeriod={setPeriod} compact /> : error
-          ? <div className="panel analytics-state" role="alert"><Icon name="chart" size={20} />
-              <div><strong>Could not load performance</strong><p>{error.message}</p></div>
-              <button type="button" className="button secondary" onClick={onRetry}>Retry</button>
-            </div>
-          : <div className="panel analytics-state" role="status"><Icon name="chart" size={20} /><span>Loading viewing activity…</span></div>}
+        {report.ready ? <Performance report={report.data} period={period} setPeriod={setPeriod} compact /> : <ReportState report={report} />}
         <AccessDonut rows={tiers} total={total} />
       </div>
     </section>
 
-    <BusinessCharts data={data} period={period} demo={demo} />
+    {report.ready && <BusinessCharts report={report.data} period={period} />}
 
     <section className="analytics-section" aria-labelledby="analytics-catalog">
       <div className="analytics-section-heading">

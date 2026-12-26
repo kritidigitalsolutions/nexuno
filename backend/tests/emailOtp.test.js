@@ -25,6 +25,16 @@ function fakeSmtp({ fail = false } = {}) {
   return { sender, outbox };
 }
 
+test('a support reply goes out as a plain text email from the same account', async () => {
+  const { sender, outbox } = fakeSmtp();
+  await sender.sendMessage({ to: EMAIL, subject: 'Re: No sound', text: 'Please update the app.' });
+  assert.deepEqual([outbox[0].to, outbox[0].subject, outbox[0].text], [EMAIL, 'Re: No sound', 'Please update the app.']);
+  await sender.send({ destination: EMAIL, otp: '0042', purpose: 'parental_pin' });
+  assert.equal(outbox[1].subject, '0042 is your Nexuno Parental PIN code');
+  assert.match(outbox[1].text, /set a new Parental PIN/);
+  assert.match(outbox[0].from, /nexuno\.bhiyu@gmail\.com/);
+});
+
 async function setup(t, email) {
   // exposeDevOtp off: the code must be read from the email, as in the app.
   const authServices = createAuthServices({

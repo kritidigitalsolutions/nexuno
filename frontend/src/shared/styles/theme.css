@@ -46,8 +46,6 @@
   --login-disabled-text: #c0bbc2;
   --login-error: #ffb9b0;
   --login-error-fill: #382428;
-  --login-accent-edge: #685347;
-  --login-accent-fill: #30231f;
   --switch-thumb: #ffffff;
   --focus-ring: var(--accent-text);
   font-family: "Mona Sans", "Segoe UI", system-ui, sans-serif;
@@ -112,7 +110,6 @@
   --report-scheduled: #854d0e;
   --report-draft: #475569;
   --report-subscription: #581c87;
-  --report-rental: #9a3412;
   --badge-active-fill: #34d399;
   --badge-active-ink: #064e3b;
   --badge-inactive-fill: #fda4af;
@@ -190,7 +187,6 @@
   --report-scheduled: #fde68a;
   --report-draft: #cbd5e1;
   --report-subscription: #c4b5fd;
-  --report-rental: #fed7aa;
   --badge-active-fill: #16342c;
   --badge-active-ink: #a7f3d0;
   --badge-inactive-fill: #402630;
@@ -261,7 +257,7 @@ h1, h2, p { margin: 0; }
 :where(.shell, .sidebar, .topbar, .panel, .nav-item, .button, .icon-button,
   .upload-control input, .upload-control textarea, .op-switch-row,
   .status, .op-badge, th, td, .asset-field, .dropzone, .source-tabs button, .op-segments button,
-  .op-notice, .op-profile, .op-checkout span, .theme-switch) {
+  .op-profile, .op-checkout span, .theme-switch) {
   transition: background-color var(--motion), color var(--motion), border-color var(--motion);
 }
 

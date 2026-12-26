@@ -2,33 +2,17 @@ import { useState } from 'react';
 import { AssetImage } from 'features/catalog/components/AssetPreview';
 import { dateLabel, dateTimeLabel, money } from 'shared/lib/formatters';
 import { Badge } from 'shared/ui/Badge';
+import { Details, RecordList } from 'shared/ui/DetailsDrawer';
 import Select from 'shared/ui/Select';
 import Icon from 'shared/ui/Icon';
 import { SearchField, StateBadge } from '../components/AdminUi';
 import ViewerSubscription from './ViewerSubscription';
+import './ViewerSections.css';
 
 const onOff = value => value ? 'On' : 'Off';
 const capitalize = value => value ? value[0].toUpperCase() + value.slice(1) : value;
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const recorded = (value, format = dateTimeLabel) => value && Number.isFinite(Date.parse(value)) ? format(value) : 'Not recorded';
-
-function Details({ title, fields }) {
-  return <section aria-label={title}>
-    <h3>{title}</h3>
-    <dl className="viewer-drawer-fields">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-  </section>;
-}
-
-function RecordList({ title, icon, records, empty }) {
-  return <section aria-label={title}>
-    <div className="viewer-section-heading"><h3>{title}</h3>{records.length > 0 && <Badge>{records.length}</Badge>}</div>
-    {records.length ? <ul className="viewer-activity-list">{records.map(({ id, name, lines, badge }) => <li key={id}>
-      <span className="viewer-record-icon" aria-hidden="true"><Icon name={icon} size={16} /></span>
-      <div className="viewer-title-details"><strong>{name}</strong>{lines.filter(Boolean).map(line => <small key={line}>{line}</small>)}</div>
-      {badge}
-    </li>)}</ul> : <p className="viewer-empty">{empty}</p>}
-  </section>;
-}
 
 export function Overview({ viewer, data }) {
   const count = (list, id) => list.filter(item => item.profileId === id).length;
@@ -50,6 +34,7 @@ export function Overview({ viewer, data }) {
     <RecordList title="Profiles" icon="profile" empty="No profiles." records={viewer.profiles.map(profile => ({
       id: profile.id,
       name: profile.name || 'Unnamed profile',
+      image: profile.avatarUrl || '',
       lines: [
         [profile.isMain && 'Main profile', profile.type === 'Adult' ? 'All content' : 'Content up to ' + profile.maxRating].filter(Boolean).join(' · '),
         `${count(viewer.watchlist, profile.id)} in watchlist · ${count(viewer.watchHistory, profile.id)} watched`,
@@ -87,7 +72,7 @@ export function ActivityList({ label, icon, dateKey, dateWord, empty, entries, p
     });
   const name = label.toLowerCase();
   return <section aria-label={label} className="viewer-activity-section">
-    <div className="viewer-section-heading"><h3>{label}</h3><Badge>{plural(entries.length, 'title')}</Badge></div>
+    <div className="drawer-section-heading"><h3>{label}</h3><Badge>{plural(entries.length, 'title')}</Badge></div>
     {entries.length > 0 && <div className="viewer-activity-controls">
       <SearchField label={'Search ' + name} placeholder="Search titles" value={query} onChange={setQuery} />
       <div className="viewer-activity-selects">
@@ -102,15 +87,15 @@ export function ActivityList({ label, icon, dateKey, dateWord, empty, entries, p
         </Select>}
       </div>
     </div>}
-    {!entries.length ? <p className="viewer-empty">{empty}</p>
-      : !shown.length ? <div className="viewer-empty">No titles match your filters. <button className="text-button" type="button" onClick={() => { setQuery(''); setStatus('all'); setProfile('all'); }}>Clear filters</button></div>
-      : <ul className="viewer-activity-list">{shown.map(item => {
+    {!entries.length ? <p className="drawer-empty">{empty}</p>
+      : !shown.length ? <div className="drawer-empty">No titles match your filters. <button className="text-button" type="button" onClick={() => { setQuery(''); setStatus('all'); setProfile('all'); }}>Clear filters</button></div>
+      : <ul className="drawer-records">{shown.map(item => {
         const progress = playback ? progressOf(item) : null;
         return <li key={item.id}>
           <span className="viewer-title-poster" aria-hidden="true"><Icon name={icon} size={16} />
             {item.posterUrl && <AssetImage asset={{ kind: 'url', url: item.posterUrl }} alt="" />}
           </span>
-          <div className="viewer-title-details">
+          <div className="drawer-record-text">
             <strong>{titleOf(item)}</strong>
             <small>{[capitalize(item.type), item.ageRating, episodeLabel(item.episode)].filter(Boolean).join(' · ')}</small>
             <small>{[profiles.length > 1 && profileNames.get(item.profileId), dateWord + ' ' + recorded(item[dateKey])].filter(Boolean).join(' · ')}</small>

@@ -113,10 +113,10 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
     logout: token => sessions.revoke(token),
 
     /**
-     * Changes the admin sign-in email and/or password after confirming the current password.
+     * Changes the admin's name, sign-in email and/or password after confirming the current password.
      * A password change signs out every other session of this admin.
      */
-    async updateCredentials(adminId, { email, currentPassword, newPassword, confirmPassword }, currentToken) {
+    async updateCredentials(adminId, { name, email, currentPassword, newPassword, confirmPassword }, currentToken) {
       const admin = await store.findAdminById(adminId);
       if (!admin) throw new UnauthorizedError('Sign in to the Studio Panel to continue.', 'ADMIN_AUTH_REQUIRED');
 
@@ -124,6 +124,8 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
       if (!EMAIL_PATTERN.test(nextEmail) || nextEmail.length > 254) {
         throw new ValidationError('Enter a valid admin email address.');
       }
+      const nextName = name === undefined ? admin.name : String(name).trim();
+      if (!nextName || nextName.length > 120) throw new ValidationError('Enter your name (up to 120 characters).');
       const password = newPassword ? String(newPassword) : '';
       if (password && password.length < ADMIN_PASSWORD_MIN_LENGTH) {
         throw new ValidationError(`Use at least ${ADMIN_PASSWORD_MIN_LENGTH} characters for the new password.`);
@@ -142,7 +144,7 @@ export function createAdminAuthService({ store, sessions, sessionTtlMs, now = ()
         }
       }
 
-      const patch = { email: nextEmail };
+      const patch = { name: nextName, email: nextEmail };
       if (password) {
         patch.passwordHash = await hashPassword(password);
         patch.passwordChangedAt = new Date(now());

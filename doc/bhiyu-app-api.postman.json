@@ -137,6 +137,10 @@
     {
       "key": "deviceId",
       "value": "postman-device-1"
+    },
+    {
+      "key": "pinOtp",
+      "value": ""
     }
   ],
   "item": [
@@ -1321,7 +1325,7 @@
                 "profiles"
               ]
             },
-            "description": "Show it after every sign-in. The first item is the main profile (its id is the account id)."
+            "description": "Show it after every sign-in. The first item is the main profile (its id is the account id). `pinConfigured`: is there a parental PIN. `pinRequired`: ask for it before selecting that profile."
           }
         },
         {
@@ -1378,7 +1382,179 @@
                 "profiles"
               ]
             },
-            "description": "`type`: Kids | Teen | Adult. `avatar` is optional (id from Avatars, or avatar-1 … avatar-6). `400 PROFILE_LIMIT_REACHED` after 5 profiles."
+            "description": "`type`: Kids | Teen | Adult. `avatar` is optional (id from Avatars, or avatar-1 … avatar-6). `400 PROFILE_LIMIT_REACHED` after 5 profiles. A Kids or Teen profile cannot add an Adult one without the PIN."
+          }
+        },
+        {
+          "name": "Set PIN for Kids & Teens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"kidsProfileLock\": true,\n  \"pin\": \"1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/parental",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "parental"
+              ]
+            },
+            "description": "Going from a Kids or Teen profile to an Adult one then needs this PIN. While the lock is on, a Kids or Teen profile must send the current PIN in `X-Parental-Pin` to change these settings."
+          }
+        },
+        {
+          "name": "Forgot PIN: Send Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.devOtp) { pm.collectionVariables.set('pinOtp', data.devOtp); if (pm.environment.has('pinOtp')) pm.environment.set('pinOtp', data.devOtp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"mobile\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/parental/forgot-pin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "parental",
+                "forgot-pin"
+              ]
+            },
+            "description": "A code to the account's own mobile number or email. `channel` is optional: mobile | email. No PIN is needed, also from a Kids or Teen profile. `devOtp` is in the answer on the development server only."
+          }
+        },
+        {
+          "name": "Forgot PIN: Set New PIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"{{pinOtp}}\",\n  \"pin\": \"1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/preferences/parental/reset-pin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "preferences",
+                "parental",
+                "reset-pin"
+              ]
+            },
+            "description": "The code from Forgot PIN and the new 4-digit PIN. The old PIN stops working and a lock after wrong tries ends. `400 OTP_INVALID`, `400 OTP_EXPIRED`, `404 OTP_NOT_FOUND`, `400 INVALID_PIN_FORMAT`."
           }
         },
         {
@@ -1434,7 +1610,7 @@
                 "{{profileId}}"
               ]
             },
-            "description": "Send only what changed: `name`, `type`, `avatar`. Works for the main profile too."
+            "description": "Send only what changed: `name`, `type`, `avatar`. Works for the main profile too. From a Kids or Teen profile an Adult one needs the `X-Parental-Pin` header (`403 PARENTAL_PIN_REQUIRED`), or is `403 ADULT_PROFILE_FORBIDDEN` when there is no PIN."
           }
         },
         {
@@ -1538,7 +1714,13 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Parental-Pin",
+                "value": "1234",
+                "description": "Only read when the Kids Profile Lock is on and a Kids or Teen profile is active"
+              }
+            ],
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1561,7 +1743,7 @@
                 "select"
               ]
             },
-            "description": "Back to the main profile. Any profile can be selected at any time."
+            "description": "Back to the main (Adult) profile from the Teen one: the PIN is needed. `403 PARENTAL_PIN_REQUIRED` without the header, `403 PARENTAL_PIN_INVALID` when it is wrong, `429 PARENTAL_PIN_LOCKED` after 5 wrong tries."
           }
         },
         {
@@ -3980,7 +4162,7 @@
                 "parental"
               ]
             },
-            "description": "With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`)."
+            "description": "With `enabled` on, titles above `allowedRating` do not play (`403 CONTENT_RESTRICTED`). `kidsProfileLock` and a 4-digit `pin`: see \"Set PIN for Kids & Teens\" in 03. Profiles."
           }
         },
         {
@@ -4191,6 +4373,109 @@
             },
             "description": "`type`: Subscription & Payments, Playback Problem, Account & Login, … (the `issueTypes` from Help & Support Screen)."
           }
+        },
+        {
+          "name": "Company Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/company",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "company"
+              ]
+            },
+            "description": "Company profile from Studio Panel → Company Info. No token."
+          },
+          "response": []
+        },
+        {
+          "name": "Pages and Policies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/pages?group=legal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "pages"
+              ],
+              "query": [
+                {
+                  "key": "group",
+                  "value": "legal",
+                  "description": "info or legal; leave out for all"
+                }
+              ]
+            },
+            "description": "Published text pages in the order to show them. No token."
+          },
+          "response": []
+        },
+        {
+          "name": "One Page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/pages/terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "pages",
+                "terms"
+              ]
+            },
+            "description": "Text of one page by its slug; `terms` is Terms & Conditions. `404 PAGE_NOT_FOUND` when hidden or deleted. No token."
+          },
+          "response": []
+        },
+        {
+          "name": "Ads (AdMob)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/app/ads?platform=android",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "ads"
+              ],
+              "query": [
+                {
+                  "key": "platform",
+                  "value": "android",
+                  "description": "android or ios"
+                }
+              ]
+            },
+            "description": "Ad units that are switched on in Studio Panel → Google AdMob. No token."
+          },
+          "response": []
         }
       ]
     },

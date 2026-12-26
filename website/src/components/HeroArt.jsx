@@ -28,7 +28,7 @@ export default function HeroArt() {
         {COPIES.flatMap(copy => heroPosters.map(({ id, card }) => <img key={`${copy}-${id}`} src={card} alt="" width="400" height="600" draggable="false" />))}
       </div>
     </div>
-    <svg className="x-art" viewBox="380 540 1070 870" role="img" aria-label={`The Nexuno X, with posters of ${heroPosters.map(({ name }) => name).join(', ')} inside its strokes`}>
+    <svg className="x-art" viewBox="380 540 1070 870" role="img" aria-label={`The NEXUNO X, with posters of ${heroPosters.map(({ name }) => name).join(', ')} inside its strokes`}>
       <defs>
         {windows.map(({ limb, tint }) => <linearGradient key={limb} id={`hs-${limb}`} x1="0" y1={limb === 'b' || limb === 'd' ? 1 : 0} x2="0" y2={limb === 'b' || limb === 'd' ? 0 : 1}>
           <stop offset="0" stopColor={tint} stopOpacity=".75" /><stop offset=".55" stopColor={tint} stopOpacity="0" />

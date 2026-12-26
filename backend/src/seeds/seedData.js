@@ -45,6 +45,12 @@ const TERMS_INTRO = 'By accessing or using Nexuno, you agree to the following te
 const TERMS_CONTACT = 'support@bhiyuuniversum.com';
 const TERMS_FOOTER = 'By continuing to use Nexuno, you acknowledge and accept these Terms & Conditions.';
 
+/** Terms & Conditions as one text, for app screens that do not show the sections. */
+export const termsBody = ({ intro, items, contactEmail, footer }) =>
+  [intro, ...items.map(item => `${item.order}. ${item.title}: ${item.text}`), `Contact Us: ${contactEmail}`, footer]
+    .filter(Boolean)
+    .join('\n\n');
+
 export const DEFAULT_TERMS_AND_CONDITIONS = {
   key: 'default',
   title: 'Terms & Conditions',
@@ -52,12 +58,7 @@ export const DEFAULT_TERMS_AND_CONDITIONS = {
   items: TERMS_ITEMS,
   contactEmail: TERMS_CONTACT,
   footer: TERMS_FOOTER,
-  body: [
-    TERMS_INTRO,
-    ...TERMS_ITEMS.map(item => `${item.order}. ${item.title}: ${item.text}`),
-    `Contact Us: ${TERMS_CONTACT}`,
-    TERMS_FOOTER,
-  ].join('\n\n'),
+  body: termsBody({ intro: TERMS_INTRO, items: TERMS_ITEMS, contactEmail: TERMS_CONTACT, footer: TERMS_FOOTER }),
   version: '1.0',
   effectiveDate: '2026-12-01',
   state: 'Published',
@@ -107,6 +108,17 @@ export const DEFAULT_FAQS = [
     state: 'Published',
   },
 ];
+
+/** Company profile until the first save on the Company Info page. */
+export const DEFAULT_COMPANY = {
+  name: 'Nexuno',
+  legalName: 'Bhiyu Universum LLP',
+  email: 'support@bhiyuuniversum.com',
+  phone: '',
+  website: 'https://nexuno.io',
+  address: '',
+  summary: '',
+};
 
 export const HELP_SUPPORT_CONFIG = {
   heading: 'How can we help you?',

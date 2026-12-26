@@ -1,60 +1,47 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Header, RecordSaveError } from '../components/AdminUi';
+import { withoutRecord, withRecord } from 'shared/lib/records';
+import { Header } from '../components/AdminUi';
 import { BackendAccess, useBackendRecords } from '../components/BackendAccess';
-import { assignViewerPlan, deleteViewer, loadViewers, updateViewer } from '../viewerRepository';
+import { assignPlan, deleteSubscription, deleteViewer, loadViewers, updateSubscription, updateViewer } from '../viewerRepository';
 import Directory from './Directory';
 
-const empty = { users: [], subscriptions: [], plans: [] };
-
-/** Saves a change to the backend; each answers with an update for the loaded records. */
-const actions = {
-  async edit({ id, changes }) {
-    const saved = await updateViewer(id, changes);
-    return data => ({ ...data, users: data.users.map(user => user.id === id ? saved : user) });
-  },
-  async delete({ id }) {
-    await deleteViewer(id);
-    return data => ({ ...data, users: data.users.filter(user => user.id !== id) });
-  },
-  async plan({ userId, planId }) {
-    const saved = await assignViewerPlan(userId, planId);
-    return data => ({ ...data, subscriptions: [saved, ...data.subscriptions.map(item =>
-      item.user === userId && item.state === 'Active' ? { ...item, state: 'Canceled' } : item)] });
-  },
-};
+const empty = { users: [], totalUsers: 0, subscriptions: [], plans: [] };
 
 /** Users and Subscribed Users with the viewers from the backend database. */
-export default function LiveDirectory({ subscriptions = false }) {
+export default function LiveDirectory({ page, run }) {
+  const subscriptions = page === 'Subscribed Users';
   const backend = useBackendRecords(loadViewers, empty);
-  const { setData, requireSignIn } = backend;
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  // Changes are made in dialogs, which show the error themselves.
-  const clearError = useCallback(() => setError(''), []);
-  const saveError = useMemo(() => ({ error, clear: clearError }), [error, clearError]);
+  const { setData, refresh } = backend;
 
-  async function commit(action, payload, message) {
-    try {
-      setData(await actions[action](payload));
-      setError('');
-      setNotice(message);
-      return true;
-    } catch (issue) {
-      if (issue.status === 401) requireSignIn();
-      else setError(issue.message || 'Changes could not be saved.');
-      return false;
-    }
-  }
+  /** Saves on the backend. A plan change can also end another plan, so those read the lists again. */
+  const actions = {
+    editUser: (id, changes, message) => run(async () => {
+      const saved = await updateViewer(id, changes);
+      setData(data => ({ ...data, users: withRecord(data.users, saved) }));
+    }, message),
+    deleteUser: id => run(async () => {
+      await deleteViewer(id);
+      setData(data => ({ ...data, users: withoutRecord(data.users, id), totalUsers: data.totalUsers - 1 }));
+      await refresh();
+    }, 'Viewer account deleted.'),
+    assignPlan: (userId, planId) => run(async () => {
+      await assignPlan(userId, planId);
+      await refresh();
+    }, 'Plan saved.'),
+    editSubscription: (id, changes, message) => run(async () => {
+      await updateSubscription(id, changes);
+      await refresh();
+    }, message),
+    deleteSubscription: id => run(async () => {
+      await deleteSubscription(id);
+      setData(data => ({ ...data, subscriptions: withoutRecord(data.subscriptions, id) }));
+    }, 'Subscription record deleted.'),
+  };
 
   if (!backend.ready) {
     return <>
-      <Header title={subscriptions ? 'Subscribed Users' : 'Users'}
-        description={subscriptions ? 'Review plan assignments, renewal dates, and subscription status.' : 'View, edit, block and delete viewer accounts.'} />
+      <Header title={page} description={subscriptions ? 'Give, change, extend and cancel plans.' : 'View, edit, block and delete viewer accounts.'} />
       <BackendAccess backend={backend} label={subscriptions ? 'subscriptions' : 'viewer accounts'} />
     </>;
   }
-  return <RecordSaveError.Provider value={saveError}>
-    <Directory data={backend.data} commit={commit} subscriptions={subscriptions} onSignIn={requireSignIn}
-      status={notice && <p className="op-note" role="status">{notice}</p>} />
-  </RecordSaveError.Provider>;
+  return <Directory data={backend.data} actions={actions} subscriptions={subscriptions} />;
 }

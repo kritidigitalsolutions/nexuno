@@ -21,6 +21,9 @@ const adminUserSchema = new mongoose.Schema(
     lockedUntil: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
     passwordChangedAt: { type: Date, default: null },
+    // Notifications page: entries up to these times are read / removed from this admin's list.
+    activityReadAt: { type: Date, default: null },
+    activityClearedAt: { type: Date, default: null },
   },
   {
     collection: 'admin_users',

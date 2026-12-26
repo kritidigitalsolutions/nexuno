@@ -67,7 +67,7 @@ export function createAppSupportService({
   TermsModel = TermsAndConditions,
   FaqModel = Faq,
   SupportTicketModel = SupportTicket,
-} = {}) {
+} = {}, { supportEmail = async () => HELP_SUPPORT_CONFIG.supportEmail } = {}) {
   return {
     /**
      * Fetches the published Terms & Conditions for the app.
@@ -114,7 +114,7 @@ export function createAppSupportService({
         heading: HELP_SUPPORT_CONFIG.heading,
         subtitle: HELP_SUPPORT_CONFIG.subtitle,
         actionLabel: HELP_SUPPORT_CONFIG.actionLabel,
-        supportEmail: HELP_SUPPORT_CONFIG.supportEmail,
+        supportEmail: await supportEmail(),
         issueTypes: FAQ_CATEGORIES,
         faqs,
       };

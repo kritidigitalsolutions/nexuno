@@ -22,7 +22,7 @@
 
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 14px; margin-bottom: 18px; }
 .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
-.chart, .pipeline, .audience { padding: 17px 18px; }
+.chart, .pipeline { padding: 17px 18px; }
 .chart-header { flex-wrap: wrap; gap: 10px; }
 .chart-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .chart-readout {
@@ -46,14 +46,6 @@
 .pipeline-info small { color: var(--muted); font-size: .74rem; }
 .pipeline-row strong { background: var(--surface-deep); border: 1px solid var(--border); border-radius: 7px; padding: 3px 9px; min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 
-.audience-stacked { display: flex; gap: 3px; height: 12px; border-radius: 999px; overflow: hidden; margin: 18px 0 8px; background: var(--surface-deep); padding: 2px; border: 1px solid var(--border); }
-.audience-stacked span { border-radius: 999px; height: 100%; transition: width var(--motion); }
-.audience-row { display: grid; grid-template-columns: minmax(120px, 165px) minmax(0, 1fr) 48px; align-items: center; gap: 14px; margin: 18px 0; color: var(--subtle); font-size: .88rem; }
-.audience-lang { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.audience-lang strong { display: block; color: var(--text); font-size: .88rem; }
-.audience-lang small { display: block; color: var(--muted); font-size: .74rem; margin-top: 2px; }
-.audience-swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.audience-pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 
 .breakdown-list { display: grid; gap: 14px; margin-top: 16px; }
 .breakdown-row { display: grid; gap: 6px; }
@@ -70,8 +62,6 @@
 @media (max-width: 620px) {
   .hero { min-height: 188px; background-position: center, 62% center, center; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
-  .audience-row { grid-template-columns: 1fr auto; gap: 8px; }
-  .audience-row progress { grid-column: 1 / -1; order: 3; }
 }
 
 /* Overview: one workspace snapshot with direct, keyboard-accessible actions. */

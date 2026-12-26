@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { onSessionEnd } from 'shared/api/client';
 import Icon from 'shared/ui/Icon';
 import LoginPage from 'features/auth/LoginPage';
-import { demoLoginEnabled, demoSessionExpiry, demoSessionKey, endDemoSession, matchesDemoCredentials, readDemoAdminEmail, startDemoSession } from 'features/auth/demoSession';
-import { readAdmin, serverLoginEnabled, signInAdmin, signOutAdmin } from 'features/auth/adminSession';
+import { canSignIn, readAdmin, signInAdmin, signOutAdmin } from 'features/auth/adminSession';
 import CatalogList from 'features/catalog/CatalogList';
 import { BackendAccess } from 'features/management/components/BackendAccess';
 import ContentEditor from 'features/catalog/ContentEditor';
 import Management from 'features/management/Management';
-import { adminNotifications } from 'features/management/adminNotifications';
 import { catalogDefaults, catalogEditorPath, catalogPath, readWorkspaceRoute, workspacePagePath } from './workspaceRoutes';
 import { useWorkspaceRoute } from './useWorkspaceRoute';
 import { adminPageNames } from 'features/management/managementModel';
@@ -40,16 +39,22 @@ function alignAddress(signedIn) {
   }
 }
 
-export default function App() {
-  return serverLoginEnabled ? <ServerApp /> : <DemoApp />;
-}
-
 const RECHECK_AFTER = 5 * 60 * 1000;
 
-/** Production: the backend decides who is signed in. */
-function ServerApp() {
+/** One sign-in for the whole panel; the backend decides who is signed in. */
+export default function App() {
   const [admin, setAdmin] = useState(undefined); // undefined until the backend has answered
   const [notice, setNotice] = useState('');
+
+  const signedIn = useRef(false);
+  useEffect(() => { signedIn.current = Boolean(admin); }, [admin]);
+  useEffect(() => onSessionEnd(() => {
+    if (!signedIn.current) return;
+    signedIn.current = false;
+    alignAddress(false);
+    setNotice('Your session has ended. Sign in again to continue.');
+    setAdmin(null);
+  }), []);
 
   useLayoutEffect(() => {
     if (admin === undefined) return undefined;
@@ -59,6 +64,12 @@ function ServerApp() {
   }, [admin]);
 
   useEffect(() => {
+    if (!canSignIn) {
+      alignAddress(false);
+      setNotice('Admin sign-in is not connected in this environment.');
+      setAdmin(null);
+      return undefined;
+    }
     let active = true;
     let checked = 0;
     async function check() {
@@ -108,63 +119,15 @@ function ServerApp() {
   }
 
   if (admin === undefined) return <p className="sr-only" role="status">Checking your sign-in…</p>;
-  return admin ? <Workspace logOut={logOut} signInEmail={admin.email} /> : <LoginPage onSignIn={signIn} notice={notice} />;
+  return admin ? <Workspace admin={admin} onAdminChange={setAdmin} logOut={logOut} />
+    : <LoginPage onSignIn={canSignIn ? signIn : undefined} notice={notice} />;
 }
 
-/** Localhost development: the browser-only demo sign-in. */
-function DemoApp() {
-  const [signedIn, setSignedIn] = useState(() => Boolean(demoSessionExpiry()));
-
-  useLayoutEffect(() => {
-    let timer;
-    function syncSession() {
-      window.clearTimeout(timer);
-      const expiry = demoSessionExpiry();
-      alignAddress(Boolean(expiry));
-      setSignedIn(Boolean(expiry));
-      if (expiry) timer = window.setTimeout(syncSession, Math.max(0, expiry - Date.now()));
-    }
-    function onStorage(event) {
-      if (event.key === demoSessionKey || event.key === null) syncSession();
-    }
-    syncSession();
-    window.addEventListener('popstate', syncSession);
-    window.addEventListener('pageshow', syncSession);
-    window.addEventListener('focus', syncSession);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('popstate', syncSession);
-      window.removeEventListener('pageshow', syncSession);
-      window.removeEventListener('focus', syncSession);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [signedIn]);
-
-  async function signIn(email, password) {
-    if (!(await matchesDemoCredentials(email, password)) || !startDemoSession()) return false;
-    window.history.replaceState(null, '', returnToWorkspace(window.history.state?.returnTo));
-    setSignedIn(true);
-    return true;
-  }
-
-  function logOut() {
-    endDemoSession();
-    window.history.replaceState(null, '', '/login');
-    setSignedIn(false);
-  }
-
-  return signedIn ? <Workspace logOut={logOut} />
-    : <LoginPage onSignIn={demoLoginEnabled ? signIn : undefined}
-      notice={demoLoginEnabled ? 'Local demo sign-in' : 'Admin sign-in is not connected in this environment.'} />;
-}
-
-
-export function Workspace({ logOut, signInEmail }) {
+function Workspace({ admin, onAdminChange, logOut }) {
   const workspace = useWorkspaceData();
-  const [adminEmail, setAdminEmail] = useState(() => signInEmail || readDemoAdminEmail());
+  const { refreshActivity } = workspace;
+  const refreshCatalog = workspace.catalog.refresh;
   const [theme, setTheme] = useState(readTheme);
-  const [period, setPeriod] = useState('Month');
   const [overviewFilters, setOverviewFilters] = useState(catalogDefaults);
   const editorState = useRef({ dirty: false, busy: false });
   const { route, go } = useWorkspaceRoute(editorState);
@@ -186,13 +149,14 @@ export function Workspace({ logOut, signInEmail }) {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  const catalogMode = workspace.catalog?.mode;
-  const reloadCatalog = workspace.catalog?.reload;
+  // Other admins and the app change these while the panel is open.
+  const openPage = useRef(page);
   useEffect(() => {
-    if (catalogMode === 'signin' && (page === 'Content Library' || page === 'Overview')) reloadCatalog();
-    // Only when the page changes: a sign-in on another Studio page also signs the catalog in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+    if (openPage.current === page) return;
+    openPage.current = page;
+    refreshActivity();
+    if (page === 'Content Library' || page === 'Overview') refreshCatalog();
+  }, [page, refreshActivity, refreshCatalog]);
 
   useEffect(() => {
     document.title = page === 'Overview' ? 'Nexuno Studio Panel' : `${page} | Nexuno Studio Panel`;
@@ -232,11 +196,6 @@ export function Workspace({ logOut, signInEmail }) {
   }
 
 
-  async function saveAdmin(group, record, message) {
-    await workspace.updateAdmin(group, record);
-    setNotice(message);
-  }
-
   function changeTheme(next) {
     setTheme(next);
     try {
@@ -257,39 +216,42 @@ export function Workspace({ logOut, signInEmail }) {
     setNotice(priority ? `${title.name} is now priority ${priority} in the app.` : `${title.name} has no app priority now.`);
   }
 
+  async function publishTitle(title, status) {
+    await workspace.publishTitle(title, status);
+    setNotice(status === 'Published' ? `${title.name} is now in the app.` : `${title.name} is hidden from the app.`);
+  }
+
   async function removeTitle(title) {
     await workspace.removeTitle(title);
     setNotice(title.name + ' deleted.');
   }
 
   const browse = status => navigate('Content Library', status);
-  const catalogAccess = workspace.catalog && !workspace.catalog.ready
-    ? <BackendAccess backend={workspace.catalog} label="the Content Library" /> : null;
+  const catalogAccess = workspace.catalog.ready ? null : <BackendAccess backend={workspace.catalog} label="the Content Library" />;
   const catalog = recent => catalogAccess || <CatalogList recent={recent} titles={workspace.titles} categories={workspace.categories}
     filter={catalogFilters.status} setFilter={value => setCatalogFilter('status', value)}
     typeFilter={catalogFilters.type} setTypeFilter={value => setCatalogFilter('type', value)}
     categoryFilter={catalogFilters.category} setCategoryFilter={value => setCatalogFilter('category', value)}
-    query={catalogFilters.q} setQuery={value => setCatalogFilter('q', value)} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} onSetPriority={setTitlePriority} />;
+    query={catalogFilters.q} setQuery={value => setCatalogFilter('q', value)} onBrowse={() => browse()} onEdit={openEditor} onDelete={removeTitle} onPublish={publishTitle} onSetPriority={setTitlePriority} />;
 
   function renderPage() {
     if (page === 'Appearance') return <AppearancePage theme={theme} onChange={changeTheme} />;
-    if (workspace.loading) return <p className="panel empty" role="status">Loading workspace…</p>;
-    if (workspace.error) return <div className="editor-feedback" role="alert">{workspace.error.message} <button className="button secondary" onClick={workspace.retry}>Retry</button></div>;
     if (editor && catalogAccess) return catalogAccess;
     if (editor?.id && !editedTitle) return <div className="page-heading"><div><h1>Title not found</h1><p>This catalog title may have been removed.</p></div>
       <button className="button secondary" onClick={closeEditor}>Back to Content Library</button></div>;
     if (editor) return <ContentEditor key={editor.id || 'new'} title={editedTitle || undefined} initialSection={editor.section}
       onClose={closeEditor} onSave={saveTitle} editorState={editorState} categories={workspace.categories} />;
-    if (page === 'Profile') return <ProfilePage adminEmail={adminEmail} onAdminEmailChange={setAdminEmail} />;
+    if (page === 'Profile') return <ProfilePage admin={admin} onAdminChange={onAdminChange} />;
     if (page === 'Page not found') return <div className="page-heading"><div><h1>Page not found</h1><p>Choose a page from the sidebar or workspace search.</p></div>
       <button className="button secondary" onClick={() => navigate('Overview')}>Back to Overview</button></div>;
-    if (adminPageNames.includes(page)) return <Management key={page} page={page} data={workspace.management} onSave={saveAdmin} titles={workspace.titles} notificationPath={route.path} onNotificationRoute={openNotificationPath} />;
+    if (adminPageNames.includes(page)) return <Management key={page} page={page} catalog={workspace.catalog} onNotice={setNotice} onActivityChange={refreshActivity}
+      notificationPath={route.path} onNotificationRoute={openNotificationPath} />;
     if (page === 'Content Library') return <>
       <div className="page-heading"><div><h1>Content Library</h1><p>Manage your films, series, documentaries, and shorts.</p></div>
         {!catalogAccess && <button className="button primary" onClick={() => openEditor()}><Icon name="plus" /> Upload content</button>}</div>
       {catalog(false)}
     </>;
-    return <ReportingPage page={page} titles={workspace.titles} period={period} setPeriod={setPeriod} onUpload={() => openEditor()} onBrowse={browse} onNavigate={navigate} data={workspace.management}>
+    return <ReportingPage page={page} titles={workspace.titles} categories={workspace.categories} onUpload={() => openEditor()} onBrowse={browse} onNavigate={navigate}>
       {page === 'Overview' && catalog(true)}
     </ReportingPage>;
   }
@@ -300,7 +262,7 @@ export function Workspace({ logOut, signInEmail }) {
     logOut();
   }
 
-  return <AppLayout activePage={page} profile={adminEmail ? { ...workspace.profile, email: adminEmail } : workspace.profile} notifications={adminNotifications(workspace.management)} onSearchCatalog={searchCatalog} theme={theme}
-    changeTheme={changeTheme} navigate={navigate} onLogout={logOut ? requestLogout : undefined} mobileNav={mobileNav} toggleNavigation={() => setMobileNav(value => !value)}
+  return <AppLayout activePage={page} profile={admin} activity={workspace.activity} onSearchCatalog={searchCatalog} theme={theme}
+    changeTheme={changeTheme} navigate={navigate} onLogout={requestLogout} mobileNav={mobileNav} toggleNavigation={() => setMobileNav(value => !value)}
     closeNavigation={() => setMobileNav(false)} notice={notice} dismissNotice={() => setNotice('')}>{renderPage()}</AppLayout>;
 }

@@ -97,8 +97,11 @@ const planProperties = {
   devices: int,
   downloads: bool,
   kidsProfiles: bool,
+  maxProfiles: { type: 'integer', description: 'Profiles the account can have on this plan' },
   features: strings,
   isRecommended: bool,
+  icon: { type: 'string', description: 'star | film | layers | member, or empty' },
+  accentColor: { type: 'string', description: '#rrggbb, or empty for the app\'s own color' },
 };
 
 const subscriptionProperties = {
@@ -217,9 +220,12 @@ export const adminTitleProperties = {
   views: int,
   createdAt: nstr,
   updatedAt: nstr,
+  // Get title (View) only.
+  categoryName: str,
+  stats: { type: 'object', properties: { watchlists: int, viewers: int, completed: int, watchHours: num } },
 };
 
-const readOnlyTitleKeys = ['id', 'etag', 'slug', 'views', 'createdAt', 'updatedAt', 'date'];
+const readOnlyTitleKeys = ['id', 'etag', 'slug', 'views', 'createdAt', 'updatedAt', 'date', 'categoryName', 'stats'];
 export const adminTitleBody = {
   type: 'object',
   properties: Object.fromEntries(Object.entries(adminTitleProperties).filter(([key]) => !readOnlyTitleKeys.includes(key))),
@@ -234,6 +240,7 @@ export const adminCategoryProperties = {
   state: { type: 'string', enum: ['Visible', 'Hidden'] },
   curatedTitleIds: strings,
   titleCount: int,
+  createdAt: nstr,
   updatedAt: nstr,
 };
 
@@ -249,11 +256,17 @@ export const adminPlanProperties = {
   devices: int,
   downloads: bool,
   kids: bool,
+  maxProfiles: { type: ['integer', 'null'] },
   features: strings,
   recommended: bool,
+  icon: str,
+  accentColor: str,
   sortOrder: int,
   state: { type: 'string', enum: ['Active', 'Archived'] },
   description: str,
+  activeSubscribers: int,
+  totalSubscribers: int,
+  createdAt: nstr,
   updatedAt: nstr,
 };
 
@@ -279,6 +292,8 @@ export const adminNotificationProperties = {
       sentAt: str,
     },
   },
+  createdAt: nstr,
+  updatedAt: nstr,
   updated: str,
 };
 
@@ -299,6 +314,7 @@ export const adminUserProperties = {
   loginCount: int,
   pushDevices: int,
   fcmTokenUpdatedAt: nstr,
+  avatarUrl: nstr,
 };
 
 const adminActivityProperties = {
@@ -349,9 +365,14 @@ export const adminUserDetailProperties = {
 export const adminSubscriptionProperties = {
   id: str,
   user: str,
-  userName: nstr,
+  userName: { ...nstr, description: 'null when the account was deleted' },
+  userEmail: str,
+  userMobile: str,
+  userAvatarUrl: nstr,
+  accountId: str,
   plan: str,
   planName: str,
+  cycle: str,
   state: { type: 'string', enum: ['Pending', 'Active', 'Canceled', 'Expired', 'Failed'] },
   amount: num,
   taxAmount: num,
@@ -359,9 +380,91 @@ export const adminSubscriptionProperties = {
   currency: str,
   paymentMethod: str,
   paymentGateway: str,
+  upiId: str,
+  orderId: nstr,
+  paymentId: nstr,
   invoiceNumber: nstr,
+  granted: { type: 'boolean', description: 'Given by an admin, without a payment' },
+  paidAt: nstr,
+  cancelledAt: nstr,
+  createdAt: nstr,
+  updatedAt: nstr,
   subscribedAt: str,
   expiresAt: str,
+  endsAt: nstr,
+};
+
+const publishState = { type: 'string', enum: ['Draft', 'Published'] };
+const timestamps = { createdAt: nstr, updatedAt: nstr };
+
+const companyProperties = { name: str, legalName: str, email: str, phone: str, website: str, address: str, summary: str };
+
+/** Company Info and Legal Policies pages; `kind: terms` is Terms & Conditions with its sections. */
+const adminPageProperties = {
+  id: str,
+  kind: { type: 'string', enum: ['page', 'terms'] },
+  slug: str,
+  name: str,
+  group: { type: 'string', enum: ['info', 'legal'] },
+  body: str,
+  state: publishState,
+  order: int,
+  intro: str,
+  items: listOfObjects({ title: str, text: str }),
+  footer: str,
+  contactEmail: str,
+  version: str,
+  effectiveDate: str,
+  ...timestamps,
+};
+
+const adminFaqProperties = { id: str, name: str, answer: str, type: str, order: int, state: publishState, ...timestamps };
+
+export const adminTicketProperties = {
+  id: str,
+  name: str,
+  email: str,
+  type: str,
+  message: str,
+  reply: str,
+  repliedAt: nstr,
+  state: { type: 'string', enum: ['Open', 'In progress', 'Resolved'] },
+  viewer: {
+    type: ['object', 'null'],
+    description: 'The account with this email, if there is one',
+    properties: { id: str, name: str, mobile: str, avatarUrl: nstr },
+  },
+  ...timestamps,
+};
+
+const adminAdUnitProperties = {
+  id: str,
+  name: str,
+  platform: str,
+  format: str,
+  placement: str,
+  unitId: str,
+  state: { type: 'string', enum: ['Active', 'Inactive'] },
+  ...timestamps,
+};
+
+const adminActivityEntryProperties = {
+  id: str,
+  at: str,
+  type: str,
+  title: str,
+  message: str,
+  read: bool,
+  userId: nstr,
+  accountName: str,
+  email: str,
+  mobile: str,
+  avatarUrl: nstr,
+  plan: str,
+  amount: num,
+  paymentMethod: str,
+  expiresAt: nstr,
+  reference: str,
 };
 
 /** Registers the shared schemas once on the root instance (so Swagger lists them as components). */
@@ -378,4 +481,10 @@ export function addCatalogSchemas(fastify) {
   fastify.addSchema({ $id: 'AdminViewer', type: 'object', properties: adminUserProperties });
   fastify.addSchema({ $id: 'AdminSubscription', type: 'object', properties: adminSubscriptionProperties });
   fastify.addSchema({ $id: 'AdminViewerDetail', type: 'object', properties: adminUserDetailProperties });
+  fastify.addSchema({ $id: 'Company', type: 'object', properties: companyProperties });
+  fastify.addSchema({ $id: 'AdminPage', type: 'object', properties: adminPageProperties });
+  fastify.addSchema({ $id: 'AdminFaq', type: 'object', properties: adminFaqProperties });
+  fastify.addSchema({ $id: 'AdminTicket', type: 'object', properties: adminTicketProperties });
+  fastify.addSchema({ $id: 'AdminAdUnit', type: 'object', properties: adminAdUnitProperties });
+  fastify.addSchema({ $id: 'AdminActivity', type: 'object', properties: adminActivityEntryProperties });
 }

@@ -73,6 +73,9 @@ export function viewerOf(request) {
   return { userId: user.id, profileId: profile.id, profileType: profile.type, ratings: profileRatings(profile.type) };
 }
 
+/** The 4-digit parental PIN of the `X-Parental-Pin` header, or ''. */
+export const readParentalPin = request => String(request.headers['x-parental-pin'] ?? '').trim();
+
 export const readAdminToken = request =>
   readBearerToken(request) || readCookie(request.headers.cookie, ADMIN_SESSION_COOKIE);
 

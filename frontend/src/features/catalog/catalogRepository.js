@@ -1,106 +1,66 @@
-import { ApiError, requestFrom, studioApiUrl } from 'shared/api/client';
-import { deleteDemoTitle, readDemoTitles, saveDemoTitle } from './data/demoCatalog';
+import { ApiError, request } from 'shared/api/client';
 
 const titlesPath = '/admin/titles';
+const titlePath = id => `${titlesPath}/${encodeURIComponent(id)}`;
+/** The backend refuses a write when somebody else changed the title after it was read. */
+const ifUnchanged = title => title?.etag ? { 'If-Match': title.etag } : undefined;
 
-/**
- * The Content Library reads and saves titles on the Nexuno backend (MongoDB) whenever a backend
- * address is known (REACT_APP_STUDIO_API_URL / REACT_APP_API_BASE_URL, or the local backend on
- * localhost). Only without one does it fall back to the demo catalog stored in this browser.
- */
-export const catalogFromBackend = Boolean(studioApiUrl);
-const call = async (path, options) => (await requestFrom(studioApiUrl, path, options))?.data;
-
-export const getInitialTitles = () => catalogFromBackend ? [] : readDemoTitles();
-export const listTitles = signal => catalogFromBackend ? call(titlesPath, { signal }) : Promise.resolve(readDemoTitles());
-
-/** Titles and the browse categories they can be filed under. */
+/** All titles, and the browse categories they can be filed under. */
 export async function loadCatalog(signal) {
-  const [titles, categories] = await Promise.all([call(titlesPath, { signal }), call('/admin/categories', { signal })]);
+  const [titles, categories] = await Promise.all([request(titlesPath, { signal }), request('/admin/categories', { signal })]);
   if (!Array.isArray(titles) || !Array.isArray(categories)) throw new Error('The backend returned an unexpected catalog response.');
   return { titles, categories };
 }
 
-/** Sends one file to POST /admin/uploads (raw body); returns the title asset. */
-async function uploadFile(file, type, name) {
+/** One title with its category name and audience totals, for the View panel. */
+export const loadTitle = (id, signal) => request(titlePath(id), { signal });
+
+/** Sends one file to the backend; returns the asset to store on the title. */
+async function uploadFile({ file, name }, type) {
   const query = new URLSearchParams({ type, ...(name && { name: name.slice(0, 160) }) });
-  let response;
-  try {
-    response = await fetch(`${studioApiUrl}/admin/uploads?${query}`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Accept: 'application/json', 'Content-Type': file.type || 'application/octet-stream' },
-      body: file,
-    });
-  } catch {
-    throw new ApiError('The backend is unreachable. The file was not uploaded.');
-  }
-  const answer = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(answer?.message || `The upload failed (HTTP ${response.status}).`, response.status, answer?.code);
-  const asset = answer?.data;
+  const asset = await request('/admin/uploads?' + query, { method: 'POST', body: file });
   if (typeof asset?.url !== 'string' || !/^https?:\/\//.test(asset.url)) throw new ApiError('The upload did not return a media URL.');
-  return asset;
+  return { kind: 'url', url: asset.url, format: asset.format, name };
 }
 
-async function serializeMedia(title) {
-  const completed = new Map();
-  async function resolve(asset, type) {
-    if (!asset) return undefined;
-    if (asset.kind === 'url') {
-      // Signed PUT URLs, when used, are held by the upload UI only.
-      return asset;
-    }
-    if (asset.kind !== 'local' || !asset.file) throw new Error('Reattach this local file before saving to the backend.');
-    if (!completed.has(asset.id)) {
-      const uploaded = await uploadFile(asset.file, type, asset.name);
-      completed.set(asset.id, { kind: 'url', url: uploaded.url, format: uploaded.format, name: asset.name });
-    }
-    return completed.get(asset.id);
+/** The title with every newly chosen file uploaded. A file used in two places is sent once. */
+async function withUploadedMedia(title) {
+  const uploads = new Map();
+  async function upload(asset, type) {
+    if (asset?.kind !== 'local') return asset || undefined;
+    if (!uploads.has(asset.id)) uploads.set(asset.id, await uploadFile(asset, type));
+    return uploads.get(asset.id);
   }
 
   const assets = {};
   for (const [slot, asset] of Object.entries(title.assets)) {
-    if (asset) assets[slot] = await resolve(asset, ['main', 'trailer'].includes(slot) ? 'video' : 'image');
+    if (asset) assets[slot] = await upload(asset, ['main', 'trailer'].includes(slot) ? 'video' : 'image');
   }
   const episodes = [];
-  for (const episode of title.episodes) episodes.push({ ...episode, video: await resolve(episode.video, 'video'), thumbnail: await resolve(episode.thumbnail, 'image') });
+  for (const episode of title.episodes) {
+    episodes.push({ ...episode, video: await upload(episode.video, 'video'), thumbnail: await upload(episode.thumbnail, 'image') });
+  }
   const subtitles = [];
-  for (const track of title.subtitles) subtitles.push({ ...track, file: await resolve(track.file, 'subtitle') });
+  for (const track of title.subtitles) subtitles.push({ ...track, file: await upload(track.file, 'subtitle') });
   return { ...title, assets, episodes, subtitles };
 }
 
-export async function saveTitle(title, original, current) {
-  if (!catalogFromBackend) return saveDemoTitle(title, original);
-  const body = await serializeMedia(title);
-  const path = original ? `${titlesPath}/${encodeURIComponent(original.id)}` : titlesPath;
+async function send(path, options) {
   try {
-    const saved = await call(path, {
-      method: original ? 'PATCH' : 'POST',
-      body,
-      headers: original?.etag ? { 'If-Match': original.etag } : undefined,
-    });
-    if (!saved?.id) throw new Error('The backend did not return the saved title.');
-    return [saved, ...current.filter(item => item.id !== saved.id)];
+    return await request(path, options);
   } catch (error) {
-    if (error instanceof ApiError && [409, 412].includes(error.status)) {
-      throw new ApiError('This title changed on the backend. Reload the catalog before saving.', error.status, 'CONTENT_CONFLICT');
-    }
-    throw error;
+    if (![409, 412].includes(error.status)) throw error;
+    throw new ApiError('This title changed on the backend. Reload the catalog and try again.', error.status, 'CONTENT_CONFLICT');
   }
 }
 
-export async function deleteTitle(title) {
-  if (!title?.id) throw new Error('This title has no catalog ID.');
-  if (!catalogFromBackend) return deleteDemoTitle(title);
-  try {
-    await call(titlesPath + '/' + encodeURIComponent(title.id), {
-      method: 'DELETE',
-      headers: title.etag ? { 'If-Match': title.etag } : undefined,
-    });
-  } catch (error) {
-    if (error instanceof ApiError && [409, 412].includes(error.status)) {
-      throw new Error('This title changed on the backend. Reload the catalog before deleting.');
-    }
-    throw error;
-  }
+/** Creates a title, or saves the changes to `original`. Returns the stored title. */
+export async function saveTitle(title, original) {
+  const body = await withUploadedMedia(title);
+  return send(original ? titlePath(original.id) : titlesPath, { method: original ? 'PATCH' : 'POST', body, headers: ifUnchanged(original) });
 }
+
+/** Publishes a title, or hides it as a draft. The backend answers what is missing when it cannot go live. */
+export const setTitleStatus = (title, status) => send(titlePath(title.id), { method: 'PATCH', body: { status }, headers: ifUnchanged(title) });
+
+export const deleteTitle = title => send(titlePath(title.id), { method: 'DELETE', headers: ifUnchanged(title) });

@@ -1,8 +1,8 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js';
-import { AppUser } from '../models/AppUser.js';
+import { AppUser, MAX_PROFILES } from '../models/AppUser.js';
 import { AuthSession } from '../models/AuthSession.js';
 import { DeviceToken } from '../models/DeviceToken.js';
-import { CYCLE_DAYS, Plan, VIDEO_QUALITIES } from '../models/Plan.js';
+import { CYCLE_DAYS, Plan, PLAN_ICONS, VIDEO_QUALITIES } from '../models/Plan.js';
 import { Subscription } from '../models/Subscription.js';
 import { UserLoginLog } from '../models/UserLoginLog.js';
 import { APP_LANGUAGES, readPreferences } from './preferencesService.js';
@@ -15,7 +15,7 @@ const CYCLE_LABELS = { monthly: 'Monthly', yearly: 'Yearly' };
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Plan in the Studio Panel's shape (`amount`, `cycle` label, `quality`, `kids`, `state`). */
-export function formatAdminPlan(plan) {
+export function formatAdminPlan(plan, subscribers = { active: 0, total: 0 }) {
   return {
     id: String(plan._id),
     name: plan.name,
@@ -28,11 +28,18 @@ export function formatAdminPlan(plan) {
     devices: plan.devices,
     downloads: plan.downloads,
     kids: plan.kidsProfiles,
+    maxProfiles: plan.maxProfiles ?? null,
     features: plan.features || [],
     recommended: Boolean(plan.isRecommended),
+    icon: plan.icon || '',
+    accentColor: plan.accentColor || '',
     sortOrder: plan.sortOrder,
     state: plan.isActive ? 'Active' : 'Archived',
     description: plan.description || '',
+    // Viewers on the plan now, and everyone who ever had it.
+    activeSubscribers: subscribers.active,
+    totalSubscribers: subscribers.total,
+    createdAt: toIso(plan.createdAt),
     updatedAt: toIso(plan.updatedAt),
   };
 }
@@ -56,18 +63,28 @@ function formatAdminUser(user, subscription, pushDevices = 0) {
     // Devices registered for push (FCM); fcmTokenUpdatedAt = when the latest one was last seen.
     pushDevices,
     fcmTokenUpdatedAt: toIso(user.fcmTokenUpdatedAt),
+    avatarUrl: user.avatarUrl || null,
   };
 }
 
 const SUBSCRIPTION_STATE = { pending: 'Pending', active: 'Active', cancelled: 'Canceled', expired: 'Expired', failed: 'Failed' };
 
+const USER_FIELDS = 'fullName profileName email countryCode mobile avatarUrl accountId';
+
+/** `row.user` may be the id, or the user with USER_FIELDS (null when the account was deleted). */
 function formatAdminSubscription(row) {
+  const user = row.user?._id && row.user.accountId ? row.user : null;
   return {
     id: String(row._id),
-    user: String(row.user?._id ?? row.user),
-    userName: row.user?.fullName ?? null,
+    user: row.user ? String(row.user._id ?? row.user) : '',
+    userName: user ? user.fullName || user.profileName || '' : null,
+    userEmail: user?.email || '',
+    userMobile: user?.mobile ? `${user.countryCode || ''} ${user.mobile}`.trim() : '',
+    userAvatarUrl: user?.avatarUrl || null,
+    accountId: user?.accountId || '',
     plan: String(row.plan),
     planName: row.planName,
+    cycle: CYCLE_LABELS[row.planCycle] || '',
     state: SUBSCRIPTION_STATE[row.status],
     amount: row.amount,
     taxAmount: row.taxAmount,
@@ -75,9 +92,19 @@ function formatAdminSubscription(row) {
     currency: row.currency,
     paymentMethod: row.paymentMethod,
     paymentGateway: row.paymentGateway,
+    upiId: row.upiId || '',
+    orderId: row.gatewayOrderId || null,
+    paymentId: row.paymentId || null,
     invoiceNumber: row.invoiceNumber || null,
+    // Given by an admin, without a payment.
+    granted: row.paymentGateway === 'manual',
+    paidAt: toIso(row.paidAt),
+    cancelledAt: toIso(row.cancelledAt),
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
     subscribedAt: toDay(row.startDate || row.createdAt),
     expiresAt: toDay(row.endDate),
+    endsAt: toIso(row.endDate),
   };
 }
 
@@ -87,7 +114,7 @@ const profilesOf = user => accountProfiles({ ...user, id: String(user._id) });
 /**
  * Studio Panel membership pages: plans, users (view, edit, block, delete) and subscriptions (list, grant).
  */
-export function createAdminManagementService({ subscriptions, sessions, users, accounts, library, now = () => Date.now() }) {
+export function createAdminManagementService({ subscriptions, sessions, users, accounts, library, settings, now = () => Date.now() }) {
   /** Push devices per user id. */
   async function countDevices(userIds) {
     const rows = await DeviceToken.aggregate([{ $match: { user: { $in: userIds } } }, { $group: { _id: '$user', count: { $sum: 1 } } }]);
@@ -126,6 +153,20 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
     }
     if (body.downloads !== undefined) patch.downloads = Boolean(body.downloads);
     if (body.kids !== undefined) patch.kidsProfiles = Boolean(body.kids);
+    if (body.maxProfiles !== undefined) {
+      patch.maxProfiles = body.maxProfiles === null || body.maxProfiles === '' ? null : Number(body.maxProfiles);
+      if (patch.maxProfiles !== null && !(Number.isInteger(patch.maxProfiles) && patch.maxProfiles >= 1 && patch.maxProfiles <= MAX_PROFILES)) {
+        throw new ValidationError(`Max profiles must be 1 to ${MAX_PROFILES}, or empty for ${MAX_PROFILES}.`);
+      }
+    }
+    if (body.icon !== undefined) {
+      if (!PLAN_ICONS.includes(body.icon)) throw new ValidationError(`icon must be empty or one of: ${PLAN_ICONS.filter(Boolean).join(', ')}.`);
+      patch.icon = body.icon;
+    }
+    if (body.accentColor !== undefined) {
+      patch.accentColor = String(body.accentColor).trim().toLowerCase();
+      if (patch.accentColor && !/^#[0-9a-f]{6}$/.test(patch.accentColor)) throw new ValidationError('accentColor must look like #3b82f6.');
+    }
     if (body.recommended !== undefined) patch.isRecommended = Boolean(body.recommended);
     if (body.sortOrder !== undefined) patch.sortOrder = Number(body.sortOrder) || 0;
     if (body.features !== undefined) patch.features = body.features.map(item => String(item).trim()).filter(Boolean);
@@ -144,6 +185,27 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
     }
     return patch;
   }
+
+  async function loadPlan(id) {
+    const plan = isObjectId(id) ? await Plan.findById(id).lean() : null;
+    if (!plan) throw new NotFoundError('This plan was not found.', 'PLAN_NOT_FOUND');
+    return plan;
+  }
+
+  /** Per plan: viewers on it now, and everyone who ever had it. */
+  async function countSubscribers(planIds) {
+    const live = { $and: [{ $eq: ['$status', 'active'] }, { $gt: ['$endDate', new Date(now())] }] };
+    const rows = await Subscription.aggregate([
+      { $match: { plan: { $in: planIds }, status: { $in: ['active', 'expired', 'cancelled'] } } },
+      { $group: { _id: { plan: '$plan', user: '$user' }, live: { $max: { $cond: [live, 1, 0] } } } },
+      { $group: { _id: '$_id.plan', active: { $sum: '$live' }, total: { $sum: 1 } } },
+    ]);
+    return new Map(rows.map(({ _id, active, total }) => [String(_id), { active, total }]));
+  }
+  const presentPlan = async plan => formatAdminPlan(plan, (await countSubscribers([plan._id])).get(String(plan._id)));
+
+  const presentSubscription = async row =>
+    formatAdminSubscription({ ...row, user: (await AppUser.findById(row.user, USER_FIELDS).lean()) ?? row.user });
 
   async function loadUser(id) {
     const user = isObjectId(id) ? await AppUser.findById(id).lean() : null;
@@ -172,7 +234,9 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
 
   return {
     async listPlans() {
-      return (await Plan.find().sort({ sortOrder: 1, price: 1 }).lean()).map(formatAdminPlan);
+      const plans = await Plan.find().sort({ sortOrder: 1, price: 1 }).lean();
+      const subscribers = await countSubscribers(plans.map(plan => plan._id));
+      return plans.map(plan => formatAdminPlan(plan, subscribers.get(String(plan._id))));
     },
 
     async createPlan(body) {
@@ -180,9 +244,21 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
     },
 
     async updatePlan(id, body) {
-      const existing = isObjectId(id) ? await Plan.findById(id).lean() : null;
-      if (!existing) throw new NotFoundError('This plan was not found.', 'PLAN_NOT_FOUND');
-      return formatAdminPlan(await Plan.findByIdAndUpdate(id, { $set: await readPlan(body, existing) }, { new: true, runValidators: true }).lean());
+      const existing = await loadPlan(id);
+      return presentPlan(await Plan.findByIdAndUpdate(id, { $set: await readPlan(body, existing) }, { new: true, runValidators: true }).lean());
+    },
+
+    /** Payment history keeps the plan's name, so only a plan that viewers are on now must stay. */
+    async deletePlan(id) {
+      const plan = await loadPlan(id);
+      const active = (await countSubscribers([plan._id])).get(String(plan._id))?.active ?? 0;
+      if (active) {
+        throw new ConflictError(
+          `${active} ${active === 1 ? 'viewer is' : 'viewers are'} on this plan. Disable it instead: no one new can buy it and they keep it until it ends.`,
+          'PLAN_IN_USE'
+        );
+      }
+      await Plan.deleteOne({ _id: plan._id });
     },
 
     /** Users page: search by name, email, mobile or account id; filter by Active / Suspended. */
@@ -196,7 +272,7 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
       const size = Math.min(200, Math.max(1, Number(limit) || 50));
       const skip = (Math.max(1, Number(page) || 1) - 1) * size;
       const [rows, total] = await Promise.all([
-        AppUser.find(filter, '-passwordHash -preferences.parental').sort({ createdAt: -1 }).skip(skip).limit(size).lean(),
+        AppUser.find(filter, '-passwordHash -preferences.parental -parentalPinHash').sort({ createdAt: -1 }).skip(skip).limit(size).lean(),
         AppUser.countDocuments(filter),
       ]);
       const active = await Subscription.find({
@@ -254,7 +330,7 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
           loginAt: toIso(row.loginAt),
           lastActiveAt: toIso(row.lastActiveAt),
         })),
-        preferences: readPreferences(user),
+        preferences: readPreferences(user, await settings.defaults()),
       };
     },
 
@@ -296,16 +372,31 @@ export function createAdminManagementService({ subscriptions, sessions, users, a
         if (!isObjectId(userId)) throw new ValidationError('userId is not valid.');
         filter.user = userId;
       }
-      const rows = await Subscription.find(filter).sort({ createdAt: -1 }).limit(500).populate('user', 'fullName').lean();
+      await subscriptions.expireDue();
+      const rows = await Subscription.find(filter).sort({ createdAt: -1 }).limit(1000).populate('user', USER_FIELDS).lean();
       return rows.map(formatAdminSubscription);
+    },
+
+    /** Changes the expiry date, cancels the plan, or starts it again. */
+    async updateSubscription(id, body) {
+      return presentSubscription(await subscriptions.adjust(id, body));
+    },
+
+    /** Removes the record (also from the viewer's payment history). A running plan is cancelled first. */
+    async deleteSubscription(id) {
+      const row = isObjectId(id) ? await Subscription.findById(id).lean() : null;
+      if (!row) throw new NotFoundError('This subscription was not found.', 'SUBSCRIPTION_NOT_FOUND');
+      if (row.status === 'active' && row.endDate > new Date(now())) {
+        throw new ConflictError('Cancel this plan before deleting its record.', 'SUBSCRIPTION_ACTIVE');
+      }
+      await Subscription.deleteOne({ _id: row._id });
     },
 
     /** Viewer plan editor: gives the user a plan now (no payment); the current plan is replaced. */
     async grantSubscription({ userId, planId }, adminId) {
       const user = await loadUser(userId);
       if (user.status !== 'active') throw new ValidationError('Only active accounts can receive a plan.', 'USER_SUSPENDED');
-      const row = await subscriptions.grant(user._id, planId, adminId);
-      return formatAdminSubscription({ ...row, user: { _id: user._id, fullName: user.fullName } });
+      return formatAdminSubscription({ ...(await subscriptions.grant(user._id, planId, adminId)), user });
     },
   };
 }

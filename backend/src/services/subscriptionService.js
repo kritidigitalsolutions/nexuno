@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import { safeEqual } from '../auth/crypto.js';
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from '../errors/AppError.js';
+import { MAX_PROFILES } from '../models/AppUser.js';
 import { Plan } from '../models/Plan.js';
 import { PAYMENT_METHODS, Subscription } from '../models/Subscription.js';
 
@@ -27,8 +28,11 @@ export function formatPlan(plan) {
     devices: plan.devices,
     downloads: plan.downloads,
     kidsProfiles: plan.kidsProfiles,
+    maxProfiles: plan.maxProfiles || MAX_PROFILES,
     features: plan.features || [],
     isRecommended: Boolean(plan.isRecommended),
+    icon: plan.icon || '',
+    accentColor: plan.accentColor || '',
   };
 }
 
@@ -94,10 +98,14 @@ export function createSubscriptionService({
     return plan;
   }
 
-  /** Marks subscriptions past their end date as expired, then returns the live one (or null). */
+  /** Marks subscriptions past their end date as expired: one user's, or everyone's. */
+  const expireDue = (filter = {}) =>
+    Subscription.updateMany({ ...filter, status: 'active', endDate: { $lte: new Date(now()) } }, { $set: { status: 'expired' } });
+
+  /** Returns the live subscription of a user (or null). */
   async function getActive(userId) {
     const at = new Date(now());
-    await Subscription.updateMany({ user: userId, status: 'active', endDate: { $lte: at } }, { $set: { status: 'expired' } });
+    await expireDue({ user: userId });
     return Subscription.findOne({ user: userId, status: 'active', endDate: { $gt: at } })
       .sort({ endDate: -1 })
       .populate('plan')
@@ -153,6 +161,7 @@ export function createSubscriptionService({
 
   return {
     getActive,
+    expireDue,
     formatPlan,
 
     async listPlans() {
@@ -273,6 +282,38 @@ export function createSubscriptionService({
         currency,
         transactions: rows.map(formatTransaction),
       };
+    },
+
+    /**
+     * Studio Panel: changes the end date of a plan, cancels it, or starts a cancelled or expired one
+     * again (which replaces the user's current plan). Returns the stored row.
+     */
+    async adjust(id, { expiresAt, state }) {
+      const row = isObjectId(id) ? await Subscription.findById(id).lean() : null;
+      if (!row) throw new NotFoundError('This subscription was not found.', 'SUBSCRIPTION_NOT_FOUND');
+      const at = new Date(now());
+      if (state === 'Canceled') {
+        if (row.status !== 'active') throw new ConflictError('Only an active plan can be cancelled.', 'SUBSCRIPTION_NOT_ACTIVE');
+        return Subscription.findByIdAndUpdate(row._id, { $set: { status: 'cancelled', cancelledAt: at } }, { new: true }).lean();
+      }
+      if (!PAID_STATUSES.includes(row.status)) {
+        throw new ConflictError('This payment was never completed. Give the viewer a plan instead.', 'SUBSCRIPTION_NOT_PAID');
+      }
+      // A date without a time runs until the end of that day in India.
+      const endDate =
+        expiresAt === undefined ? row.endDate : new Date(/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) ? `${expiresAt}T23:59:59+05:30` : expiresAt);
+      if (!(endDate > at)) throw new ValidationError('Choose an expiry date in the future.', 'INVALID_EXPIRY');
+      if (row.status !== 'active' && state !== 'Active') throw new ConflictError('Start this plan again to change its expiry date.', 'SUBSCRIPTION_NOT_ACTIVE');
+      const updated = await Subscription.findByIdAndUpdate(
+        row._id,
+        { $set: { status: 'active', cancelledAt: null, endDate } },
+        { new: true }
+      ).lean();
+      await Subscription.updateMany(
+        { user: row.user, status: 'active', _id: { $ne: row._id } },
+        { $set: { status: 'cancelled', cancelledAt: at } }
+      );
+      return updated;
     },
 
     /** Studio Panel: give a user a plan without payment (replaces their current plan). */

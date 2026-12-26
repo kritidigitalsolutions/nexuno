@@ -64,6 +64,12 @@ const appUserSchema = new mongoose.Schema(
     // Playback, notification, language and parental-control settings from My Space. Stored as one
     // object; missing keys take the defaults in services/preferencesService.js.
     preferences: { type: mongoose.Schema.Types.Mixed, default: undefined },
+
+    // Parental PIN (bcrypt), and the wrong tries since the last correct one. Kept out of
+    // `preferences`, which is saved as a whole, so a settings change cannot reset the tries.
+    parentalPinHash: { type: String },
+    parentalPinAttempts: { type: Number, default: 0 },
+    parentalPinLockedUntil: { type: Date, default: null },
   },
   {
     collection: 'app_users',

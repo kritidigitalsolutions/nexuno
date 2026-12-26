@@ -165,17 +165,6 @@
   color: var(--muted);
 }
 
-.demo-tag {
-  color: var(--subtle);
-  background: var(--surface-deep);
-  border-color: var(--border);
-  font-size: .68rem;
-}
-
-.demo-tag::before {
-  background: var(--amber);
-}
-
 :root:has(.shell) {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -462,7 +451,6 @@ tbody tr:hover td {
 .op-switch-row,
 .asset-field,
 .episode,
-.op-notice,
 .op-profile {
   border-radius: 8px;
 }
@@ -517,8 +505,7 @@ tbody tr:hover td {
 }
 
 .chart,
-.pipeline,
-.audience {
+.pipeline {
   padding: 17px 18px;
 }
 
@@ -610,10 +597,6 @@ tbody tr:hover td {
 .pipeline-row strong {
   border-radius: 6px;
   font-size: .75rem;
-}
-
-.audience-row {
-  font-size: .8rem;
 }
 
 .editor-pane,

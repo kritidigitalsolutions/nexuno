@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { today } from 'shared/lib/formatters';
+import useRecord from 'shared/lib/useRecord';
 import { Field, RecordForm } from '../components/AdminUi';
-import { profileTypes, viewerCountries, viewerLanguages } from '../viewerRepository';
-import useViewer from './useViewer';
-import ViewerPlanEditor from './ViewerPlanEditor';
+import { loadViewer, profileTypes, viewerCountries, viewerLanguages } from '../viewerRepository';
+import PlanAssignment from './PlanAssignment';
 import ViewerSubscription from './ViewerSubscription';
 
 const fieldsFor = viewer => [
@@ -35,16 +35,16 @@ function changesOf(viewer, edits) {
 }
 
 /** Users → Edit: account details, profiles and plan of a viewer in the backend. */
-export default function ViewerEditor({ account, data, commit, onClose, onSignIn }) {
-  const { viewer, error, retry } = useViewer(account.id, onSignIn);
+export default function ViewerEditor({ account, data, actions, onClose }) {
+  const { record: viewer, error, retry } = useRecord(loadViewer, account.id);
   const [edits, setEdits] = useState({});
-  const [planEditor, setPlanEditor] = useState(null);
+  const [changingPlan, setChangingPlan] = useState(false);
   const change = (key, value) => setEdits(old => ({ ...old, [key]: value }));
   const changeProfile = (id, key, value) => change('profiles', { ...edits.profiles, [id]: { ...edits.profiles?.[id], [key]: value } });
 
   async function save() {
     const changes = changesOf(viewer, edits);
-    if (!Object.keys(changes).length || await commit('edit', { id: account.id, changes }, 'User details saved.')) onClose();
+    if (!Object.keys(changes).length || await actions.editUser(account.id, changes, 'User details saved.')) onClose();
   }
 
   return <>
@@ -62,11 +62,10 @@ export default function ViewerEditor({ account, data, commit, onClose, onSignIn 
           </div>)}
         </section>
         <ViewerSubscription accountId={account.id} data={data}
-          onManage={viewer.state === 'Active' ? subscription => setPlanEditor({ subscription }) : undefined} />
+          onManage={viewer.state === 'Active' ? () => setChangingPlan(true) : undefined} />
       </> : error ? <div className="op-wide editor-feedback" role="alert">{error} <button className="text-button" type="button" onClick={retry}>Try again</button></div>
         : <p className="op-wide" role="status">Loading account…</p>}
     </RecordForm>
-    {planEditor && <ViewerPlanEditor account={account} data={data} subscription={planEditor.subscription}
-      commit={commit} onClose={() => setPlanEditor(null)} />}
+    {changingPlan && <PlanAssignment account={account} data={data} onAssign={actions.assignPlan} onClose={() => setChangingPlan(false)} />}
   </>;
 }

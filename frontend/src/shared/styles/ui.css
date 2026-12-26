@@ -1,4 +1,4 @@
-.page-heading, .section-header, .heading-actions, .catalog-tools { display: flex; align-items: center; gap: 12px; }
+.page-heading, .section-header, .heading-actions { display: flex; align-items: center; gap: 12px; }
 .page-heading, .section-header { justify-content: space-between; }
 .page-heading { gap: 16px; margin-bottom: 22px; }
 .page-heading h1 { font-size: clamp(1.85rem, 3vw, 2.4rem); line-height: 1.16; letter-spacing: -.05em; }

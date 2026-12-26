@@ -25,7 +25,6 @@
 .upload-check input { accent-color: var(--primary); inline-size: 16px; block-size: 16px; }
 .editor-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); margin-top: 20px; padding-top: 14px; }
 .editor-step-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.editor-note { border-left: 2px solid var(--primary); padding: 7px 10px; margin-top: 15px; color: var(--muted); font-size: .84rem; line-height: 1.4; }
 
 .asset-field, .episode { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-deep); margin: 12px 0; padding: 13px; min-width: 0; }
 .asset-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -63,7 +62,6 @@
 .preview-empty p { font-size: .8rem; color: var(--muted); }
 .preview-summary { display: flex; justify-content: space-between; gap: 7px; margin-top: 11px; border-top: 1px solid var(--border); padding-top: 8px; font-size: .83rem; color: var(--muted); }
 .catalog-art { object-fit: cover; }
-.title-actions { display: flex; gap: 5px; justify-content: flex-end; }
 
 @media (max-width: 1080px) {
   .editor-grid { grid-template-columns: minmax(0, 1.4fr) minmax(225px, 1fr); }

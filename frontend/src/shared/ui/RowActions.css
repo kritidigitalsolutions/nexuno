@@ -1,0 +1,18 @@
+.row-actions-inline { display: inline-grid; grid-auto-flow: column; vertical-align: middle; }
+.state-switch { display: inline-flex; align-items: center; gap: 6px; }
+.state-switch > button {
+  display: grid; align-items: center; justify-items: start; flex: none;
+  width: 36px; height: 36px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.state-switch > button::before { content: ''; grid-area: 1 / 1; width: 36px; height: 20px; border-radius: 20px; background: var(--switch-off); transition: background-color var(--motion); }
+.state-switch i { grid-area: 1 / 1; z-index: 1; width: 16px; height: 16px; margin-inline-start: 2px; border-radius: 50%; background: var(--switch-thumb); transition: transform var(--motion); }
+.state-switch > button[aria-checked='true']::before { background: var(--primary); }
+.state-switch > button[aria-checked='true'] i { transform: translateX(16px); }
+.state-switch > button:disabled { opacity: .56; cursor: not-allowed; }
+.state-switch > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: var(--radius-control); }
+@media (pointer: coarse), (max-width: 620px) { .state-switch > button { height: 44px; } }
+@media (forced-colors: active) {
+  .state-switch > button::before { border: 1px solid ButtonText; }
+  .state-switch i { background: ButtonText; }
+}
+@media (prefers-reduced-motion: reduce) { .state-switch :is(i, button::before) { transition: none; } }

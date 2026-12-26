@@ -1,4 +1,4 @@
-import { readBearerToken, readCookie, USER_REFRESH_COOKIE, userRefreshCookie } from '../auth/httpAuth.js';
+import { readBearerToken, readCookie, readParentalPin, USER_REFRESH_COOKIE, userRefreshCookie } from '../auth/httpAuth.js';
 import { errors } from '../docs/apiDocs.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
 import { requestBaseUrl } from '../services/avatarService.js';
@@ -116,6 +116,7 @@ const deviceFields = {
 
 export function createUserAuthRoutes({
   userAuthService,
+  profileService,
   guards,
   publicBaseUrl,
   pushService = null,
@@ -362,7 +363,7 @@ export function createUserAuthRoutes({
           tags: PROFILE_TAG,
           summary: 'Set up your profile',
           description:
-            '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true). Sets the main profile; add the others with POST /api/app/profiles. `avatar` is the `id` the user picked from GET /api/app/avatars.',
+            '"Set up your profile" → Continue (after sign up, when `profileSetupRequired` is true). Sets the main profile; add the others with POST /api/app/profiles. `avatar` is the `id` the user picked from GET /api/app/avatars.\n\nWith the Kids Profile Lock on, a Kids or Teen profile needs the parental PIN (`X-Parental-Pin` header) to send `profileType` Adult: `403 PARENTAL_PIN_REQUIRED`.',
           security: [{ userToken: [] }],
           body: {
             type: 'object',
@@ -379,10 +380,11 @@ export function createUserAuthRoutes({
               },
             },
           },
-          response: { 200: userResponse, ...errors(400, 401, 403) },
+          response: { 200: userResponse, ...errors(400, 401, 403, 429) },
         },
       },
       async request => {
+        await profileService.assertCanSetUp(request.auth, request.body.profileType, readParentalPin(request));
         const data = await userAuthService.setupProfile(request.auth.user.id, request.body, { baseUrl: baseUrl(request) });
         return { success: true, message: 'Your profile is ready.', data };
       }
@@ -411,7 +413,7 @@ export function createUserAuthRoutes({
           tags: PROFILE_TAG,
           summary: 'Edit Profile',
           description:
-            'One API for "Edit Profile" (Save Changes) and "Update Information". `profileName` and `avatar` are those of the main profile; edit the others with PUT /api/app/profiles/:id. Send only the fields that changed.\n\nErrors: `409 EMAIL_TAKEN`, `409 MOBILE_TAKEN`.',
+            'One API for "Edit Profile" (Save Changes) and "Update Information". `profileName` and `avatar` are those of the main profile; edit the others with PUT /api/app/profiles/:id. Send only the fields that changed.\n\nErrors: `409 EMAIL_TAKEN`, `409 MOBILE_TAKEN`. With the Kids Profile Lock on, a Kids or Teen profile needs the parental PIN (`X-Parental-Pin` header) to change the email or mobile number, because the Forgot PIN code goes there: `403 PARENTAL_PIN_REQUIRED`.',
           security: [{ userToken: [] }],
           body: {
             type: 'object',
@@ -426,11 +428,14 @@ export function createUserAuthRoutes({
               dateOfBirth: { type: 'string', maxLength: 10, description: 'YYYY-MM-DD', examples: ['1998-04-21'] },
             },
           },
-          response: { 200: userResponse, ...errors(400, 401, 403, 409) },
+          response: { 200: userResponse, ...errors(400, 401, 403, 409, 429) },
         },
       },
       async request => {
-        const data = await userAuthService.editProfile(request.auth.user.id, request.body, { baseUrl: baseUrl(request) });
+        const data = await userAuthService.editProfile(request.auth.user.id, request.body, {
+          baseUrl: baseUrl(request),
+          beforeContactChange: () => profileService.assertUnlocked(request.auth, readParentalPin(request)),
+        });
         return { success: true, message: 'Your profile has been saved.', data };
       }
     );

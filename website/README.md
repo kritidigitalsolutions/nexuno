@@ -13,9 +13,9 @@ npm run preview   # serves dist/ at http://localhost:5181
 
 ## Change the text
 
-- `content/site.json`: company details, plans, FAQs, store and social links.
+- `content/site.json`: company details, department emails, plans, FAQs, store and social links. FAQ answers can use `[link](/path)` and `{{companyDetail}}`.
 - `content/titles.json`: the banners and card rows on the home page (see below).
-- `content/*.md`: About us, Legal details, Privacy Policy, Terms & Conditions and Refund Policy. Supported markup: `## heading`, `- list`, `| label | value |`, `**bold**`, `[link](/path)` and `{{companyDetail}}`.
+- `content/*.md`: About us, NEXUNO Originals, Legal details, Privacy Policy, Terms & Conditions, Refund & Cancellation Policy, Copyright and Content Complaints Policy, Intellectual Property Declaration and Accessibility Statement. The Cookie Policy link opens section 4 of the Privacy Policy. Supported markup: `## heading`, `### smaller heading`, `- list`, `1. step`, `| label | value |`, `**bold**`, `[link](/path)` and `{{companyDetail}}`.
 
 The build also copies the company profile, pages and FAQs to the Studio Panel (`frontend/src/features/management/data/siteContent.json`). `npm run sync:admin` does only that step. Edits made inside the Studio Panel do not change this website.
 
@@ -49,7 +49,8 @@ The current posters (Pathaan, Kabir Singh, Uri, Joker) belong to their studios a
 
 ## Before going live
 
-- Fill the empty company fields in `content/site.json`. Empty fields show as "To be added" on the site.
+- Fill the empty company fields in `content/site.json`. Empty fields show as "To be added" on the site. The department emails (`partnershipsEmail`, `copyrightEmail`, `privacyEmail`, `legalEmail`, `refundsEmail`) show the support address until they are filled.
+- Confirm that NEXUNO is a registered trademark of the company. The footer and the Intellectual Property Declaration say so.
 - Set `policiesApproved` to `true` after the company and its lawyer approve the policies. This removes the draft notices.
 - The contact form saves messages in the backend's database in the production build, which sets the API address (`VITE_API_BASE_URL` in `../compose.yaml`). In other builds, `apiBaseUrl` in `content/site.json` is used; when it is empty the form opens the visitor's email app.
 - Confirm the rights to the posters in the X, or replace them.

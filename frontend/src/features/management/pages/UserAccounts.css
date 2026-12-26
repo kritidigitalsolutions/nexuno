@@ -3,14 +3,10 @@
 .user-accounts tbody td { padding-block: 4px; vertical-align: middle; }
 .user-accounts .record-actions-cell { width: 1%; text-align: right; }
 .user-accounts .user-joined { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.user-accounts .user-account-actions { display: inline-grid; vertical-align: middle; grid-auto-flow: column; }
 .user-account-name .op-person { min-width: 0; overflow-wrap: anywhere; }
 .user-account-name .op-avatar { width: 30px; height: 30px; }
 .user-column-email { overflow-wrap: anywhere; }
 .user-mobile-plan, .user-mobile-status { display: none; }
-.user-account-confirm span { color: var(--muted); font-size: .8rem; }
-.user-account-confirm { display: grid; gap: 5px; overflow-wrap: anywhere; }
-.user-account-confirm p { margin-top: 6px; color: var(--subtle); font-size: .875rem; line-height: 1.5; }
 @media (max-width: 940px) {
   .user-accounts .user-column-detail { display: none; }
 }
@@ -23,7 +19,7 @@
   .user-accounts :is(td, th):last-child { padding-inline-end: 10px; }
 }
 @media (max-width: 530px) {
-  .user-accounts .user-account-actions { grid-auto-flow: row; grid-template-columns: repeat(2, var(--row-action-size)); }
+  .user-accounts .row-actions-inline { grid-auto-flow: row; grid-template-columns: repeat(2, var(--row-action-size)); }
 }
 
 .viewer-editor-profiles { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
@@ -31,6 +27,5 @@
 .viewer-editor-profile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, .5fr); gap: 12px; }
 
 .subscribed-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.subscribed-accounts .user-account-actions { grid-auto-flow: column; grid-template-columns: none; }
 .subscribed-accounts .user-mobile-plan .studio-badge { max-width: 100%; white-space: normal; }
 @media (max-width: 650px) { .subscribed-filters, .subscribed-filters .op-filters { width: 100%; } }

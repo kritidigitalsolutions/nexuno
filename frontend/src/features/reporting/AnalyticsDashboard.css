@@ -2,7 +2,6 @@
   --analytics-gap: clamp(10px, 1.25vw, 16px);
   --analytics-violet: var(--report-subscription);
   --analytics-teal: var(--report-published);
-  --analytics-rental: var(--report-rental);
   --analytics-slate: var(--chart-slate);
   container-type: inline-size;
   font-variant-numeric: tabular-nums;
@@ -36,7 +35,6 @@
 .analytics-donut span { color: var(--muted); font-size: .69rem; margin-top: 4px; }
 .studio-analytics .tone-violet { --analytics-tone: var(--analytics-violet); }
 .studio-analytics .tone-teal { --analytics-tone: var(--analytics-teal); }
-.studio-analytics .tone-rental { --analytics-tone: var(--analytics-rental); }
 .studio-analytics .tone-slate { --analytics-tone: var(--analytics-slate); }
 .analytics-bars, .analytics-legend { list-style: none; margin: 8px 0 0; padding: 0; }
 .analytics-bars li { display: grid; gap: 5px; padding: 7px 0; }
@@ -52,6 +50,7 @@
 .analytics-legend li { grid-template-columns: 8px minmax(0,1fr) auto 4ch; padding: 7px 0; }
 .analytics-legend i { height: 7px; width: 7px; align-self: center; border-radius: 50%; background: var(--analytics-tone); }
 .analytics-state { display: flex; align-items: center; flex-wrap: wrap; align-content: center; gap: 10px; padding: 15px; color: var(--subtle); }
+.analytics-state > div { flex: 1 1 180px; }
 .analytics-state > svg { color: var(--accent-text); flex: none; }
 .analytics-state p, .analytics-empty { margin: 5px 0 0; color: var(--muted); font-size: .78rem; }
 .analytics-state > .button { margin-left: auto; }

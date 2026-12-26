@@ -3,7 +3,7 @@ import FaqList from '../components/FaqList.jsx';
 import { faqs } from '../lib/site.js';
 
 const topicNames = {
-  Other: 'About Nexuno', 'Playback Problem': 'Watching and downloads',
+  Other: 'About NEXUNO', 'Playback Problem': 'Watching and downloads',
   'Account & Login': 'Account and login', 'Subscription & Payments': 'Plans and payments',
 };
 const topics = [...new Set(faqs.map(faq => faq.type))];

@@ -29,6 +29,8 @@ export function formatAdminNotification(row) {
     contentId: row.content ? String(row.content) : null,
     publishedAt: toIso(row.publishedAt),
     push: row.lastPush ?? null,
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
     updated: toIso(row.updatedAt)?.slice(0, 10) ?? '',
   };
 }

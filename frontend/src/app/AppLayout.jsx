@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from 'shared/ui/Icon';
+import { dateTimeLabel } from 'shared/lib/formatters';
 import { ThemeSwitch } from 'features/preferences/Preferences';
 import { navigation } from './navigation';
 import { searchWorkspacePages, workspacePagePath } from './workspaceRoutes';
@@ -12,7 +13,7 @@ function followPage(event, navigate) {
   navigate();
 }
 
-export default function AppLayout({ activePage, profile, notifications = [], onSearchCatalog, theme, changeTheme, navigate, onLogout, mobileNav, toggleNavigation, closeNavigation, notice, dismissNotice, children }) {
+export default function AppLayout({ activePage, profile, activity, onSearchCatalog, theme, changeTheme, navigate, onLogout, mobileNav, toggleNavigation, closeNavigation, notice, dismissNotice, children }) {
   const [railExpanded, setRailExpanded] = useState(true);
   const collapsed = !railExpanded;
   const [popover, setPopover] = useState(null);
@@ -78,19 +79,19 @@ export default function AppLayout({ activePage, profile, notifications = [], onS
         <button ref={searchButton} type="button" className="toolbar-search" aria-label="Search workspace" title="Search workspace (Ctrl+K)" aria-expanded={searchOpen} aria-controls="workspace-search" onClick={() => { setPopover(null); setSearchOpen(value => !value); }}><Icon name="search" /></button>
         <ThemeSwitch light={theme === 'light'} onChange={() => changeTheme(theme === 'light' ? 'dark' : 'light')} />
         <button type="button" className="icon-button toolbar-fullscreen" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} aria-pressed={fullscreen} disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}><Icon name={fullscreen ? 'minimize' : 'maximize'} /></button>
-        <button ref={notificationButton} type="button" className="icon-button toolbar-notifications" aria-label="View notifications" title="Notifications" aria-expanded={popover === 'notifications'} aria-controls="notification-popover" onClick={() => togglePopover('notifications')}><Icon name="bell" />{notifications.length > 0 && <span className="notification-dot" />}</button>
-        <button ref={profileButton} type="button" aria-expanded={popover === 'profile'} aria-controls="profile-popover" className="toolbar-profile" aria-label="Open your profile" title={profile?.name || 'Profile'} onClick={() => togglePopover('profile')}>
-          <img src={profile?.avatarUrl || '/profile-avatar.svg'} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/profile-avatar.svg'; }} />
+        <button ref={notificationButton} type="button" className="icon-button toolbar-notifications" aria-label={'View notifications' + (activity.unreadCount ? `, ${activity.unreadCount} unread` : '')} title="Notifications" aria-expanded={popover === 'notifications'} aria-controls="notification-popover" onClick={() => togglePopover('notifications')}><Icon name="bell" />{activity.unreadCount > 0 && <span className="notification-dot" />}</button>
+        <button ref={profileButton} type="button" aria-expanded={popover === 'profile'} aria-controls="profile-popover" className="toolbar-profile" aria-label="Open your profile" title={profile.name || 'Profile'} onClick={() => togglePopover('profile')}>
+          <img src="/profile-avatar.svg" alt="" />
         </button>
         {popover === 'notifications' && <section id="notification-popover" className="toolbar-popover" aria-label="Notifications">
-          <div className="popover-heading"><div><strong>Notifications</strong><small>Latest admin activity</small></div><span className="popover-count">{notifications.length}</span></div>
-          <div className="notification-list">{notifications.length ? [...notifications].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || ''))).slice(0, 4).map(item => <article key={item.id} className="notification-preview"><span className="notification-symbol"><Icon name="bell" size={17} /></span><div><strong>{item.name}</strong><p>{item.message}</p><small>{item.updated || item.type}</small></div></article>) : <div className="notification-empty"><Icon name="bell" size={25} /><strong>You're all caught up</strong><p>Viewer account activity will appear here.</p></div>}</div>
+          <div className="popover-heading"><div><strong>Notifications</strong><small>Latest activity in the app</small></div>{activity.unreadCount > 0 && <span className="popover-count">{activity.unreadCount} new</span>}</div>
+          <div className="notification-list">{activity.items.length ? activity.items.slice(0, 4).map(item => <article key={item.id} className="notification-preview"><span className="notification-symbol"><Icon name="bell" size={17} /></span><div><strong>{item.title}</strong><p>{item.message}</p><small>{dateTimeLabel(item.at)}</small></div></article>) : <div className="notification-empty"><Icon name="bell" size={25} /><strong>You're all caught up</strong><p>Viewer account activity will appear here.</p></div>}</div>
           <button type="button" className="popover-link" onClick={() => { setPopover(null); navigate('Notifications'); }}>View all notifications<Icon name="arrowRight" size={16} /></button>
         </section>}
         {popover === 'profile' && <section id="profile-popover" className="toolbar-popover profile-popover" aria-label="Admin profile">
-          <div className="popover-heading"><div><strong>{profile?.name || 'Admin'}</strong><small>{profile?.email || 'No email added'}</small><span className="profile-admin-label">Administrator</span></div></div>
+          <div className="popover-heading"><div><strong>{profile.name || 'Admin'}</strong><small>{profile.email}</small><span className="profile-admin-label">Administrator</span></div></div>
           <button type="button" className="popover-link" onClick={() => { setPopover(null); navigate('Profile'); }}><Icon name="profile" size={17} />Manage profile<Icon name="arrowRight" size={16} /></button>
-          {onLogout && <button type="button" className="popover-link" onClick={() => { if (onLogout() !== false) setPopover(null); }}><Icon name="arrowLeft" size={17} />Log out</button>}
+          <button type="button" className="popover-link" onClick={() => { if (onLogout() !== false) setPopover(null); }}><Icon name="logout" size={17} />Log out</button>
         </section>}
       </div>
     </header>
