@@ -192,11 +192,12 @@ test('sign up: send OTP → verify → register → set up profile', async t => 
   assert.equal(sent.statusCode, 200);
   const { devOtp, destination, otpLength } = sent.json().data;
   assert.equal(destination, '+91 9876543210');
-  assert.equal(otpLength, 4);
+  assert.equal(otpLength, 6);
+  assert.match(devOtp, /^\d{6}$/);
   assert.equal(outbox.at(-1).otp, devOtp);
 
   const wrong = await call('POST', '/api/app/auth/verify-otp', {
-    payload: { purpose: 'signup', ...MOBILE, otp: devOtp === '0000' ? '1111' : '0000' },
+    payload: { purpose: 'signup', ...MOBILE, otp: devOtp === '000000' ? '111111' : '000000' },
   });
   assert.equal(wrong.statusCode, 400);
   assert.equal(wrong.json().code, 'OTP_INVALID');
@@ -431,7 +432,7 @@ test('wrong OTPs are limited over resent codes, and parallel guesses get no extr
   const guess = async count => {
     const sent = await send();
     assert.equal(sent.statusCode, 200, sent.body);
-    const otp = sent.json().data.devOtp === '9999' ? '0000' : '9999';
+    const otp = sent.json().data.devOtp === '999999' ? '000000' : '999999';
     const answers = await Promise.all(Array.from({ length: count }, () => call('POST', '/api/app/auth/verify-otp', { payload: { ...MOBILE, otp } })));
     return { otp: sent.json().data.devOtp, codes: answers.map(answer => answer.json().code) };
   };
@@ -484,7 +485,7 @@ test('email OTP: resend cooldown, newest code only, expiry and attempt limit', a
   assert.equal(expired.json().code, 'OTP_EXPIRED');
 
   const fresh = (await call('POST', '/api/app/auth/send-otp', { payload: { purpose: 'signup', fullName: 'Name', ...contact } })).json().data;
-  const wrongCode = fresh.devOtp === '9999' ? '0000' : '9999';
+  const wrongCode = fresh.devOtp === '999999' ? '000000' : '999999';
   for (let i = 0; i < 5; i += 1) {
     await call('POST', '/api/app/auth/verify-otp', { payload: { purpose: 'signup', ...contact, otp: wrongCode } });
   }

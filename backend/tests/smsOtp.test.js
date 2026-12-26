@@ -48,7 +48,7 @@ async function setup(t, gateway) {
   return { post, logs };
 }
 
-const codeFrom = request => /login is (\d{4})\./.exec(request.body.Messages[0].Text)[1];
+const codeFrom = request => /login is (\d{6})\./.exec(request.body.Messages[0].Text)[1];
 
 test('mobile sign up and login: the OTP that arrives by SMS signs in', async t => {
   const gateway = fakeGateway();
@@ -66,7 +66,7 @@ test('mobile sign up and login: the OTP that arrives by SMS signs in', async t =
         Account: {
           APIKey: SMS.apiKey,
           SenderId: 'NEXUNO',
-          Channel: 'OTP',
+          Channel: '2',
           DCS: '0',
           EntityId: SMS.entityId,
           Route: '47',

@@ -46,7 +46,7 @@ export const sha256 = value => createHash('sha256').update(String(value)).digest
 export const createSessionToken = () => randomBytes(32).toString('base64url');
 
 /** Numeric one-time password, zero-padded to `digits` length. */
-export const generateOtp = (digits = 4) => String(randomInt(0, 10 ** digits)).padStart(digits, '0');
+export const generateOtp = digits => String(randomInt(0, 10 ** digits)).padStart(digits, '0');
 
 export function safeEqual(a, b) {
   const left = Buffer.from(String(a));

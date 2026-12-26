@@ -101,7 +101,7 @@ export function loadConfig(overrides = {}) {
       entityId: (process.env.SMS_GH_ENTITY_ID || '').trim(),
       templateId: (process.env.SMS_GH_DLT_TEMPLATE_ID || '').trim(),
       route: (process.env.SMS_GH_ROUTE || '').trim(),
-      channel: (process.env.SMS_GH_CHANNEL || 'OTP').trim(),
+      channel: (process.env.SMS_GH_CHANNEL || '2').trim(),
       text: (process.env.SMS_GH_OTP_TEXT || '').trim(),
     },
     // Firebase service account for "Continue with Google" (verifies Firebase ID tokens) and push.

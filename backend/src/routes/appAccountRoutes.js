@@ -3,6 +3,7 @@ import { errors } from '../docs/apiDocs.js';
 import { objectId, ok, okMessage, plan, planOrNull, subscription, subscriptionOrNull } from '../docs/catalogSchemas.js';
 import { AGE_RATINGS } from '../models/Content.js';
 import { APP_LANGUAGES, SUBTITLE_OPTIONS, VIDEO_QUALITY_OPTIONS } from '../services/preferencesService.js';
+import { OTP_LENGTH } from '../services/userAuthService.js';
 
 const PLANS = ['Subscription & Billing'];
 const NOTIFICATIONS = ['Notifications'];
@@ -441,7 +442,7 @@ export function createAppAccountRoutes({
           tags: SETTINGS,
           summary: 'Forgot PIN: send the code',
           description:
-            'Sends a 4-digit code to the mobile number or email of the account. No PIN is needed, so it works from a Kids or Teen profile. Without `channel` it goes to the mobile number when there is one. `channels` in the answer lists what else can be used, for a "Send to email instead" link.\n\nCall again to resend (after 30 seconds, else `429 OTP_RESEND_TOO_SOON`). The code is valid for 5 minutes. Then call Reset PIN.\n\nErrors: `400 PARENTAL_PIN_NOT_SET` (no PIN to reset), `400 OTP_CHANNEL_UNAVAILABLE`, `429 OTP_TOO_MANY_ATTEMPTS`, `503 OTP_DELIVERY_FAILED`.',
+            'Sends a 6-digit code to the mobile number or email of the account. No PIN is needed, so it works from a Kids or Teen profile. Without `channel` it goes to the mobile number when there is one. `channels` in the answer lists what else can be used, for a "Send to email instead" link.\n\nCall again to resend (after 30 seconds, else `429 OTP_RESEND_TOO_SOON`). The code is valid for 5 minutes. Then call Reset PIN.\n\nErrors: `400 PARENTAL_PIN_NOT_SET` (no PIN to reset), `400 OTP_CHANNEL_UNAVAILABLE`, `429 OTP_TOO_MANY_ATTEMPTS`, `503 OTP_DELIVERY_FAILED`.',
           security,
           body: {
             type: ['object', 'null'],
@@ -454,7 +455,7 @@ export function createAppAccountRoutes({
                 channel: { type: 'string', enum: ['mobile', 'email'] },
                 destination: { type: 'string', description: 'Partly hidden', examples: ['+91 ******3210'] },
                 channels: { type: 'array', items: { type: 'string', enum: ['mobile', 'email'] } },
-                otpLength: { type: 'integer', examples: [4] },
+                otpLength: { type: 'integer', examples: [OTP_LENGTH] },
                 expiresInSeconds: { type: 'integer', examples: [300] },
                 resendAfterSeconds: { type: 'integer', examples: [30] },
                 devOtp: { type: 'string', description: 'Development only' },
@@ -483,7 +484,7 @@ export function createAppAccountRoutes({
             type: 'object',
             required: ['otp', 'pin'],
             properties: {
-              otp: { type: 'string', minLength: 4, maxLength: 4, examples: ['4821'] },
+              otp: { type: 'string', minLength: OTP_LENGTH, maxLength: OTP_LENGTH, examples: ['482136'] },
               pin: { type: 'string', maxLength: 20, description: 'New PIN, 4 digits', examples: ['5678'] },
             },
           },

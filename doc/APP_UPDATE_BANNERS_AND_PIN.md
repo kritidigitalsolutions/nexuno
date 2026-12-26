@@ -94,7 +94,7 @@ The body is optional. `channel` is `mobile` or `email`; without it the code goes
     "channel": "mobile",
     "destination": "+91 ******3210",
     "channels": ["mobile", "email"],
-    "otpLength": 4,
+    "otpLength": 6,
     "expiresInSeconds": 300,
     "resendAfterSeconds": 30
   }
@@ -106,7 +106,7 @@ On the development server `data` also has `devOtp`, the code itself.
 **2. Set the new PIN:** `POST /app/preferences/parental/reset-pin`
 
 ```json
-{ "otp": "4821", "pin": "5678" }
+{ "otp": "482136", "pin": "5678" }
 ```
 ```json
 {

@@ -39,7 +39,7 @@ Simple, focused REST APIs for the Studio Panel and the mobile/web app covering *
 | Studio session | `GET /api/admin/auth/me` | Signed-in admin |
 | Studio sign out | `POST /api/admin/auth/logout` | End the admin session |
 | Profile → Admin sign-in | `PUT /api/admin/auth/credentials` | Change admin email/password |
-| Login / Sign Up → Send OTP | `POST /api/app/auth/send-otp` | 4-digit code by mobile or email (call again to resend) |
+| Login / Sign Up → Send OTP | `POST /api/app/auth/send-otp` | 6-digit code by mobile or email (call again to resend) |
 | Verify & Continue | `POST /api/app/auth/verify-otp` | Check the code → `verificationToken` |
 | Sign Up, after Verify OTP | `POST /api/app/auth/register` | `verificationToken` → creates the account → Bearer token (no password) |
 | Login, after Verify OTP | `POST /api/app/auth/login` | `verificationToken` → Bearer token (no password) |
@@ -225,14 +225,14 @@ Login:   send-otp → verify-otp → login → profiles (Who's watching?)
 ```
 Use `"email": "anaya@gmail.com"` instead of `countryCode` + `mobile` for email. `fullName` only for signup. Calling again resends a new code (after 30 seconds).
 ```json
-{ "success": true, "message": "We've sent a 4-digit verification code to +91 9876543210.",
-  "data": { "destination": "+91 9876543210", "otpLength": 4, "expiresInSeconds": 300, "resendAfterSeconds": 30, "devOtp": "4821" } }
+{ "success": true, "message": "We've sent a 6-digit verification code to +91 9876543210.",
+  "data": { "destination": "+91 9876543210", "otpLength": 6, "expiresInSeconds": 300, "resendAfterSeconds": 30, "devOtp": "482136" } }
 ```
 `devOtp` only outside production. Mobile codes arrive by SMS on Indian (+91) numbers; other countries answer `503 OTP_DELIVERY_NOT_CONFIGURED`: offer email instead. Login with an unknown number/email → `404 ACCOUNT_NOT_FOUND`; signup with a registered one → `409 ACCOUNT_EXISTS`.
 
 **2. Verify OTP** — `POST /api/app/auth/verify-otp`
 ```json
-{ "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "otp": "4821" }
+{ "purpose": "signup", "countryCode": "+91", "mobile": "9876543210", "otp": "482136" }
 ```
 ```json
 { "success": true, "message": "Code verified.", "data": { "verificationToken": "…", "expiresInSeconds": 600, "purpose": "signup", "isNewUser": true } }
@@ -490,7 +490,7 @@ Errors: `401 GOOGLE_TOKEN_INVALID`, `401 GOOGLE_TOKEN_EXPIRED`, `400 GOOGLE_EMAI
 
 ## Sign up / Login with Email (OTP by email)
 
-Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 4-digit code is emailed from the Nexuno Gmail account and is valid 5 minutes (resend after 30 seconds).
+Same APIs as mobile; send `email` instead of `countryCode` + `mobile`. The 6-digit code is emailed from the Nexuno Gmail account and is valid 5 minutes (resend after 30 seconds).
 
 **Sign Up:** Send OTP → Verify OTP → Register → Set up your profile
 
@@ -499,7 +499,7 @@ POST /api/app/auth/send-otp
 { "purpose": "signup", "fullName": "Anaya Sharma", "email": "anaya@gmail.com" }
 
 POST /api/app/auth/verify-otp
-{ "purpose": "signup", "email": "anaya@gmail.com", "otp": "4821" }
+{ "purpose": "signup", "email": "anaya@gmail.com", "otp": "482136" }
 → data.verificationToken
 
 POST /api/app/auth/register
@@ -517,7 +517,7 @@ POST /api/app/auth/send-otp
 { "purpose": "login", "email": "anaya@gmail.com" }
 
 POST /api/app/auth/verify-otp
-{ "purpose": "login", "email": "anaya@gmail.com", "otp": "7310" }
+{ "purpose": "login", "email": "anaya@gmail.com", "otp": "731048" }
 → data.verificationToken
 
 POST /api/app/auth/login

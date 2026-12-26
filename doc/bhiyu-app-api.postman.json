@@ -835,7 +835,7 @@
                 "send-otp"
               ]
             },
-            "description": "4-digit code by SMS/email. Outside production the response has `devOtp` (saved as {{otp}}). Call again to resend (after 30 s)."
+            "description": "6-digit code by SMS/email. Outside production the response has `devOtp` (saved as {{otp}}). Call again to resend (after 30 s)."
           }
         },
         {

@@ -56,7 +56,7 @@ async function setup(t, email) {
   };
 }
 
-const codeFrom = mail => /verification code: (\d{4})/.exec(mail.text)[1];
+const codeFrom = mail => /verification code: (\d{6})\b/.exec(mail.text)[1];
 
 test('email sign up and login: the OTP that arrives by email signs in', async t => {
   const { sender, outbox } = fakeSmtp();

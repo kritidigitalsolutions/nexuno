@@ -43,12 +43,12 @@ Login:   send-otp → verify-otp → login    → Who's watching? → Home
 Google:  auth/google → profile-setup (if profileSetupRequired) or Who's watching? → Home
 ```
 
-`send-otp` and `auth/google` are unchanged.
+The requests of `send-otp` and `auth/google` are unchanged. The code from `send-otp` now has **6 digits** (it was 4): draw as many boxes as `otpLength` in its answer says.
 
 **Verify OTP**: `POST /app/auth/verify-otp`
 
 ```json
-{ "countryCode": "+91", "mobile": "9876543210", "otp": "0075" }
+{ "countryCode": "+91", "mobile": "9876543210", "otp": "007519" }
 ```
 ```json
 {

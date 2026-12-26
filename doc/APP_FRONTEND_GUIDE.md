@@ -21,7 +21,7 @@ This file says what to build now, which APIs to use and which ones not to use. I
 
 | Server | Base URL | State on 26 December |
 | --- | --- | --- |
-| Live | `https://api.nexuno.io/api` | **Older backend.** APIs marked NEW answer `404 ROUTE_NOT_FOUND`, and login still wants a password |
+| Live | `https://api.nexuno.io/api` | Has the new APIs. Google sign-in, mobile codes and 6-digit codes come with its next update |
 | Development | Ask the backend team | Has everything in this file |
 
 Build and test against the development server. Release the app only after the live server is updated.
@@ -51,8 +51,8 @@ Do them in this order.
 
 | API | Screen | State |
 | --- | --- | --- |
-| `POST /app/auth/send-otp` | Send OTP, Resend. No token | SAME |
-| `POST /app/auth/verify-otp` | Verify & Continue. No token | SAME |
+| `POST /app/auth/send-otp` | Send OTP, Resend. No token | **CHANGED**: the code has 6 digits |
+| `POST /app/auth/verify-otp` | Verify & Continue. No token | **CHANGED**: the code has 6 digits |
 | `POST /app/auth/register` | Right after Verify OTP, new user. No token | **CHANGED**: no password |
 | `POST /app/auth/login` | Right after Verify OTP, existing user. No token | **CHANGED**: no password |
 | `POST /app/auth/google` | Continue with Google. No token | SAME |
@@ -193,6 +193,7 @@ Google:  auth/google → profile-setup when profileSetupRequired is true, else W
 
 - [ ] The token works once. Disable the button while the call runs.
 - [ ] The answer has `data.token`, `data.user` and `data.profileSetupRequired`.
+- [ ] The code now has **6 digits** (it was 4), by SMS and by email. Draw as many boxes as `otpLength` in the `send-otp` answer says. A 4-digit code is refused with `400 VALIDATION_ERROR`. The Parental PIN stays 4 digits.
 - [ ] Mobile OTP works for +91 numbers only. For others offer email.
 
 **Set up your profile:** `POST /app/auth/profile-setup`
@@ -375,7 +376,7 @@ The body is optional. `channel` is `mobile` or `email`; without it the code goes
     "channel": "mobile",
     "destination": "+91 ******3210",
     "channels": ["mobile", "email"],
-    "otpLength": 4,
+    "otpLength": 6,
     "expiresInSeconds": 300,
     "resendAfterSeconds": 30
   }
@@ -387,7 +388,7 @@ On the development server `data` also has `devOtp`, the code itself.
 **2. Set the new PIN:** `POST /app/preferences/parental/reset-pin`
 
 ```json
-{ "otp": "4821", "pin": "5678" }
+{ "otp": "482136", "pin": "5678" }
 ```
 ```json
 {

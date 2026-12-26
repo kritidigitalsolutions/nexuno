@@ -13,7 +13,7 @@ import { COUNTRIES } from '../models/AppUser.js';
 import { assertUsableGoogleProfile } from '../auth/google.js';
 import { accountProfiles, cleanName, cleanProfileType, resolveAvatar, sessionProfile } from './profileFields.js';
 
-export const OTP_LENGTH = 4;
+export const OTP_LENGTH = 6;
 const OTP_PURPOSES = ['signup', 'login'];
 const PIN_PURPOSE = 'parental_pin';
 const OTP_TTL_MS = 5 * 60 * 1000;

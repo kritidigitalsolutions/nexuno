@@ -503,19 +503,19 @@ const RESET = '/app/preferences/parental/reset-pin';
 test('forgot PIN: a code to the account sets a new PIN, also from a Kids profile and while the PIN is locked', async t => {
   const { call, token, id, kids, answer, pick, lock, list, sent } = await family(t);
   assert.deepEqual(await answer('POST', FORGOT), [400, 'PARENTAL_PIN_NOT_SET']);
-  assert.deepEqual(await answer('POST', RESET, { otp: '0000', pin: '5678' }), [400, 'PARENTAL_PIN_NOT_SET']);
+  assert.deepEqual(await answer('POST', RESET, { otp: '000000', pin: '5678' }), [400, 'PARENTAL_PIN_NOT_SET']);
   await lock();
   await pick(kids.id);
   for (let tries = 0; tries < 5; tries += 1) await pick(id, '0000');
   assert.deepEqual(await pick(id, '1234'), [429, 'PARENTAL_PIN_LOCKED']);
-  assert.deepEqual(await answer('POST', RESET, { otp: '0000', pin: '5678' }), [404, 'OTP_NOT_FOUND']);
+  assert.deepEqual(await answer('POST', RESET, { otp: '000000', pin: '5678' }), [404, 'OTP_NOT_FOUND']);
 
   sent.length = 0;
   const forgot = await call('POST', FORGOT, { token });
   assert.equal(forgot.status, 200, JSON.stringify(forgot.body));
   const { devOtp, ...data } = forgot.body.data;
   assert.equal(forgot.body.message, 'We sent a code to +91 ******3210.');
-  assert.deepEqual(data, { channel: 'mobile', destination: '+91 ******3210', channels: ['mobile'], otpLength: 4, expiresInSeconds: 300, resendAfterSeconds: 30 });
+  assert.deepEqual(data, { channel: 'mobile', destination: '+91 ******3210', channels: ['mobile'], otpLength: 6, expiresInSeconds: 300, resendAfterSeconds: 30 });
   assert.deepEqual(sent, [{ channel: 'mobile', destination: '+919876543210', purpose: 'parental_pin', otp: devOtp }]);
   assert.deepEqual(await answer('POST', FORGOT), [429, 'OTP_RESEND_TOO_SOON']);
 
@@ -525,7 +525,7 @@ test('forgot PIN: a code to the account sets a new PIN, also from a Kids profile
 
   assert.deepEqual(await answer('POST', RESET, { otp: devOtp, pin: '12' }), [400, 'INVALID_PIN_FORMAT']);
   assert.deepEqual(await answer('POST', RESET, { otp: devOtp }), [400, 'VALIDATION_ERROR']);
-  const wrong = await call('POST', RESET, { token, payload: { otp: devOtp === '1111' ? '2222' : '1111', pin: '5678' } });
+  const wrong = await call('POST', RESET, { token, payload: { otp: devOtp === '111111' ? '222222' : '111111', pin: '5678' } });
   assert.deepEqual([wrong.status, wrong.body.code, wrong.body.details], [400, 'OTP_INVALID', { attemptsRemaining: 4 }], 'a badly typed PIN used no try');
   const reset = await call('POST', RESET, { token, payload: { otp: devOtp, pin: '5678' } });
   assert.deepEqual([reset.status, reset.body], [200, { success: true, message: 'Your Parental PIN has been changed.', data: { pinConfigured: true, kidsProfileLock: true } }]);
@@ -546,7 +546,7 @@ test('forgot PIN: by email too; wrong and old codes are refused; only a signed-i
   assert.deepEqual([byEmail.channel, byEmail.destination, byEmail.channels], ['email', 'a***@gmail.com', ['mobile', 'email']]);
   assert.equal(sent.at(-1).destination, 'anaya@gmail.com');
 
-  const bad = byEmail.devOtp === '1111' ? '2222' : '1111';
+  const bad = byEmail.devOtp === '111111' ? '222222' : '111111';
   for (let tries = 0; tries < 5; tries += 1) assert.deepEqual(await answer('POST', RESET, { otp: bad, pin: '5678' }), [400, 'OTP_INVALID']);
   assert.deepEqual(await answer('POST', RESET, { otp: byEmail.devOtp, pin: '5678' }), [429, 'OTP_TOO_MANY_ATTEMPTS']);
 
@@ -554,7 +554,7 @@ test('forgot PIN: by email too; wrong and old codes are refused; only a signed-i
   const again = (await call('POST', FORGOT, { token, payload: { channel: 'email' } })).body.data;
   advance(5 * 60 * 1000);
   assert.deepEqual(await answer('POST', RESET, { otp: again.devOtp, pin: '5678' }), [400, 'OTP_EXPIRED']);
-  for (const url of [FORGOT, RESET]) assert.equal((await call('POST', url, { payload: { otp: '1111', pin: '5678' } })).status, 401);
+  for (const url of [FORGOT, RESET]) assert.equal((await call('POST', url, { payload: { otp: '111111', pin: '5678' } })).status, 401);
 });
 
 test('with the lock on, a child cannot move the Forgot PIN code to another number or email', async t => {

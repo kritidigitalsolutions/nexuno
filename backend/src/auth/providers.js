@@ -111,7 +111,7 @@ export function missingSmsSettings({ apiKey, senderId, entityId, templateId, tex
 /**
  * Sends mobile OTPs through SMSGatewayHub. `text` is the DLT-approved template with `{{otp}}` in
  * place of the variable; every other character must match the template or the SMS is blocked.
- * Channel OTP, not 2 (transactional): on this account channel 2 is accepted, then "Undelivered".
+ * Channel 2 (transactional), not OTP: on this account messages on channel OTP stay "Sent" and never arrive.
  * The template and route are for India, so only +91 numbers are accepted.
  * API: https://www.smsgatewayhub.com/free-sms-gateway-developer-api
  */
@@ -123,7 +123,7 @@ export function createSmsGatewayHubSender({
   templateId,
   text,
   route,
-  channel = 'OTP',
+  channel = '2',
   fetchImpl = fetch,
   logger = console,
 }) {

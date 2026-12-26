@@ -2,6 +2,7 @@ import { readBearerToken, readCookie, readParentalPin, USER_REFRESH_COOKIE, user
 import { errors } from '../docs/apiDocs.js';
 import { COUNTRIES, PROFILE_AVATARS, PROFILE_TYPES } from '../models/AppUser.js';
 import { requestBaseUrl } from '../services/avatarService.js';
+import { OTP_LENGTH } from '../services/userAuthService.js';
 
 export const avatarField = {
   type: 'string',
@@ -162,7 +163,7 @@ export function createUserAuthRoutes({
           description: [
             '"Send Sign Up OTP" / "Send Login OTP". Send `countryCode` + `mobile` **or** `email`. `fullName` is required for signup.',
             '',
-            'Call again to resend a new code (after 30 seconds, else `429 OTP_RESEND_TOO_SOON`). Code: 4 digits, valid 5 minutes.',
+            `Call again to resend a new code (after 30 seconds, else \`429 OTP_RESEND_TOO_SOON\`). Code: ${OTP_LENGTH} digits, valid 5 minutes.`,
             '',
             'Errors: `404 ACCOUNT_NOT_FOUND` (login, not registered), `409 ACCOUNT_EXISTS` (signup, already registered), `429 OTP_TOO_MANY_ATTEMPTS` (10 wrong codes in an hour).',
           ].join('\n'),
@@ -177,10 +178,10 @@ export function createUserAuthRoutes({
               type: 'object',
               properties: {
                 destination: { type: 'string', examples: ['+91 9876543210'] },
-                otpLength: { type: 'number', examples: [4] },
+                otpLength: { type: 'number', examples: [OTP_LENGTH] },
                 expiresInSeconds: { type: 'number', examples: [300] },
                 resendAfterSeconds: { type: 'number', examples: [30] },
-                devOtp: { type: 'string', description: 'The code. Only outside production.', examples: ['4821'] },
+                devOtp: { type: 'string', description: 'The code. Only outside production.', examples: ['482136'] },
               },
             }),
             ...errors(400, 404, 409, 429, 503),
@@ -189,7 +190,7 @@ export function createUserAuthRoutes({
       },
       async request => {
         const data = await userAuthService.sendOtp(request.body);
-        return { success: true, message: `We've sent a 4-digit verification code to ${data.destination}.`, data };
+        return { success: true, message: `We've sent a ${data.otpLength}-digit verification code to ${data.destination}.`, data };
       }
     );
 
@@ -204,8 +205,8 @@ export function createUserAuthRoutes({
           body: {
             type: 'object',
             required: ['otp'],
-            properties: { purpose, otp: { type: 'string', minLength: 4, maxLength: 4, examples: ['4821'] }, ...contact },
-            examples: [{ purpose: 'signup', countryCode: '+91', mobile: '9876543210', otp: '4821' }],
+            properties: { purpose, otp: { type: 'string', minLength: OTP_LENGTH, maxLength: OTP_LENGTH, examples: ['482136'] }, ...contact },
+            examples: [{ purpose: 'signup', countryCode: '+91', mobile: '9876543210', otp: '482136' }],
           },
           response: {
             200: envelope({

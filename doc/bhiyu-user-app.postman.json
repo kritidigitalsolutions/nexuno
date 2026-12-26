@@ -199,7 +199,7 @@
                 "send-otp"
               ]
             },
-            "description": "4-digit code by SMS/email. Outside production the response has `devOtp` (saved as {{otp}}). Call again to resend (after 30 s)."
+            "description": "6-digit code by SMS/email. Outside production the response has `devOtp` (saved as {{otp}}). Call again to resend (after 30 s)."
           }
         },
         {
@@ -250,7 +250,7 @@
                 "send-otp"
               ]
             },
-            "description": "Alternative to mobile Send OTP: sends a 4-digit OTP to `email`. Outside production the response returns `devOtp` (saved as `{{otp}}`)."
+            "description": "Alternative to mobile Send OTP: sends a 6-digit OTP to `email`. Outside production the response returns `devOtp` (saved as `{{otp}}`)."
           }
         },
         {
